@@ -1,4 +1,5 @@
 import Yuta.Kernel.Families
+import Yuta.Kernel.Paired
 
 /-! Reduction as a relation: one step `Red`, parallel steps `Par`, joinable
 terms `Join`, and strong normalization `SN`. -/
@@ -34,7 +35,6 @@ theorem mapInputs (f : Expr → Expr) {k p m bs k' p' m' bs'}
   funext ⟨x,b⟩
   cases b <;> simp [step]
 
-mutual
 inductive Par : Expr → Expr → Prop where
   | univ : Par (.univ l) (.univ l)
   | var : Par (.var i) (.var i)
@@ -45,17 +45,15 @@ inductive Par : Expr → Expr → Prop where
   | app : Par f f' → Par x x' → Par (.app f x) (.app f' x')
   | pack : Par s s' → Par x x' → Par y y' → Par (.pack s x y) (.pack s' x' y')
   | split : Par x x' → Par m m' → Par t t' → Par (.split x m t) (.split x' m' t')
-  | fam : Pars X X' → Par (.fam key X) (.fam key X')
-  | intro : Pars X X' → Par (.intro key j X) (.intro key j X')
-  | elim : Par m m' → Pars B B' → Par x x' → Par (.elim key p m B x) (.elim key p m' B' x')
+  | fam : Paired Par X X' → Par (.fam key X) (.fam key X')
+  | intro : Paired Par X X' → Par (.intro key j X) (.intro key j X')
+  | elim : Par m m' → Paired Par B B' → Par x x' → Par (.elim key p m B x) (.elim key p m' B' x')
   | beta : Par t t' → Par x x' → Par (.app (.lam k b a t) x) (Yuta.Term.subst [x'] t')
   | pair : Par t t' → Par x x' → Par y y' → Par (.split (.pack S x y) M t) (Yuta.Term.subst [y',x'] t')
-  | iota : Par m m' → Pars bs bs' → Pars xs xs' → bs'[j]? = some b' → p[j]? = some bits →
+  | iota : Par m m' → Paired Par bs bs' → Paired Par xs xs' → bs'[j]? = some b' → p[j]? = some bits →
       bits.length = xs'.length → Par (.elim key p m bs (.intro key j xs)) (apps b' (inputs key p m' bs' xs' bits))
-inductive Pars : List Expr → List Expr → Prop where
-  | nil : Pars [] []
-  | cons : Par x x' → Pars X X' → Pars (x::X) (x'::X')
-end
+
+abbrev Pars := Paired Par
 
 /-- Zero or more steps, in execution order. -/
 inductive StepsOf (R : Expr → Expr → Prop) : Expr → Expr → Prop where

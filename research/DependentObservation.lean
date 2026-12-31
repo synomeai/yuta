@@ -373,14 +373,8 @@ def typeCode (A : Expr) := Quotient.mk conversion A
 theorem type_iff (q : Test D g u) :
     (∃ r : Rep read D g u → Quotient conversion,
       ∀ x, r (encode read u x) = typeCode (resultAt q x)) ↔
-    ∀ x y : Input D g, see read u x = see read u y → Join (resultAt q x) (resultAt q y) := by
-  constructor
-  · rintro ⟨r,h⟩ x y e
-    apply (Information.mk_iff conversion).mp
-    exact (h x).symm.trans ((congrArg r (Quotient.sound e)).trans (h y))
-  · intro h
-    exact ⟨Quotient.lift (fun x => typeCode (resultAt q x))
-      (fun x y e => Quotient.sound (h x y e)),fun _ => rfl⟩
+    ∀ x y : Input D g, see read u x = see read u y → Join (resultAt q x) (resultAt q y) :=
+  Information.map_iff (Information.indist (see read u)) conversion (resultAt q)
 
 variable {F : Quotient conversion → Type}
 /-- A dependent observer can return a value in the fibre indexed by

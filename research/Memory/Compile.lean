@@ -160,14 +160,12 @@ end
 def Compiles (d : Sig) (t : Expr) (p : Program) :=
   ∃ e, Erase (flat d) [] t e ∧ p = e.program
 
-open YutaUsage (Q Fits rank)
+open YutaUsage (Q rank)
 
 -- A saturated bill need not be minimal. Zero and one, in contrast,
 -- decide the presence of the variable in the emitted fragment.
 def Tracks (q : Q) (b : Bool) := (q = 0 → b = false) ∧ (q = 1 → b = true)
 def Mask (u : Uses) (f : Nat → Bool) := ∀ i, Tracks ((u i).get 1) (f i)
-def anyArg (es : List Frag) (i : Nat) := es.any (·.uses i)
-def anyArm (es : List Frag.Arm) (i : Nat) := es.any (·.method.uses i)
 
 theorem Tracks.add {p q x y} (l : Tracks p x) (r : Tracks q y) :
     Tracks (p+q) (x || y) := by
@@ -180,28 +178,23 @@ theorem weightMask (b : YutaUsage.Grant) (q : Q) (x : Bool) (p : b.live = true �
   unfold YutaUsage.Grant.live at *
   revert p; cases b.runtime <;> cases q <;> cases x <;> unfold Tracks <;> decide
 
-def BranchMask (ps : Bills) (es : List Frag.Arm) :=
-  ∀ i, ((∀ p ∈ ps, (p.2 i).get 1 = 0) → anyArm es i = false) ∧
-       ((∃ p ∈ ps, (p.2 i).get 1 = 1) → anyArm es i = true)
+def BranchMask (ps : Bills) (reads : Nat → Bool) :=
+  ∀ i, ((∀ p ∈ ps, (p.2 i).get 1 = 0) → reads i = false) ∧
+       ((∃ p ∈ ps, (p.2 i).get 1 = 1) → reads i = true)
 
-theorem BranchMask.cons {ps es ms u} {a : Frag.Arm} (h : Mask u a.method.uses)
-    (r : BranchMask ps es) : BranchMask ((ms,u)::ps) (a::es) := by
+theorem BranchMask.cons {ps f g ms u} (h : Mask u f) (r : BranchMask ps g) :
+    BranchMask ((ms,u)::ps) (fun i => f i || g i) := by
   intro i
   constructor
   · intro z
-    have k := (r i).1 (fun p m => z p (.tail _ m))
-    unfold anyArm at *
-    rw [List.any_cons,k,(h i).1 (z _ (.head _))]
-    rfl
+    simp [(h i).1 (z _ (.head _)),(r i).1 (fun p m => z p (.tail _ m))]
   · rintro ⟨p,m,j⟩
     rcases List.mem_cons.mp m with rfl|m
-    · simp [anyArm,(h i).2 j]
-    · have k := (r i).2 ⟨p,m,j⟩
-      unfold anyArm at *
-      rw [List.any_cons,k,Bool.or_true]
+    · simp [(h i).2 j]
+    · simp [(r i).2 ⟨p,m,j⟩]
 
-theorem BranchMask.bill {ps es u} (h : BranchMask ps es) (b : Bill ps u) :
-    Mask u (anyArm es) := by
+theorem BranchMask.bill {ps reads u} (h : BranchMask ps reads) (b : Bill ps u) :
+    Mask u reads := by
   intro i
   constructor
   · intro z
@@ -216,62 +209,5 @@ theorem BranchMask.bill {ps es u} (h : BranchMask ps es) (b : Bill ps u) :
   · intro j
     obtain ⟨⟨p,m⟩,eq⟩ := (b i 1).2 j
     exact (h i).2 ⟨p,m,eq⟩
-
-theorem erases {d : Column} (closed : d.slots = []) {g t u} (h : Spends d g t u) :
-    ∃ e, Erase d g t e ∧ Mask u e.uses := by
-  induction h using Spends.rec
-    (motive_2 := fun g ms xs u _ => ∃ es, EraseArgs d g ms xs es ∧ Mask u (anyArg es))
-    (motive_3 := fun g _ k cs ps _ => ∃ es, EraseArms d g k cs es ∧ BranchMask ps es) with
-  | @var g i b found =>
-    refine ⟨_,.var,fun j => ?_⟩
-    change Tracks ((if i == j then (1 : YutaUsage.D) else 0).get 1) (j == i)
-    by_cases z : i = j
-    · subst j; simp; exact ⟨(fun e => by cases e),fun _ => rfl⟩
-    · rw [show (j == i) = false by simp [Ne.symm z]]; simp [z]; exact ⟨fun _ => rfl,fun e => by cases e⟩
-  | global mem _ => simp [closed] at mem
-  | univ => exact ⟨_,.univ,fun _ => ⟨fun _ => rfl,fun e => by cases e⟩⟩
-  | pi => exact ⟨_,.pi,fun _ => ⟨fun _ => rfl,fun e => by cases e⟩⟩
-  | sigma => exact ⟨_,.sigma,fun _ => ⟨fun _ => rfl,fun e => by cases e⟩⟩
-  | fam => exact ⟨_,.fam,fun _ => ⟨fun _ => rfl,fun e => by cases e⟩⟩
-  | lam _ _ _ ih => obtain ⟨_,e,m⟩ := ih; exact ⟨_,.lam e,fun i => m (i+1)⟩
-  | app j v _ _ l r =>
-    obtain ⟨_,e,m⟩ := l; obtain ⟨_,f,n⟩ := r
-    exact ⟨_,.app j v e f,fun i => (m i).add (n i)⟩
-  | pack v _ ih => obtain ⟨_,e,m⟩ := ih; exact ⟨_,.pack v e,m⟩
-  | split j v _ _ _ _ l r =>
-    obtain ⟨_,e,m⟩ := l; obtain ⟨_,f,n⟩ := r
-    exact ⟨_,.split j v e f,fun i => (m i).add (n (i+2))⟩
-  | intro j v _ ih => obtain ⟨_,e,m⟩ := ih; exact ⟨_,.intro j v e,m⟩
-  | elim j p b _ _ bill l r =>
-    obtain ⟨_,e,m⟩ := l; obtain ⟨_,f,n⟩ := r
-    exact ⟨_,.elim j p b e f,fun i => (m i).add (n.bill bill i)⟩
-  | nil => exact ⟨_,.nil,fun _ => ⟨fun _ => rfl,fun e => by cases e⟩⟩
-  | @cons _ _ u _ _ _ b _ _ ih rest =>
-    obtain ⟨_,es,n⟩ := rest
-    cases live : b.live with
-    | false =>
-      refine ⟨_,.skip live es,fun i => ?_⟩
-      have z := weightMask b ((u i).get 1) false (by simp [live])
-      rw [live] at z
-      exact z.add (n i)
-    | true =>
-      have c : b.consumes = true := by rcases b.cases with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> first | rfl | contradiction
-      obtain ⟨x,e,m⟩ := ih c
-      refine ⟨_,.keep live e es,fun i => ?_⟩
-      have z := weightMask b ((u i).get 1) (x.uses i) (fun _ => m i)
-      rw [live,Bool.true_and] at z
-      exact z.add (n i)
-  | empty => exact ⟨_,.empty,by simp [BranchMask,anyArm]⟩
-  | branch _ _ _ l r =>
-    obtain ⟨_,e,m⟩ := l; obtain ⟨_,f,n⟩ := r
-    exact ⟨_,.cons e f,.cons m n⟩
-
-theorem compiled {D : Fams} {is : List Yuta.Admission.Item} {t a u} (T : Yuta.Admission.Table D)
-    (b : Built D is) (w : Whole is) (ok : TermOK D (scope is) t a u) :
-    ∃ p, Compiles D.sig ((scope is).at_ t) p := by
-  obtain ⟨_,s,_⟩ := (b.safe T ok .refl).2.2
-  rw [wholeCtx w] at s
-  obtain ⟨e,h,_⟩ := erases (by simp [flat,T.closed]) s
-  exact ⟨_,e,h,rfl⟩
 
 end Yuta.Memory

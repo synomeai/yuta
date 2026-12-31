@@ -1,5 +1,7 @@
 import Yuta.Surface.WasmMemory.BorrowGraph
 
+open Yuta (Paired)
+
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Borrow
 variable {D : Schema} {h t u : Heap} {ns bs cs : Bank} {k : IR.Kind}
   {x : Cell} {v : Value} {j : Word} {ws : List Word} {s : State} {r i : Nat}
@@ -40,7 +42,7 @@ abbrev Values (D : Schema) (start : Nat) (ns : Bank) := Paired (Typed D start ns
 
 def encode (vs : List Value) := vs.map (fun v => word v.1)
 
-theorem _root_.Surface.Paired.encodeAt {α} {R : α → Value → Prop} {as a}
+theorem _root_.Yuta.Paired.encodeAt {α} {R : α → Value → Prop} {as a}
     (pairs : Paired R as vs) (slot : as[i]? = some a) :
     ∃ v, (encode vs)[i]? = some (word v.1) ∧ R a v := by
   obtain ⟨v,read,rel⟩ := pairs.atIndex slot
@@ -49,7 +51,7 @@ theorem _root_.Surface.Paired.encodeAt {α} {R : α → Value → Prop} {as a}
 theorem Values.edges {start} (g : Values D start ns ks vs) :
     Edges D start ns ks (encode vs) := by
   constructor
-  · exact (List.length_map _).trans g.length_eq.symm
+  · exact (List.length_map _).trans g.size.symm
   intro i kind w slot read
   obtain ⟨v,get,typed⟩ := g.encodeAt slot
   rw [get] at read

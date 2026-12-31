@@ -6,22 +6,7 @@ open Yuta.Term
 theorem Par.same (t : Expr) : Par t t := by
   induction t using Expr.rec (motive_2 := fun xs => Pars xs xs) <;> constructor <;> assumption
 
-theorem Pars.same (xs : List Expr) : Pars xs xs := by
-  induction xs <;> constructor <;> first | assumption | apply Par.same
-
-theorem Pars.size {xs ys} (h : Pars xs ys) : xs.length = ys.length := by
-  induction xs generalizing ys <;> cases h <;> simp_all <;> solve_by_elim
-
-theorem Pars.get {xs ys} (h : Pars xs ys) {j : Nat} {x} (e : xs[j]? = some x) :
-    ∃ y, ys[j]? = some y ∧ Par x y := by
-  induction xs generalizing ys j with
-  | nil => simp at e
-  | cons a xs ih =>
-    cases h with
-    | cons h t =>
-      cases j with
-      | zero => simp at e; subst x; exact ⟨_,rfl,h⟩
-      | succ j => exact ih t e
+instance : Std.Refl Par := ⟨Par.same⟩
 
 theorem runInputs (s : Sub) (key p m bs xs bits) :
     (inputs key p m bs xs bits).map (run s) =
@@ -58,37 +43,51 @@ theorem Par.sub {t w} (h : Par t w) {s r : Sub} (e : ∀ i, Par (s i) (r i)) :
   | zero => exact .var
   | succ i => exact (a i).shifted 1
 
-theorem Par.inst {t w xs ys} (h : Par t w) (l : Pars xs ys) :
-    Par (Yuta.Term.subst xs t) (Yuta.Term.subst ys w) := by
-  rw [← runPlug,← runPlug]
-  apply h.sub
+/-- Substitution leaves the same shifted variable on either side past the list. -/
+theorem plugRel {R : Expr → Expr → Prop} {xs ys : List Expr}
+    (var : ∀ i, R (.var i) (.var i)) (len : xs.length = ys.length)
+    (get : ∀ (i : Nat) x, xs[i]? = some x → ∃ y, ys[i]? = some y ∧ R x y) :
+    ∀ i, R (plug xs i) (plug ys i) := by
   intro i
   unfold plug
   cases e : xs[i]? with
   | none =>
     have k := List.getElem?_eq_none_iff.mp e
-    rw [l.size] at k
-    rw [List.getElem?_eq_none k,l.size]; exact .var
-  | some x => obtain ⟨_,k,v⟩ := l.get e; rw [k]; exact v
+    rw [len] at k
+    rw [List.getElem?_eq_none k,len]; exact var _
+  | some x => obtain ⟨_,k,v⟩ := get i x e; rw [k]; exact v
 
-theorem Par.spine {t w xs ys} (h : Par t w) (l : Pars xs ys) : Par (apps t xs) (apps w ys) := by
-  induction xs generalizing ys t w with
-  | nil => cases l; exact h
-  | cons x xs ih => cases l with | cons a b => exact ih (w := .app w _) (.app h a) b
+theorem Par.inst {t w xs ys} (h : Par t w) (l : Pars xs ys) :
+    Par (Yuta.Term.subst xs t) (Yuta.Term.subst ys w) := by
+  rw [← runPlug,← runPlug]
+  exact h.sub (plugRel (fun _ => .var) l.size (fun _ _ e => l.atIndex e))
+
+theorem relateApps {R : Expr → Expr → Prop} {t w xs ys}
+    (app : ∀ {f g x y}, R f g → R x y → R (.app f x) (.app g y))
+    (h : R t w) (l : Paired R xs ys) : R (apps t xs) (apps w ys) := by
+  induction l generalizing t w with
+  | nil => exact h
+  | cons a _ ih => exact ih (app h a)
+
+/-- Only recursive fields require the eliminator to preserve the relation. -/
+theorem relateInputs {R : Expr → Expr → Prop} {key p m m' bs bs' xs ys}
+    (l : Paired R xs ys) (bits)
+    (step : ∀ {x y}, R x y → R (.elim key p m bs x) (.elim key p m' bs' y)) :
+    Paired R (inputs key p m bs xs bits) (inputs key p m' bs' ys bits) := by
+  induction l generalizing bits with
+  | nil => exact .nil
+  | cons h _ ih =>
+    match bits with
+    | [] => exact .nil
+    | false :: tail => exact .cons h (ih tail)
+    | true :: tail => exact .cons h (.cons (step h) (ih tail))
+
+theorem Par.spine {t w xs ys} (h : Par t w) (l : Pars xs ys) : Par (apps t xs) (apps w ys) :=
+  relateApps Par.app h l
 
 theorem Pars.args {m m' bs bs' xs xs'} (a : Par m m') (b : Pars bs bs') (c : Pars xs xs') (key p bits) :
-    Pars (inputs key p m bs xs bits) (inputs key p m' bs' xs' bits) := by
-  induction xs generalizing xs' bits with
-  | nil => cases c; exact .nil
-  | cons x xs ih =>
-    cases c with
-    | cons h t =>
-      cases bits with
-      | nil => exact .nil
-      | cons bit bits =>
-        cases bit
-        · exact .cons h (ih t bits)
-        · exact .cons h (.cons (.elim a b h) (ih t bits))
+    Pars (inputs key p m bs xs bits) (inputs key p m' bs' xs' bits) :=
+  relateInputs c bits (fun h => .elim a b h)
 
 theorem diamond {a b c} (h : Par a b) (q : Par a c) : ∃ z, Par b z ∧ Par c z := by
   induction h using Par.rec (motive_2 := fun xs ys _ => ∀ {zs}, Pars xs zs → ∃ ws, Pars ys ws ∧ Pars zs ws)
@@ -183,7 +182,7 @@ theorem diamond {a b c} (h : Par a b) (q : Par a c) : ∃ z, Par b z ∧ Par c z
       obtain ⟨_,l,r⟩ := i a
       obtain ⟨_,s,t⟩ := j b
       obtain ⟨_,u,v⟩ := k (.intro c)
-      obtain ⟨_,arm,br⟩ := t.get e
+      obtain ⟨_,arm,br⟩ := t.atIndex e
       cases u with
       | intro u => cases v with
         | intro v => exact ⟨_,.iota l s u arm f (g.trans v.size),br.spine (Pars.args r t v _ _ _)⟩
@@ -195,14 +194,14 @@ theorem diamond {a b c} (h : Par a b) (q : Par a c) : ∃ z, Par b z ∧ Par c z
         obtain ⟨_,l,r⟩ := i a
         obtain ⟨_,s,t⟩ := j b
         obtain ⟨_,u,v⟩ := k c
-        obtain ⟨_,arm,br⟩ := s.get e
+        obtain ⟨_,arm,br⟩ := s.atIndex e
         exact ⟨_,br.spine (Pars.args l s u _ _ _),.iota r t v arm f (g.trans u.size)⟩
     | iota a b c E F _ =>
       obtain ⟨_,l,r⟩ := i a
       obtain ⟨_,s,t⟩ := j b
       obtain ⟨_,u,v⟩ := k c
-      obtain ⟨_,arm,br⟩ := s.get e
-      obtain ⟨_,arm',br'⟩ := t.get E
+      obtain ⟨_,arm,br⟩ := s.atIndex e
+      obtain ⟨_,arm',br'⟩ := t.atIndex E
       cases Option.some.inj (arm.symm.trans arm')
       cases Option.some.inj (f.symm.trans F)
       exact ⟨_,br.spine (Pars.args l s u _ _ _),br'.spine (Pars.args r t v _ _ _)⟩

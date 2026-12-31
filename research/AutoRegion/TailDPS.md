@@ -49,7 +49,7 @@ drainCall は再帰結果を分岐の選択にしか使わない。単純な出�
 
 [TailDPS.lean](TailDPS.lean) は既存の型検査の導出とヒープ定理を利用する。
 
-- binder は exactParams、Bound.bodyFits、LinearMemory.single から、対象の引数の実行需要が once であることを導く。これは候補を選ぶ規則。番地の排他性までは導かない。
+- binder は exactParams、Bound.bodyFits、YutaUsage.Fits.runtimeExact から、対象の引数の実行需要が once であることを導く。これは候補を選ぶ規則。番地の排他性までは導かない。
 - Body は任意の番地の読み取りと、予約先以外への書き込みを許し、根の構築で終わる有限の計算。lastWrite は予約先を最後まで読めること、計算を値の準備と最後の1回の書き込みに分けられることを示す。allBranches は候補がある全分岐で最後の書き込みがちょうど1回であることを示す。転送する分岐は別に扱う。
 - byValue、equivalent、checkedCommit は、結果の子と呼び出し側で生き残る根が上書き先と比較用の新規番地に届かなければ、すべてのフィールド経路で新規確保と同じ結果になることを示す。上書き前の別名からの読み取りは禁止しない。最後の操作で古い箱を読む例と、結果に古い箱を含めると壊れる反例を含む。
 - Supports は、結果の到達先を新しい出力セルと入力由来のセルで覆う条件。argument、field、construct、union、call、recursive は各操作の局所規則。toOutput と reset は配置した出力と保持した入力が残るなら、一時領域を任意に変更しても読み取りが変わらないことを示す。groupBit は複数の候補のうち一つでも残ればグループ全体を出力側に置く規則を示す。

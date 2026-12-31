@@ -54,7 +54,7 @@ R は操作後も読み取りを保証したい参照の集合。長さゼロの
 
 `afterOnce` は次の既存証明をつなぐ。
 
-1. `LinearMemory.single` と [lastOfOnce](../../Yuta/Kernel/UseSplit.lean) で、線形な変数の使用量を前後に分け、前半で実行使用を消費したなら後半はゼロと示す。
+1. `YutaUsage.Fits.runtimeExact` と [lastOfOnce](../../Yuta/Kernel/UseSplit.lean) で、線形な変数の使用量を前後に分け、前半で実行使用を消費したなら後半はゼロと示す。
 2. [finishedOfDead](ReadEnd.lean) で、箱を開いた事実と他の変数からの隔離を使い、取り出したフィールドと後半で必要な変数のどちらからも元の箱へ戻れないと示す。`finishedIff` はこれが一点集合の Apart であることを示す。
 3. グラフの健全性、根の存在、現存する箱の中で対象番地を占めるのが元の箱だけという条件から、同じ番地の別名も読めないと示す。全番地に対する単射性までは不要。
 
@@ -112,14 +112,14 @@ R は操作後も読み取りを保証したい参照の集合。長さゼロの
 
 [TransportMemory.lean](../../Yuta/Ownership/TransportMemory.lean) の `transport` は、検査済みの宣言列と `Issued`、代入後の入力の配置、任意の簡約列 `Star` を受け取る。物理的に解放できる位置は論理的に線形な位置の部分集合とする（`Permits`）。配置は最初に全入力を登録すればよい。宣言の代入に伴う使用量の変換 F は `Built.bounds` から得る。
 
-`Admit.pays` と `Yuta.Typing.multiUse` の結論を合成すると、簡約後の使用量 v は `Within v (F r.cost.den)` を満たす。使用量 0 の位置は新たに読まれず、1 の位置は 1 に保たれる。これを `Fits.pull` の恒等写像の場合に適用すると、同じヒープ・番地・権利で `Fits` が保たれる。共有位置の使用量は減ってよい。証明中の `layout` は代入後の文脈のモードを取り出すためにだけ使う。
+`Admit.pays` と `Yuta.Typing.multiUse` の結論を合成すると、簡約後の使用量 v は `Within v (F r.cost.den)` を満たす。使用量 0 の位置は新たに読まれず、1 の位置は 1 に保たれる。簡約後の予算から、物理的な許可を持つ各位置の実行需要が 1 と分かる。そこで `Fits.register` を最終使用量 v に直接適用する。共有位置の使用量は減ってよい。証明中の `layout` は代入後の文脈のモードを取り出すためにだけ使う。
 
 - `Fits.returned` は変数の箱があるとき、その番地の解放権と物理的な許可の同値を示す。
 - `Fits.captures` は引数を除いた本体の使用量をそのまま使う。何度も呼べる関数に排他的な権利は残らない。
 - `Fits.fieldsAt` は任意の境界でフィールド列を分ける。両側に `Last` が残るので、さらに分割できる。`Fits.argument` は生きた単一の引数やフィールドから重みを外し、非線形なら権利が空であることを示す。
 - `Fits.application` は関数の形を仮定せず、関数式と引数に権利を分ける。`indirectReturn` はペアの分解で得た関数に共有入力を線形引数として渡し、同じ箱を返す例である。
 
-`Fits.consumeAt` は簡約後の直接の app・split・elim に既存の `Fits.discharge` を適用する。論理的な使用終了と物理的な解放を区別し、残りの根と辺が保たれることを示す。
+`Fits.consumeAt` は予算と消費位置から `TermOK.consumptionOfBudget` で残余を得て、`Fits.discharge` を適用する。項の使用量導出を再度調べる必要はない。論理的な使用終了と物理的な解放を区別し、残りの根と辺が保たれることを示す。
 
 ### 同じ規則から命令と物理操作を得る
 

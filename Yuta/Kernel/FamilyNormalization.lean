@@ -26,17 +26,6 @@ theorem smallOf {g a seen} (j : Types d g a (.univ 0)) (v : Valid T H (plug seen
   rw [runPlug] at q
   exact ⟨Q,q⟩
 
-theorem instArgs {g seen bs xs} (j : Insts d g seen bs xs) (s : Sub) (v : Valid T H s g) :
-    Args (Means T H) (seen.map (run s)) (tel (raises s seen.length) bs) (xs.map (run s)) := by
-  induction bs generalizing seen xs with
-  | nil => cases j; exact .nil
-  | cons b bs ih =>
-    cases j with
-    | cons a k =>
-      obtain ⟨P,p,m⟩ := fundamental good ad a s v
-      rw [runSub] at p
-      exact .cons p m (ih k)
-
 /-- The parameters of a family are values of the types it declares. -/
 theorem paramContext {as g seen xs} (t : ParamTypes d g as) (v : Valid T H (plug seen) g)
     {K : Hole} (gk : K.Good) (a : Args (Means T K) seen (as.map Binder.index) xs) :
@@ -97,7 +86,7 @@ include ad len le closed tele
 theorem fineOf {g own zs} (j : Insts d g [] (f.shape.indices.map Binder.index) zs)
     (v : Valid T (childHole T f ps) (plug (own ++ ps.reverse)) g) (keep : zs.take f.params = paramVars f.params own.length) :
     Fine f.params (Small T) f.shape ps (zs.map (Yuta.Term.subst (own ++ ps.reverse))) := by
-  have a := instArgs (childGood T f ps) ad j _ v
+  have a := Logical.arguments (fundamental (childGood T f ps) ad) j _ v
   have still : tel (plug (own ++ ps.reverse)) (f.shape.indices.map Binder.index) = _ := fixedTel closed _
   simp only [List.map_nil,List.length_nil,raises,still,runPlug] at a
   rw [← List.take_append_drop f.params f.shape.indices,List.map_append] at a

@@ -1038,11 +1038,9 @@ theorem joint (n : Nat) :
 section
 variable {B : Ptr → Prop} {n : Nat}
 
-abbrev under := Root.under
-
 private theorem readyEval {d σ l t c} {start : Nat → Prop} (before : ∀ i, start i → i < h.size) (m : Many h g ps) (ds : AllowedAll A ps)
     (em : Emits d σ l t c) (k : Nat) (needs : List (List Ptr)) :
-    Sim A (Allowed A) h (HeapModel.Ready (referenceModel A) start (enter (evalAt n)) (applyFn (eval n)) (fun _ _ _ => True) (under k t) k ps needs) (evalAt n g c) (eval n ps c) := by
+    Sim A (Allowed A) h (HeapModel.Ready (referenceModel A) start (enter (evalAt n)) (applyFn (eval n)) (fun _ _ _ => True) (Root.under k t) k ps needs) (evalAt n g c) (eval n ps c) := by
   induction k generalizing h g ps σ l t c needs with
   | zero =>
     intro v e w
@@ -1070,7 +1068,7 @@ private theorem readyEval {d σ l t c} {start : Nat → Prop} (before : ∀ i, s
             refine Sim.loaded read fun _ => ih (fun i lt => Nat.lt_of_lt_of_le (before i lt) (grow.trans next).size) (.cons arg (m.keep (grow.trans next)))
               (ds.cons dq) body _
           · intro i hit; cases hit; exact world.fresh _ (Nat.le_refl _)
-    · have unknown : under (k+1) t = .unknown := by
+    · have unknown : Root.under (k+1) t = .unknown := by
         cases t <;> first | rfl | exact (lam ⟨_,_,_,_,rfl⟩).elim
       rw [unknown]
       intro v e w
@@ -1088,7 +1086,7 @@ theorem armSupplied {d σ l arm c} {vs : List Value} {qs : List Ptr}
     (next : ∀ {s v p r}, Grows h s → Rep s v p → (v,r,true) ∈ vs.zip rows →
       Sim A (fun q => Allowed A q ∧ TracksOn start ps r q) s Rep (again v) (rec p)) :
     Sim A (fun p => Allowed A p ∧ TracksOn start ps
-      (substitute id rows (under (Root.arity (rows.map Prod.snd)) arm)) p) h Rep
+      (substitute id rows (Root.under (Root.arity (rows.map Prod.snd)) arm)) p) h Rep
       (evalAt n g c >>= fun f => feed (enter (evalAt n)) again f (vs.zip (rows.map Prod.snd)))
       (eval n ps c >>= fun p => feed (applyFn (eval n)) rec p (qs.zip (rows.map Prod.snd))) := by
   refine (readyEval (n := n) before m ds em (Root.arity (rows.map Prod.snd)) (HeapModel.pending rows qs)).bind fun a f df => ?_
@@ -1113,7 +1111,7 @@ private theorem armUniform {d σ l arm c} {vs : List Value} {qs : List Ptr}
       obtain ⟨⟨w,b⟩,mem,eq⟩ := List.mem_map.mp hit
       cases eq
       exact next a x mem)
-  simpa only [List.map_map,Function.comp_def,show (fun x : Bool => x) = id from rfl,List.map_id,uniform,← len,under,Direct.fold_under] using sim
+  simpa only [List.map_map,Function.comp_def,show (fun x : Bool => x) = id from rfl,List.map_id,uniform,← len,Direct.fold_under] using sim
 
 theorem armSim {d σ l arm c} {vs : List Value} {qs : List Ptr}
     (m : Many h g ps) (ds : AllowedAll A ps) (args : Many h vs qs)

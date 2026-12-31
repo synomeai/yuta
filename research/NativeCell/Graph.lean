@@ -47,7 +47,19 @@ theorem boundary {xs : List Addr} (nd : xs.Nodup) (i : Nat) (lt : i < xs.length)
 structure Lifetime (xs : List Addr) (m : Memory) (a : Rights) : Prop where
   issued : Trace empty noneHeld m a
   stored : ∀ i p, xs[i]? = some p → (m p).value = some i
-  release : ∃ z b, Trace m a z b ∧ ∀ p ∈ xs, z p = ⟨1,none⟩ ∧ b p = none
+  dispose : ∃ z b, Trace m a z b ∧ ∀ p ∈ xs, z p = ⟨1,none⟩
+
+/-- A retired cell has no ticket, even in the presence of a frame. -/
+private theorem retiredAt {m : Memory} {a f : Rights} {p : Addr}
+    (ok : Valid m a f) (dead : m p = ⟨1,none⟩) :
+    m p = ⟨1,none⟩ ∧ a p = none :=
+  ⟨dead,ok.absent (by simp [Research.Ownership.active,dead])⟩
+
+theorem Lifetime.release {xs m a} (life : Lifetime xs m a) :
+    ∃ z b, Trace m a z b ∧ ∀ p ∈ xs, z p = ⟨1,none⟩ ∧ b p = none := by
+  obtain ⟨z,b,run,dead⟩ := life.dispose
+  have ok := (traceValid (appendTrace life.issued run) initial).1
+  exact ⟨z,b,run,fun p hp => retiredAt ok (dead p hp)⟩
 
 /-- With no outside frame, every stored slot carries its current ticket. -/
 theorem Lifetime.resident {xs m a} (life : Lifetime xs m a) : Resident xs m a := by
@@ -94,33 +106,38 @@ including the cases where the entire array or no cells are discarded. -/
 structure History (xs : List Addr) (n : Nat) : Prop where
   distinct : xs.Nodup
   bound : n ≤ xs.length
-  grow : Trace empty noneHeld (cells xs xs.length xs.length) (tickets xs xs.length)
-  trim : Trace (cells xs xs.length xs.length) (tickets xs xs.length)
-    (cells xs n xs.length) (tickets xs n)
-  kept : Lifetime (xs.take n) (cells xs n xs.length) (tickets xs n)
-  retired : ∀ i (lt : i < xs.length), n ≤ i →
-    cells xs n xs.length xs[i] = ⟨1,none⟩ ∧ tickets xs n xs[i] = none
 
-theorem shrink {xs : List Addr} (nd : xs.Nodup) {n : Nat} (le : n ≤ xs.length) :
-    History xs n := by
-  have up := (interval nd (Nat.zero_le _) (Nat.le_refl _)).1
+namespace History
+variable {xs : List Addr} {n : Nat} (h : History xs n)
+include h
+
+theorem grow : Trace empty noneHeld (cells xs xs.length xs.length) (tickets xs xs.length) := by
   have peak : cells xs xs.length 0 = cells xs xs.length xs.length := by
     funext p; simp [cells]; split <;> simp_all
-  rw [peak] at up
-  have down := (interval nd le (Nat.le_refl _)).2
-  have run := appendTrace up down
-  have finish := (interval nd (Nat.zero_le _) le).2
-  refine ⟨nd,le,up,down,⟨run,?_,_,_,finish,?_⟩,?_⟩
+  rw [← peak]
+  exact (interval h.distinct (Nat.zero_le _) (Nat.le_refl _)).1
+
+theorem trim : Trace (cells xs xs.length xs.length) (tickets xs xs.length)
+    (cells xs n xs.length) (tickets xs n) :=
+  (interval h.distinct h.bound (Nat.le_refl _)).2
+
+theorem kept : Lifetime (xs.take n) (cells xs n xs.length) (tickets xs n) := by
+  have finish := (interval h.distinct (Nat.zero_le _) h.bound).2
+  refine ⟨appendTrace h.grow h.trim,?_,_,_,finish,?_⟩
   · intro i p hit
     rw [List.getElem?_take] at hit
     split at hit <;> try contradiction
     obtain ⟨lt,rfl⟩ := List.getElem?_eq_some_iff.mp hit
-    simp_all [cells,nd.idxOf_getElem]
+    simp_all [cells,h.distinct.idxOf_getElem]
   · intro p hp
-    have h := List.idxOf_lt_length_iff.mpr (List.mem_of_mem_take hp)
-    simp [cells,tickets,h]
-  · intro i lt ge
-    simp [cells,tickets,nd.idxOf_getElem,lt,Nat.not_lt.mpr ge]
+    simp [cells,List.idxOf_lt_length_iff.mpr (List.mem_of_mem_take hp)]
+
+theorem retired (i : Nat) (lt : i < xs.length) (ge : n ≤ i) :
+    cells xs n xs.length xs[i] = ⟨1,none⟩ ∧ tickets xs n xs[i] = none :=
+  retiredAt (traceValid (appendTrace h.grow h.trim) initial).1
+    (by simp [cells,h.distinct.idxOf_getElem,lt,Nat.not_lt.mpr ge])
+
+end History
 
 /-- The slot index stored as the payload forces distinct addresses.
 Conversely, shrinking to the full length constructs a lifetime. -/
@@ -132,7 +149,7 @@ theorem lifetime_iff (xs : List Addr) : (∃ m a, Lifetime xs m a) ↔ xs.Nodup 
     have left := life.stored i _ (List.getElem?_eq_getElem hi)
     rw [e] at left
     exact Option.some.inj (left.symm.trans (life.stored j _ (List.getElem?_eq_getElem hj)))
-  · exact fun nd => ⟨_,_,by simpa using (shrink nd (Nat.le_refl xs.length)).kept⟩
+  · exact fun nd => ⟨_,_,by simpa using (History.mk nd (Nat.le_refl xs.length)).kept⟩
 
 /-- Fields may alias a slot, but two different slots cannot share its
 address. Both ownership witnesses follow from these snapshot conditions. -/
@@ -197,7 +214,7 @@ theorem observed {xs : List Addr} (nd : xs.Nodup) (count : xs.length = (raw T p)
     rw [count]
     unfold IssuedRun.execute executeIn raw
     exact Array.size_shrink ▸ Nat.min_le_right _ _
-  exact ⟨shrink nd le,(bridge_iff T p _).mpr ⟨nd.take,by simp [Nat.min_eq_left le]⟩⟩
+  exact ⟨⟨nd,le⟩,(bridge_iff T p _).mpr ⟨nd.take,by simp [Nat.min_eq_left le]⟩⟩
 
 #print axioms handoff
 #print axioms observed

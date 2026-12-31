@@ -30,7 +30,7 @@ theorem skipPreserves {d : Yuta.Typing.Sig} {g : Ctx} {t A y : Expr}
   Yuta.Typing.multiType ok j (reds_iff_star.mp (paths.mp (.one e)))
 
 #print axioms conversion
-#print axioms section_iff
+#print axioms Yuta.Metatheory.ContextMap.single_iff
 #print axioms faithful
 #print axioms choices
 #print axioms forced

@@ -1,3 +1,5 @@
+import research.Information
+
 namespace SemanticType
 variable {X C : Type} (passes : X → C → Prop)
 
@@ -37,22 +39,11 @@ theorem unions (P : X → Prop) :
     exact (h y).mpr ⟨x,e,t⟩
 
 -- An operation descends to observable classes precisely when representatives agree.
-def profile (x : X) := passes x
 theorem operation (op : X → X) :
-    (∃ f : (C → Prop) → (C → Prop), ∀ x, f (profile passes x) = profile passes (op x)) ↔
+    Yuta.Information.Factors (passes ∘ op) passes ↔
     ∀ x y, same passes x y → same passes (op x) (op y) := by
-  have eq (x y : X) : same passes x y ↔ profile passes x = profile passes y :=
-    ⟨fun h => funext fun c => propext (h c),fun h c => Iff.of_eq (congrFun h c)⟩
-  constructor
-  · rintro ⟨f,h⟩ x y e
-    apply (eq _ _).mpr
-    rw [← h,← h,(eq _ _).mp e]
-  · intro h
-    refine ⟨fun p c => ∃ x, profile passes x = p ∧ passes (op x) c,?_⟩
-    intro x
-    funext c
-    apply propext
-    exact ⟨fun ⟨y,e,t⟩ => (h y x ((eq _ _).mpr e) c).mp t,fun t => ⟨x,rfl,t⟩⟩
+  rw [Yuta.Information.profile_iff]
+  simp only [Yuta.Information.Keeps, Function.comp_apply, funext_iff, eq_iff_iff, same]
 
 -- Two positive requirements overlap. Their union needs disjunction.
 abbrev bits (x : Bool × Bool) (c : Bool) := (if c then x.1 else x.2) = true

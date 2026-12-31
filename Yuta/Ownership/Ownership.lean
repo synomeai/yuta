@@ -57,6 +57,12 @@ theorem Join.remaining (s : Join a b c) (vacant : a p = none) : b p = c p :=
 theorem Join.absent (s : Join a b c) (empty : c p = none) : a p = none :=
   (s p).elim And.left fun side => side.2.trans empty
 
+/-- A free cell has no ticket on either side of a valid split. -/
+theorem Valid.vacant_iff (v : Valid h a f) : (h p).value = none ↔ a p = none ∧ f p = none := by
+  exact Option.map_eq_none_iff.symm.trans
+    (show active h p = none ↔ _ from
+      ⟨fun e => ⟨v.absent e,v.comm.absent e⟩,fun ⟨l,r⟩ => (v.remaining l).symm.trans r⟩)
+
 theorem noDouble (s : Join a b c) (l : a p = some g) (r : b p = some j) : False := by
   rw [(s.exclusive l).1] at r; contradiction
 
@@ -167,7 +173,7 @@ theorem allocValid (s : Valid h a f) (ok : alloc h a p v = some (h',b)) :
   obtain ⟨hv,rfl,rfl⟩ := alloc_iff.mp ok
   refine ⟨?_,by simp [put],by simp [put],fun i e => by simp [put,e]⟩
   rw [Valid,active_put]
-  exact s.update (s.comm.absent (p := p) (by simp [active,hv])) _
+  exact s.update (s.vacant_iff.mp hv).2 _
 
 theorem noReissue (ok : alloc h a p v = some (h',b)) : alloc h' b p w = none := by
   obtain ⟨_,rfl,rfl⟩ := alloc_iff.mp ok
@@ -294,6 +300,13 @@ theorem traceValid (run : Trace h a h' b) (s : Valid h a f) :
     obtain ⟨final,still,later⟩ := ih inv
     exact ⟨final,fun i k r => (still i k r).trans (untouched i k r),
       fun i => Nat.le_trans (mono i) (later i)⟩
+
+/-- If a generation agrees at both ends, it agrees at every intermediate cut. -/
+theorem Trace.genBetween {mid last : Heap} {c : Rights}
+    (pre : Trace h a mid b) (post : Trace mid b last c) (s : Valid h a f)
+    (same : (last p).gen = (h p).gen) : (mid p).gen = (h p).gen := by
+  obtain ⟨ok,_,lo⟩ := traceValid pre s
+  exact Nat.le_antisymm (Nat.le_trans ((traceValid post ok).2.2 p) (Nat.le_of_eq same)) (lo p)
 
 theorem neverRevived (s : Valid h a f) (l : a p = some g)
     (run : Trace (free h p) (put a p none) h' b) :

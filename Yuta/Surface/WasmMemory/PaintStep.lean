@@ -1,4 +1,6 @@
 import Yuta.Surface.WasmMemory.Paint
+
+open Yuta (Paired)
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Mixed
 open Borrow
 variable {D : Schema} {h t u : Heap} {ns bs : Bank} {ks : List IR.Kind} {vs : List Value}
@@ -19,7 +21,9 @@ theorem advance_trace {w : Workers} {p : UnpackTable} {rest}
   | @set d e z l ok =>
     cases rule with
     | simple fresh away expr plain next =>
-      obtain ⟨eq,post⟩ := simple_step b fresh expr plain ok growth.back
+      have h := expr.simple (c := w.localContext p i) fresh b plain (.inr ⟨z,ok,growth.back⟩)
+      rw [ok] at h
+      obtain ⟨eq,post⟩ := h
       refine ⟨_,_,post,?_,next⟩
       exact sto.change away eq (fun _ ne => Workers.set_off ok ne)
     | @drop _ _ _ r _ key rows fresh ne src shape next =>

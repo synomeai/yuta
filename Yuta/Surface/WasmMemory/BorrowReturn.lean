@@ -1,5 +1,7 @@
 import Yuta.Surface.WasmMemory.WorkerProgress
 
+open Yuta (Paired)
+
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Borrow
 
 -- A worker's erased signature preserves neither the graph of a shared

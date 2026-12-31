@@ -155,13 +155,8 @@ def checkNamed (d : Env) (g : Ctx) (goals answers : Slots) : Bool :=
 theorem checkNamed_iff {xs ys} : checkNamed d g xs ys = true ↔ NamedBatchOK d g xs ys := by
   simp only [checkNamed,NamedBatchOK,Bool.and_eq_true,decide_eq_true_eq,checkBatch_iff,and_assoc]
 
-inductive OutputSteps : List Expr → List Expr → Prop where
-  | nil : OutputSteps [] []
-  | keep : OutputSteps xs ys → OutputSteps (t::xs) (t::ys)
-  | step : Star t r → OutputSteps xs ys → OutputSteps (t::xs) (r::ys)
-
 theorem Factors.reduce {rs extra} (v : Built d) (p : Factors d g as ts u)
-    (s : OutputSteps ts rs) (b : InBudget (resources d g) (plus u extra)) :
+    (s : Compute.Stars ts rs) (b : InBudget (resources d g) (plus u extra)) :
     ∃ w, Factors d g as rs w ∧ Within w u := by
   induction p generalizing rs extra with
   | nil => cases s; exact ⟨_,.nil,Usage.self _⟩
@@ -169,10 +164,7 @@ theorem Factors.reduce {rs extra} (v : Built d) (p : Factors d g as ts u)
     have rest : InBudget (resources d g) (plus y (plus x extra)) := by
       rw [← plusAssoc,plusComm y x]; exact b
     cases s with
-    | keep more =>
-      obtain ⟨_,q,k⟩ := ih more rest
-      exact ⟨_,.cons head q,Usage.add (Usage.self _) k⟩
-    | step red more =>
+    | cons red more =>
       obtain ⟨f,ty,frame,goal,j⟩ := factor_joint.mp head
       rw [plusAssoc] at b
       obtain ⟨_,z,h,_⟩ := contextualReduction v f j b red
@@ -180,7 +172,7 @@ theorem Factors.reduce {rs extra} (v : Built d) (p : Factors d g as ts u)
       exact ⟨_,.cons (factor_joint.mpr ⟨f,ty,frame,goal,z⟩) q,
         Usage.add (within_iff_clients.mpr h) k⟩
 
-theorem batch_readmission {rs} (ok : checkBatch d g as ts = true) (s : OutputSteps ts rs) :
+theorem batch_readmission {rs} (ok : checkBatch d g as ts = true) (s : Compute.Stars ts rs) :
     checkBatch d g as rs = true := by
   obtain ⟨v,ne,u,p,b⟩ := checkBatch_iff.mp ok
   obtain ⟨_,q,k⟩ := p.reduce (extra := Yuta.Metatheory.zero) v s (by rw [plusZero]; exact b)

@@ -2,6 +2,8 @@ import Yuta.Surface.EquationScope
 import Yuta.Kernel.Placed
 import Std.Data.String.ToNat
 
+open Yuta (Paired)
+
 /-! Every case is compared. A case of `Reread` has constants for the fields of
 the values that were opened. `Good θ` says that `θ` gives every constant a closed
 term of its type, and that the equations of the case hold. When a value of data
@@ -10,9 +12,8 @@ shapes is good for some extension of `θ` (`shapesCover`). -/
 namespace Surface.Reread
 open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
 open _root_.Yuta.Typing (Sig Types Insts Declared Value Meet)
-open Yuta.Admission.Many (erase eraseJoin)
-open Yuta.Admission.Moves (Even Ev El Ty Vals Shut Front First SameTypes indicesFrom indicesAt fieldsAt resultAt)
-open Yuta.Admission.Many (Each)
+open Yuta.Admission.Many (erase)
+open Yuta.Admission.Moves (Ev El Ty Vals Shut Front First SameTypes indicesFrom indicesAt fieldsAt resultAt)
 
 /-! ### Names of unknown values -/
 
@@ -94,6 +95,20 @@ theorem sortedView {v : View} (h : v.w.sorted = true) : Sorted v v.w.env.familie
   · cases q
 
 
+/-- A matching result excludes every reason for omitting the constructor. -/
+theorem Sorted.tag {v fs k b f ix inst j row args} (sorted : Sorted v fs)
+    (found : fs.lookup k = some (b,f)) (tag : f.rows[j]? = some row)
+    (land : Paired Ev (ix.map θ.act) ((row.result.map θ.act).map (Yuta.Term.subst args)))
+    (hi : v.w.instOf k ix = some inst) : inst.ctors.any (·.2 == j) = true := by
+  cases absent : inst.ctors.any (·.2 == j) with
+  | true => rfl
+  | false =>
+    exfalso
+    obtain ⟨p,_,_,_,_,h1,h2,ne⟩ := sorted k b f ix inst j row found hi tag absent
+    have e := land.get (i := p) (by simp [h1]; rfl) (by simp [h2]; rfl)
+    simp only [SigMap.act,List.map_nil,Yuta.Term.subst,mapVars] at e
+    exact ne e.ofIntro.2.1
+
 /-- What the checked declarations look like. None of them has an unknown value. -/
 structure Known (v : View) (fs : Yuta.Typing.Ordered.Entries) : Prop where
   bodies : ∀ k i t, v.bodies k = some (i,t) → Plain k ∧ In Plain 0 t
@@ -119,8 +134,8 @@ def rowsAt (θ : SigMap) (k : String) (g : Yuta.Typing.Decl) : List (Ctx × List
   g.shape.rows.map fun r => (fieldsAt g (θ.fam k).name (θ.fam k).args r,resultAt g (θ.fam k).args r)
 
 /-- As many constructors, with fields and results that are the same by `E`. -/
-def RowsBy (E : Expr → Expr → Prop) (xs ys : List (Ctx × List Expr)) : Prop :=
-  xs.length = ys.length ∧ ∀ (j : Nat) (x y : Ctx × List Expr), xs[j]? = some x → ys[j]? = some y → Each E (x.1.map Binder.ty) (y.1.map Binder.ty) ∧ Each E x.2 y.2
+abbrev RowsBy (E : Expr → Expr → Prop) : List (Ctx × List Expr) → List (Ctx × List Expr) → Prop :=
+  Paired fun x y => Paired E (x.1.map Binder.ty) (y.1.map Binder.ty) ∧ Paired E x.2 y.2
 
 /-- The kernel's family `g`, at the first arguments that `θ` gives, is `f`. For
 a hidden type these may go on with some of the indices of `g`. -/
@@ -135,15 +150,19 @@ theorem Stands.first {θ s v k f g} (S : Stands θ s v k f g) (shown : ¬ Hidden
 
 theorem Stands.row {θ s v k f g} {j : Nat} {r : Row} (S : Stands θ s v k f g) (shown : ¬ Hidden v k) (tag : g.shape.rows[j]? = some r) :
     ∃ row, f.rows[j]? = some row ∧ SameTypes (fieldsAt g (θ.fam k).name (θ.fam k).args r) ((row.fields.map (Field.binding k)).map θ.binder) ∧
-      Each Ev (resultAt g (θ.fam k).args r) (row.result.map θ.act) := by
-  obtain ⟨len,e⟩ := S.rows shown
-  simp only [rowsAt,rowsOf,List.length_map] at len
-  obtain ⟨row,h⟩ : ∃ row, f.rows[j]? = some row := ⟨_,List.getElem?_eq_getElem (len ▸ (List.getElem?_eq_some_iff.mp tag).1)⟩
-  exact ⟨row,h,e j (fieldsAt g (θ.fam k).name (θ.fam k).args r,resultAt g (θ.fam k).args r) ((row.fields.map (Field.binding k)).map θ.binder,row.result.map θ.act) (by rw [rowsAt,List.getElem?_map,tag]; rfl) (by rw [rowsOf,List.getElem?_map,h]; rfl)⟩
+      Paired Ev (resultAt g (θ.fam k).args r) (row.result.map θ.act) := by
+  have slot := congrArg (Option.map (fun r => (fieldsAt g (θ.fam k).name (θ.fam k).args r,
+    resultAt g (θ.fam k).args r))) tag
+  rw [← List.getElem?_map] at slot
+  obtain ⟨_,h,e⟩ := (S.rows shown).atIndex slot
+  rw [rowsOf,List.getElem?_map] at h
+  obtain ⟨row,hit,rfl⟩ := Option.map_eq_some_iff.mp h
+  exact ⟨row,hit,e⟩
+
 theorem Stands.tag {θ s v k f g} {j : Nat} {row : Row} (S : Stands θ s v k f g) (shown : ¬ Hidden v k) (tag : f.rows[j]? = some row) :
     ∃ r, g.shape.rows[j]? = some r ∧ SameTypes (fieldsAt g (θ.fam k).name (θ.fam k).args r) ((row.fields.map (Field.binding k)).map θ.binder) ∧
-      Each Ev (resultAt g (θ.fam k).args r) (row.result.map θ.act) := by
-  have len := (S.rows shown).1
+      Paired Ev (resultAt g (θ.fam k).args r) (row.result.map θ.act) := by
+  have len := (S.rows shown).size
   simp only [rowsAt,rowsOf,List.length_map] at len
   obtain ⟨r,h⟩ : ∃ r, g.shape.rows[j]? = some r := ⟨_,List.getElem?_eq_getElem (len ▸ (List.getElem?_eq_some_iff.mp tag).1)⟩
   obtain ⟨_,h',e⟩ := S.row shown h
@@ -295,19 +314,12 @@ theorem agreeGood : ∀ {n a b c r d}, agree n a b v c = .ok (r,d) → Made L v 
     · cases h; exact ⟨rfl,m,g,rfl,rfl,rfl⟩
     split at h
     · rename_i k i xs l j ys _
-      have w := e
-      simp only [Agree,SigMap.act,erase] at w
-      obtain ⟨same,rfl,w'⟩ := Yuta.Admission.Moves.Even.ofIntro w
-      have w' := w'.drop (θ.fam k).args.length
-      rw [← List.map_drop,← List.map_drop,List.drop_left,g.right.names.closed.alike _ _ same,List.drop_left] at w'
-      have len := w'.size
-      simp only [List.length_map] at len
+      obtain ⟨rfl,fields⟩ := e.ofIntro g.right.names.closed
+      obtain ⟨len,holds⟩ := Paired.iff_zip.mp fields
       rw [ite_eq_right (by simp [len])] at h
       have := allTrue (P := fun e => (Made L v e ∧ Good L θ s v e) ∧ Beside c₂ e) (fun x z c' r d p q => by
-        obtain ⟨i,q'⟩ := List.mem_iff_getElem?.mp z
-        obtain ⟨p1,p2⟩ := List.getElem?_zip_eq_some.mp q'
-        obtain ⟨u,m',g',b'⟩ := ih q p.1.1 p.1.2 (Ins.mem ka (List.mem_of_getElem? p1))
-          (Ins.mem kb (List.mem_of_getElem? p2)) (w'.get (i := i) (by simp [p1]) (by simp [p2]))
+        obtain ⟨p1,p2⟩ := List.of_mem_zip z
+        obtain ⟨u,m',g',b'⟩ := ih q p.1.1 p.1.2 (Ins.mem ka p1) (Ins.mem kb p2) (holds x z)
         exact ⟨u,⟨m',g'⟩,b'.1.trans p.2.1,b'.2.1.trans p.2.2.1,b'.2.2.trans p.2.2.2⟩) ⟨⟨m,g⟩,rfl,rfl,rfl⟩ h
       exact ⟨this.1,this.2.1.1,this.2.1.2,this.2.2⟩
     · obtain ⟨_,_,p,h⟩ := runBind.mp h; cases h
@@ -410,7 +422,7 @@ theorem shapesCover (D : Declared s) (full : s.holes = []) (m : Made L v c) (g :
     have eT := e₁.trans e₂ w₁
     have wT := fun k h => w₂ k (w₁ k h)
     have pair : Agree θ₂ t (.pack (.sigma mul mul' A B) u w) := by
-      unfold Agree
+      unfold Agree Yuta.Admission.Moves.Ev
       rw [eT.act kt]
       simp only [SigMap.act,erase,ay,e₂.act kx,ax]
       simpa only [Yuta.Admission.Moves.Ev,erase] using st
@@ -470,16 +482,7 @@ theorem shapesCover (D : Declared s) (full : s.holes = []) (m : Made L v c) (g :
       have land := Ev.back re land
       have mem := List.mem_of_getElem? tag
       obtain ⟨kf,kr⟩ := plain row mem
-      have mm := selectRow row j tag (by
-        intro inst hi
-        cases b' : inst.ctors.any (·.2 == j) with
-        | true => rfl
-        | false =>
-          exfalso
-          obtain ⟨p,l,a,l',b,h1,h2,ne⟩ := m.known.sorted k b f ix inst j row found hi tag b'
-          have := land.get (i := p) (by simp [h1]; rfl) (by simp [h2]; rfl)
-          simp only [Yuta.Admission.Moves.Ev,SigMap.act,List.map_nil,Yuta.Term.subst,mapVars,erase] at this
-          exact ne (Yuta.Admission.Moves.Even.ofIntro this).2.1)
+      have mm := selectRow row j tag fun _ hi => m.known.sorted.tag found tag land hi
       refine ⟨_,mm,?_⟩
       have here := fine _ mm
       have size : xs.length = row.fields.length := by simpa using args.length

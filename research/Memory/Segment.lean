@@ -6,28 +6,6 @@ variable {g e : Env} {r u : Rho} {xs ys zs : Stack} {s : Nat → Prop} {n : Nat}
 theorem sites_append (g e : Env) : sites (g ++ e) = sites g ++ sites e :=
   List.filterMap_append
 
-theorem FitsAt.append (l : FitsAt xs g r) (q : FitsAt xs e u) :
-    FitsAt xs (g ++ e) (r ++ u) := by
-  induction l with
-  | nil => exact q
-  | cons z _ ih => exact .cons z ih
-
-theorem FitsAt.cut (q : FitsAt xs (g ++ e) (r ++ u)) (len : g.length = r.length) :
-    FitsAt xs g r ∧ FitsAt xs e u := by
-  induction g generalizing r with
-  | nil => have := List.length_eq_zero_iff.mp len.symm; subst r; exact ⟨.nil,q⟩
-  | cons z g ih =>
-    cases r with
-    | nil => simp at len
-    | cons x r =>
-      cases q with
-      | cons a b =>
-        obtain ⟨l,t⟩ := ih b (by simpa using len)
-        exact ⟨.cons a l,t⟩
-
-theorem FitsAt.length (q : FitsAt xs g r) : g.length = r.length := by
-  induction q <;> simp_all
-
 theorem Layout.bound (q : Layout g r xs) {i} (m : i ∈ sites g) : i < xs.length := by
   obtain ⟨x,z,_⟩ := q.cover m
   exact (List.getElem?_eq_some_iff.mp z).choose
@@ -60,7 +38,11 @@ theorem Segment.cut {spent out : Rho} (q : Segment g r xs)
     (fix : Fixed (g ++ shift xs.length e) (xs ++ ys) zs) (clear : Clear spent) :
     ∃ pre post, zs = pre ++ post ∧ pre.length = xs.length ∧ Clean pre ∧
       Layout e out post ∧ Fixed e ys post := by
-  obtain ⟨a,b⟩ := l.fit.cut (q.fit.length.trans len.symm)
+  have same := q.fit.size.trans len.symm
+  have a := l.fit.take g.length
+  have b := l.fit.drop g.length
+  rw [List.take_left,same,List.take_left] at a
+  rw [List.drop_left,same,List.drop_left] at b
   have nd := l.distinct
   rw [sites_append,List.Nodup,List.pairwise_append] at nd
   have sz := fix.size

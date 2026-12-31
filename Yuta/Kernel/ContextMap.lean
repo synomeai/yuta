@@ -22,6 +22,39 @@ def ContextMap (J : Ctx → Expr → Expr → Prop) (s : Sub) (g h : Ctx) :=
 theorem ContextMap.empty : ContextMap J s [] h :=
   fun i b e => by simp at e
 
+/-- Removing a source binder shifts both the lookup and its type. -/
+theorem ImageAt.succ_iff {b : Binder} {i : Nat} :
+    ImageAt J s (b :: g) h (i+1) ↔ ImageAt J (s ∘ Nat.succ) g h i := by
+  unfold ImageAt
+  simp only [List.getElem?_cons_succ, ← lift_add (i+1) 1, runTail, Function.comp_apply]
+
+/-- A dependent tuple is determined by its tail and its head at the
+type instantiated by that tail. No closure property of J is required. -/
+theorem ContextMap.cons_iff {b : Binder} :
+    ContextMap J s (b :: g) h ↔
+      ContextMap J (s ∘ Nat.succ) g h ∧ J h (s 0) (run (s ∘ Nat.succ) b.ty) := by
+  constructor
+  · intro m
+    exact ⟨fun i => ImageAt.succ_iff.mp (m (i+1)), by simpa only [Nat.zero_add,runTail] using m 0 b rfl⟩
+  · rintro ⟨tail,head⟩ (_|i)
+    · intro c e; cases e; rw [runTail]; exact head
+    · exact ImageAt.succ_iff.mpr (tail i)
+
+theorem ContextMap.push_iff {b : Binder} {x : Expr} :
+    ContextMap J (Sub.put s x) (b :: g) h ↔ ContextMap J s g h ∧ J h x (run s b.ty) :=
+  ContextMap.cons_iff
+
+theorem ContextMap.snoc {b : Binder} {x : Expr} (m : ContextMap J s g h) (t : J h x (run s b.ty)) :
+    ContextMap J (Sub.put s x) (b :: g) h :=
+  ContextMap.push_iff.mpr ⟨m,t⟩
+
+theorem ContextMap.comp {r : Sub} {k : Ctx} (m : ContextMap J s g h)
+    (move : ∀ {t a}, J h t a → J k (run r t) (run r a)) :
+    ContextMap J (run r ∘ s) g k := by
+  intro i b e
+  rw [← runRun]
+  exact move (m i b e)
+
 /-- A renaming requires an actual variable with exactly the declared type.
 This judgment needs no typing or conversion theorem. -/
 def VarAt (h : Ctx) (t a : Expr) :=
@@ -36,6 +69,17 @@ section
 variable (var : ∀ {g : Ctx} {i : Nat} {b}, g[i]? = some b → J g (.var i) (lift (i+1) b.ty))
 variable (wk : ∀ {g t a}, J g t a → ∀ b, J (b::g) (lift 1 t) (lift 1 a))
 include var
+
+theorem ContextMap.refl : ContextMap J Expr.var g g := by
+  intro i b e
+  rw [idRun]
+  exact var e
+
+theorem ContextMap.single_iff {b : Binder} {x : Expr} :
+    ContextMap J (plug [x]) (b :: g) g ↔ J g x b.ty := by
+  have nil : plug [] = Expr.var := by funext i; simp [plug]
+  rw [← plugSnoc,nil,ContextMap.push_iff,idRun]
+  exact and_iff_right (ContextMap.refl var)
 
 theorem VarAt.toJudgment {t a} (v : VarAt g t a) : J g t a := by
   obtain ⟨_,_,found,rfl,rfl⟩ := v

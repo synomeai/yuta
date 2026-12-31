@@ -47,12 +47,6 @@ theorem zipPar {xs ys} (h : Pars xs ys) (rs : List (Row × Nat)) (p : Routes) :
       cases rs <;> cases p <;> try exact .nil
       exact .cons a (ih b _ _)
 
-theorem localZip {key f} (h : ∀ row ∈ Family.rows f, LocalRow key row)
-    (p : Routes) (bs : List Expr) :
-    ∀ z ∈ f.rows.zipIdx.zip (p.zip bs), LocalRow key z.1.1 := by
-  intro z mem
-  exact h _ (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp (List.of_mem_zip mem).1))
-
 /-- The signature half of an action `(θ,s)` from `d` to `e`. A family listed in
 `abs` is a type hole: it has no constructors in `d`, and any family with the
 same indices may fill it. The image of a global is needed in every context,

@@ -1,3 +1,4 @@
+import Yuta.Kernel.UseSplit
 import research.Memory.Resource
 namespace Yuta.Memory
 open Yuta.Term Yuta.Metatheory Yuta.Admission
@@ -129,11 +130,8 @@ theorem Stock.first (q : Stock s b g σ r (plus u v) (fun i => f i || l i))
   obtain ⟨x,a,get,atA,m,h,p,z,w⟩ := q.read i (by simp [hit])
   refine ⟨x,a,get,atA,m,h,p,z,?_⟩
   intro lin
-  have one : (u i).get 1 + (v i).get 1 = 1 := w lin
-  have ne : (u i).get 1 ≠ 0 := fun e => by simp [(mask i).1 e] at hit
-  generalize (u i).get 1 = a at *
-  generalize (v i).get 1 = b at *
-  cases a <;> cases b <;> first | rfl | contradiction
+  have paid : (u i).get 1 ≠ 0 := fun e => by simp [(mask i).1 e] at hit
+  exact (lastOfOnce (w lin) u v rfl paid).1
 
 theorem Stock.second (q : Stock s b g σ r (plus u v) (fun i => f i || l i))
     (left : Mask u f) (right : Mask v l) : Stock s b g σ (burn f r) v l := by
@@ -142,11 +140,7 @@ theorem Stock.second (q : Stock s b g σ r (plus u v) (fun i => f i || l i))
   obtain ⟨x,a,get,atA,m,h,p,z,w⟩ := q.read i (by simp [hit])
   have exactOne : x.mode.runtime = .once → (u i).get 1 = 0 ∧ (v i).get 1 = 1 := by
     intro lin
-    have one : (u i).get 1 + (v i).get 1 = 1 := w lin
-    have ne : (v i).get 1 ≠ 0 := fun e => by simp [(right i).1 e] at hit
-    generalize (u i).get 1 = a at *
-    generalize (v i).get 1 = b at *
-    cases a <;> cases b <;> first | exact ⟨rfl,rfl⟩ | contradiction
+    exact (routeOnce (w lin)).resolve_left fun h => by simp [(right i).1 h.2] at hit
   refine ⟨x,a,?_,atA,m,h,p,z,fun e => (exactOne e).2⟩
   rw [burn_at,get]
   by_cases lin : x.mode.runtime = .once

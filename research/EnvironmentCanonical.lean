@@ -41,7 +41,8 @@ theorem equalityValue {key x y A} (found : family d key =
     cases args with
     | cons _ rest =>
       cases rest
-      exact (Join.components p 0 rfl rfl).symm.trans (Join.components p 1 rfl rfl)
+      have indices := (Yuta.Typing.Meet.of p).2
+      exact (indices.get (i := 0) rfl rfl).symm.trans (indices.get (i := 1) rfl rfl)
 
 -- Any reduction order may be used to reach the normal form.
 theorem reachedValue {q : Request} (closed : q.ctx = []) (ok : q.check d t = .ok ())

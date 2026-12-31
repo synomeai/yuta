@@ -1,8 +1,10 @@
 import Std
+import Yuta.Kernel.Paired
 
 /-! A symbolic rereader for the simply typed lambda calculus with products
 and Boolean inputs. The two judgements below contain no machine states. -/
 namespace Right.Model6
+open Yuta (Paired)
 
 inductive Ty where
   | bit
@@ -100,58 +102,34 @@ abbrev Table := List Entry
 def intern (w : Entry) (T : Table) : Nat × Table :=
   if w ∈ T then (T.idxOf w,T) else (T.length,T ++ [w])
 
-def Extends (T U : Table) := ∀ ⦃i : Nat⦄ ⦃w : Entry⦄, T[i]? = some w → U[i]? = some w
-
 theorem internSpec (w : Entry) (T : Table) :
-    Extends T (intern w T).2 ∧ (intern w T).2[(intern w T).1]? = some w := by
+    T <+: (intern w T).2 ∧ (intern w T).2[(intern w T).1]? = some w := by
   unfold intern
   split
   · rename_i h
-    exact ⟨fun _ _ e => e, by rw [List.getElem?_eq_getElem (List.idxOf_lt_length_iff.mpr h), List.getElem_idxOf (List.idxOf_lt_length_iff.mpr h)]⟩
-  · constructor
-    · intro i x h
-      change (T ++ [w])[i]? = some x
-      rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp h).choose, h]
-    · simp
+    exact ⟨List.prefix_rfl, by rw [List.getElem?_eq_getElem (List.idxOf_lt_length_iff.mpr h), List.getElem_idxOf (List.idxOf_lt_length_iff.mpr h)]⟩
+  · exact ⟨List.prefix_append _ _, by simp⟩
 
-mutual
-  inductive Dec (T : Table) : Code → Val → Prop where
-    | bit : Dec T (.bit b) (.bit b)
-    | input : Dec T (.input i) (.input i)
-    | pair : Dec T x u → Dec T y v → Dec T (.pair x y) (.pair u v)
-    | ref : T[i]? = some (a,e,ρ) → Env T ρ σ → Dec T (.ref i) (.clos a e σ)
-  inductive Env (T : Table) : List Code → List Val → Prop where
-    | nil : Env T [] []
-    | cons : Dec T x v → Env T ρ σ → Env T (x :: ρ) (v :: σ)
-end
+inductive Dec (T : Table) : Code → Val → Prop where
+  | bit : Dec T (.bit b) (.bit b)
+  | input : Dec T (.input i) (.input i)
+  | pair : Dec T x u → Dec T y v → Dec T (.pair x y) (.pair u v)
+  | ref : T[i]? = some (a,e,ρ) → Paired (Dec T) ρ σ → Dec T (.ref i) (.clos a e σ)
 
 section
-variable {T U W : Table} {x y : Code} {v : Val} {ρ : List Code} {σ : List Val}
+variable {T U : Table} {x y : Code} {v : Val} {ρ : List Code} {σ : List Val}
   {i n : Nat} {Δ : Facts} {e : Term} {k : Tree} {b : Bool}
 
-theorem Dec.mono (h : Dec T x v) (g : Extends T U) : Dec U x v := by
-  induction h using Dec.rec (motive_2 := fun ρ σ _ => Env U ρ σ) with
+theorem Dec.mono (h : Dec T x v) (g : T <+: U) : Dec U x v := by
+  induction h using Dec.rec (motive_2 := fun ρ σ _ => Paired (Dec U) ρ σ) with
   | bit => exact .bit
   | input => exact .input
   | pair _ _ a b => exact .pair a b
-  | ref a _ b => exact .ref (g a) b
+  | ref a _ b =>
+    obtain ⟨i,e⟩ := List.getElem?_eq_some_iff.mp a
+    exact .ref ((List.prefix_iff_getElem?.mp g _ i).trans (congrArg some e)) b
   | nil => exact .nil
   | cons _ _ a b => exact .cons a b
-
-theorem Env.mono (h : Env T ρ σ) (g : Extends T U) : Env U ρ σ := by
-  induction ρ generalizing σ with
-  | nil => cases h; exact .nil
-  | cons _ _ ih => cases h with | cons a b => exact .cons (a.mono g) (ih b)
-
-theorem Env.get (env : Env T ρ σ) (h : ρ[i]? = some x) :
-    ∃ v, Dec T x v ∧ σ[i]? = some v := by
-  induction ρ generalizing i σ with
-  | nil => simp at h
-  | cons _ _ ih =>
-    cases env with | cons a rest =>
-    cases i with
-    | zero => simp at h; subst x; exact ⟨_,a,rfl⟩
-    | succ i => simp only [List.getElem?_cons_succ] at h ⊢; exact ih rest h
 
 inductive Result (α : Type) where
   | ok (x : α) (T : Table)
@@ -217,30 +195,28 @@ def run (Δ : Facts) : Nat → List Code → Term → Table → Result Code
       (run Δ n ρ t T).next fun u M =>
       (force Δ u M).next fun b N => run Δ n ρ (if b then r else l) N
 
-theorem Extends.trans (g : Extends T U) (h : Extends U W) : Extends T W :=
-  fun _ _ e => h (g e)
-
-theorem extract (env : Env T ρ σ) (ok : run Δ n ρ e T = .ok x U) :
-    Extends T U ∧ ∃ v, Dec U x v ∧ Reading Δ σ e v := by
+theorem extract (env : Paired (Dec T) ρ σ) (ok : run Δ n ρ e T = .ok x U) :
+    T <+: U ∧ ∃ v, Dec U x v ∧ Reading Δ σ e v := by
   induction n generalizing T U ρ σ e x with
   | zero => cases ok
   | succ n ih =>
+    have extend {M : Table} (g : T <+: M) := env.mono (fun d => d.mono g)
     cases e <;> simp only [run] at ok
     case var i =>
       split at ok <;> cases ok
-      obtain ⟨v,d,h⟩ := env.get ‹_›
-      exact ⟨fun _ _ h => h,_,d,.var h⟩
-    case input => cases ok; exact ⟨fun _ _ h => h,_,.input,.input⟩
-    case lit => cases ok; exact ⟨fun _ _ h => h,_,.bit,.lit⟩
+      obtain ⟨v,h,d⟩ := env.atIndex ‹_›
+      exact ⟨List.prefix_rfl,_,d,.var h⟩
+    case input => cases ok; exact ⟨List.prefix_rfl,_,.input,.input⟩
+    case lit => cases ok; exact ⟨List.prefix_rfl,_,.bit,.lit⟩
     case lam a body =>
       cases ok
       obtain ⟨g,h⟩ := internSpec (a,body,ρ) T
-      exact ⟨g,_,.ref h (env.mono g),.lam⟩
+      exact ⟨g,_,.ref h (extend g),.lam⟩
     case app =>
       obtain ⟨fn,M,p,q⟩ := next_ok ok
       obtain ⟨g,_,df,rf⟩ := ih env p
       obtain ⟨u,N,s,t⟩ := next_ok q
-      obtain ⟨h,_,du,ru⟩ := ih (env.mono g) s
+      obtain ⟨h,_,du,ru⟩ := ih (extend g) s
       cases df.mono h with
       | ref key captured =>
         simp only [key] at t
@@ -250,13 +226,13 @@ theorem extract (env : Env T ρ σ) (ok : run Δ n ρ e T = .ok x U) :
     case letE =>
       obtain ⟨u,M,p,q⟩ := next_ok ok
       obtain ⟨g,_,du,ru⟩ := ih env p
-      obtain ⟨h,v,d,r⟩ := ih (.cons du (env.mono g)) q
+      obtain ⟨h,v,d,r⟩ := ih (.cons du (extend g)) q
       exact ⟨g.trans h,v,d,.letE ru r⟩
     case pair =>
       obtain ⟨u,M,p,q⟩ := next_ok ok
       obtain ⟨g,_,du,ru⟩ := ih env p
       obtain ⟨w,N,s,t⟩ := next_ok q
-      obtain ⟨h,_,dw,rw⟩ := ih (env.mono g) s
+      obtain ⟨h,_,dw,rw⟩ := ih (extend g) s
       cases t
       exact ⟨g.trans h,_,.pair (du.mono h) dw,.pair ru rw⟩
     case fst =>
@@ -276,7 +252,7 @@ theorem extract (env : Env T ρ σ) (ok : run Δ n ρ e T = .ok x U) :
       obtain ⟨g,_,du,ru⟩ := ih env p
       obtain ⟨b,N,s,t⟩ := next_ok q
       obtain ⟨rfl,h⟩ := force_ok du s
-      obtain ⟨j,v,d,r⟩ := ih (env.mono g) t
+      obtain ⟨j,v,d,r⟩ := ih (extend g) t
       exact ⟨g.trans j,v,d,.cases ru h r⟩
 
 def trace (Δ : Facts) (T : Table) : Tree → Result Bool
@@ -465,32 +441,15 @@ end
 
 /- The static check covers both arms and even the bodies of unused
 functions. It supplies the domain of every dynamic beta step. -/
-mutual
-  inductive Typed : Val → Ty → Prop where
-    | bit : Typed (.bit b) .bit
-    | input : Typed (.input i) .bit
-    | pair : Typed u a → Typed w B → Typed (.pair u w) (.prod a B)
-    | clos : TypedEnv σ Γ → infer (a :: Γ) e = some B →
-        Typed (.clos a e σ) (.arr a B)
-  inductive TypedEnv : List Val → List Ty → Prop where
-    | nil : TypedEnv [] []
-    | cons : Typed u a → TypedEnv σ Γ → TypedEnv (u :: σ) (a :: Γ)
-end
+inductive Typed : Val → Ty → Prop where
+  | bit : Typed (.bit b) .bit
+  | input : Typed (.input i) .bit
+  | pair : Typed u a → Typed w B → Typed (.pair u w) (.prod a B)
+  | clos : Paired Typed σ Γ → infer (a :: Γ) e = some B →
+      Typed (.clos a e σ) (.arr a B)
 
 variable {σ : List Val} {i : Nat} {v : Val} {Δ : Facts} {e : Term} {Γ : List Ty} {a : Ty}
-theorem TypedEnv.get (h : TypedEnv σ Γ) (p : σ[i]? = some v) (t : Γ[i]? = some a) :
-    Typed v a := by
-  induction i generalizing σ Γ with
-  | zero =>
-    cases h with
-    | nil => cases p
-    | cons d _ => simp at p t; subst_vars; exact d
-  | succ i ih =>
-    cases h with
-    | nil => cases p
-    | cons _ r => exact ih r p t
-
-theorem Reading.typed (r : Reading Δ σ e v) (env : TypedEnv σ Γ)
+theorem Reading.typed (r : Reading Δ σ e v) (env : Paired Typed σ Γ)
     (t : infer Γ e = some a) : Typed v a := by
   induction r generalizing Γ a with
   | var h => exact env.get h t
@@ -538,7 +497,7 @@ theorem Reading.typed (r : Reading Δ σ e v) (env : TypedEnv σ Γ)
 
 theorem argument_typed {f x body : Term} {u : Val} {τ : List Val} {B : Ty}
     (rf : Reading Δ σ f (.clos a body τ)) (rx : Reading Δ σ x u)
-    (env : TypedEnv σ Γ) (t : infer Γ (.app f x) = some B) : Typed u a := by
+    (env : Paired Typed σ Γ) (t : infer Γ (.app f x) = some B) : Typed u a := by
   cases h : infer Γ f with
   | none => simp [infer,h] at t
   | some A =>

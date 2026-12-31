@@ -16,7 +16,7 @@ theorem binder {d s t i} (cert : Certified d s t)
   have b := exactParams t cert
   obtain ⟨_,ad⟩ := cert
   obtain ⟨ctx,u,body,_,fits⟩ := b.bodyFits ad
-  exact ⟨ctx,u,body,LinearMemory.single (fits _ _ mode)⟩
+  exact ⟨ctx,u,body,(fits _ _ mode).runtimeExact rfl⟩
 
 variable {h : Heap} {dst fresh p : Ref} {n : Node}
 

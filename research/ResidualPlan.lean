@@ -122,8 +122,8 @@ theorem diagonal :
 theorem equalityBarrier (enc : A → M) (accept : M → A → Prop)
     (law : ∀ x y, accept (enc x) y ↔ x = y) : Function.Injective enc := by
   intro x y eq
-  exact Residual.necessary (Residual.kernel (@id A) id (fun a => ⟨a,rfl⟩))
-    enc accept law eq
+  have index := Residual.kernel (@id A) id (fun a => ⟨a,rfl⟩)
+  exact (index.answers_iff enc).mp (fun q => ⟨fun m => accept m q,fun a => law a q⟩) x y eq
 
 -- Fixed child interfaces: increasing any cost cannot improve the parent.
 structure Score where

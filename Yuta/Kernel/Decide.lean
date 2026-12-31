@@ -490,7 +490,7 @@ The caller retains those indices for the branch scopes. -/
     obtain ⟨_,n',near⟩ := starFam (subject.toHead settled (xj.conv view))
     cases n'
     have near := near.take f.params
-    exact ⟨⟨_,z.conv (motiveMeet near)⟩,Arms.move near size (neatZip (fun _ => ok.tidy.neat e) _ _) arms⟩
+    exact ⟨⟨_,z.conv (motiveMeet near)⟩,Arms.move near size (rowsZip (P := Neat _ _) (fun _ => ok.tidy.neat e) _ _) arms⟩
   cases inline (motiveOf ok w e params mot) with
   | no bad => exact .no fun j => bad (inv j).1
   | yes lv z =>

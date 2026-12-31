@@ -114,20 +114,10 @@ variable {I J O P : Type}
 -- Compiling words factors through the source action exactly when no
 -- source-equivalent pair can be separated by a target context.
 theorem descent (f : List I → O) (g : List J → P) (s : I → List J) :
-    (∃ F : (Z3.State f → Z3.State f) → (Z3.State g → Z3.State g),
-      ∀ w, F (run f w) = run g (w.flatMap s)) ↔
+    Yuta.Information.Factors (fun w => run g (w.flatMap s)) (run f) ↔
     ∀ u v, (∀ h k, f (h++u++k) = f (h++v++k)) →
       ∀ h k, g (h++u.flatMap s++k) = g (h++v.flatMap s++k) := by
-  constructor
-  · rintro ⟨F,h⟩ u v e
-    apply (contextual ..).mp
-    rw [← h,← h,(contextual ..).mpr e]
-  · intro h
-    classical
-    refine ⟨fun a => if e : ∃ w, run f w = a then
-      run g (e.choose.flatMap s) else id, ?_⟩
-    intro w
-    have e : ∃ v, run f v = run f w := ⟨w,rfl⟩
-    simp only [dite_eq_left e]
-    exact (contextual ..).mpr (h _ _ ((contextual ..).mp e.choose_spec))
+  letI : Nonempty (Z3.State g → Z3.State g) := ⟨id⟩
+  rw [Yuta.Information.total_iff]
+  simp only [Yuta.Information.Keeps,contextual]
 end Z4

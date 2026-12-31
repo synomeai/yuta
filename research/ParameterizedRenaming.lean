@@ -252,11 +252,9 @@ theorem Renames.price (R : Renames d e θ η abs) (v : e.Ready) (distinct : Dist
     have each : ∀ y ∈ bs.map θ.act, PricedBy (Allow e h) (Spends e h) y := by
       intro y mem
       obtain ⟨y,m,rfl⟩ := List.mem_map.mp mem
-      obtain ⟨n,lt,rfl⟩ := List.getElem_of_mem m
-      have lt' : n < f.shape.rows.length := by simpa using lb ▸ (by simpa using lt : n < ((bs.map θ.act).map e.view.act).length)
-      obtain ⟨_,j⟩ := armsHave ms _ (List.mem_of_getElem? (zipAt (i := n) (List.getElem?_eq_getElem (by simpa using lt'))
-        (zipAt (List.getElem?_eq_getElem (by omega)) (List.getElem?_eq_getElem (by simpa using lt)))))
-      exact k _ m w (by simpa using j)
+      obtain ⟨c,hc,eq⟩ := caseOfArm lp lb (List.mem_map_of_mem (f := e.view.act) (List.mem_map_of_mem (f := θ.act) m))
+      obtain ⟨_,j⟩ := armsHave ms c hc
+      exact k _ m w (by simpa [eq] using j)
     have all := priceArms (ps' := iy.take f.params) (m' := e.view.act (θ.act m)) (bs := bs.map θ.act) ms (by simpa using lp)
       (by simpa using lb) (by simpa using lb) each
     constructor

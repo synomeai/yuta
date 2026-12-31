@@ -90,7 +90,7 @@ def supply (v : Expr) (ty : TypesWith Listed (asSig {}) [] v (.univ 1)) (use : S
     · intro i _ _
       dsimp only
       split
-      · exact Spends.univ
+      · exact .univ
       · exact use
 
 def first := supply (.univ 0) .univ .univ
@@ -130,7 +130,7 @@ def swap : Wire {} ports ports where
           simp [flip,delta]
       dsimp only
       rw [r]
-      exact Spends.var (flipOk i b e)
+      exact .var (flipOk i b e)
 
 def peek (_i _j : Ctx) (w : Wire {} _i _j) := w.sub 0
 

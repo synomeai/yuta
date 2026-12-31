@@ -138,7 +138,7 @@ theorem Args.apply {k seen bs xs} (h : Args (Means T H) seen bs xs) (a : Expr) {
     simpa [apps] using ih next (m _ q _ rq)
 
 omit good in
-theorem Args.split {I : Rel} {seen : List Expr} {bs cs : Ctx} {xs : List Expr} (h : Args I seen (bs ++ cs) xs) :
+theorem Args.split {I : ReadingOf Expr} {seen : List Expr} {bs cs : Ctx} {xs : List Expr} (h : Args I seen (bs ++ cs) xs) :
     Args I seen bs (xs.take bs.length) ∧ Args I ((xs.take bs.length).reverse ++ seen) cs (xs.drop bs.length) := by
   induction bs generalizing seen xs with
   | nil => exact ⟨.nil,by simpa using h⟩
@@ -150,12 +150,12 @@ theorem Args.split {I : Rel} {seen : List Expr} {bs cs : Ctx} {xs : List Expr} (
 
 omit good in
 /-- A family type read in the present parameters. -/
-theorem Shape.means {I : Rel} {key : String} {f : Decl} {xs} (found : T.find key = some f) (ne : key ≠ self) (t : Tame I)
+theorem Shape.means {I : ReadingOf Expr} {key : String} {f : Decl} {xs} (found : T.find key = some f) (ne : key ≠ self) (t : Tame I)
     (sub : ∀ A P, I A P → Means T H A P) (s : Shape f.params I key f.shape xs) :
     Means T H (.fam key xs) (Data f.params I key f.shape xs) := .fam I found ne t sub s
 
 section
-variable {I : Rel} {key : String} {f : Decl} {ps qs : List Expr} (found : T.find key = some f) (ne : key ≠ self)
+variable {I : ReadingOf Expr} {key : String} {f : Decl} {ps qs : List Expr} (found : T.find key = some f) (ne : key ≠ self)
   (tame : Tame I) (sub : ∀ A P, I A P → Means T H A P) (F : Frame f.params I key f.shape ps) (near : Meet ps qs)
 include found ne tame sub F near
 
@@ -192,7 +192,7 @@ theorem motiveAt {m m₀ P l} (w : Wrapped f.params m m₀) (le : f.params ≤ f
     rwa [← List.append_assoc,List.take_append_drop] at this
 
 /-- What is known of a child while its parent is eliminated. -/
-def Folded (T : Table) (H : Hole) (n : Nat) (I : Rel) (key : String) (f : Family) (ps : List Expr) (p : Routes) (m : Expr) (bs : List Expr)
+def Folded (T : Table) (H : Hole) (n : Nat) (I : ReadingOf Expr) (key : String) (f : Family) (ps : List Expr) (p : Routes) (m : Expr) (bs : List Expr)
     (ix : List Expr) : Pred := fun x => Data n I key f ix x ∧
   (Meet (ix.take n) ps → ∀ Q, Means T H (apps m (ix ++ [x])) Q → Q (.elim key p m bs x))
 
@@ -306,7 +306,7 @@ theorem eliminate {p m bs}
     rwa [List.take_append_drop] at this
   have e : Join (apps m (ix ++ [x])) (apps m (row.result.map (Yuta.Term.subst (qs ++ ys.drop f.params).reverse) ++ [.intro key j (qs ++ ys.drop f.params)])) := by
     refine Meet.apps (((Meet.of lands).2.trans (near'.reverse.insts row.result)).append (.cons ?_ .nil)) m
-    exact r.star.join.trans (near'.map (Expr.intro key j) fun p => .intro p)
+    exact r.star.join.trans (Join.ofArgs near' (Expr.intro key j) fun p => .intro p)
   cases q.agree good q' e
   exact n
 end

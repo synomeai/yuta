@@ -10,39 +10,45 @@ namespace Yuta.Typing
 open Yuta.Term Yuta.Metatheory Expr
 open YutaUsage (Grant Fits)
 
+/- A usage judgment is indexed by the column, the action on names, the
+resource context and the typing judgment. Only proofs use these parameters. -/
 mutual
-inductive Spends (d : Column) : Ctx → Expr → Uses → Prop where
-  | var : g[i]? = some b → Spends d g (.var i) (delta i)
-  | global : (e,i) ∈ d.slots.zipIdx → e.name = key → Spends d g (.global key) (delta (g.length+i))
-  | univ : Spends d g (.univ l) zero
-  | pi : Spends d g (.pi k b a e) zero
-  | sigma : Spends d g (.sigma b c a e) zero
-  | fam : Spends d g (.fam key xs) zero
-  | lam : Spends d (⟨b,d.view.act a⟩::g) t u → Fits b (u 0) →
-      (k = .many → Capture (resources d g) (tail u)) → Spends d g (.lam k b a t) (tail u)
-  | app : Types d.sig g (d.view.act f) ty → Join ty (.pi k b a e) → Spends d g f u →
-      Actuals d g [b] [x] v → Spends d g (.app f x) (plus u v)
-  | pack : Join (d.view.act a) (.sigma b c l r) → Actuals d g [b,c] [x,y] u → Spends d g (.pack a x y) u
-  | split : Types d.sig g (d.view.act x) ty → Join ty (.sigma b c a e) → Spends d g x u →
-      Spends d (⟨c,e⟩::⟨b,a⟩::g) t v → Fits b (v 1) → Fits c (v 0) →
-      Spends d g (.split x m t) (plus u (tail (tail v)))
+inductive SpendsFor (d : Column) (act : Expr → Expr) (frame : Ctx → Ctx) (J : Ctx → Expr → Expr → Prop) : Ctx → Expr → Uses → Prop where
+  | var : g[i]? = some b → SpendsFor d act frame J g (.var i) (delta i)
+  | global : (e,i) ∈ d.slots.zipIdx → e.name = key → SpendsFor d act frame J g (.global key) (delta (g.length+i))
+  | univ : SpendsFor d act frame J g (.univ l) zero
+  | pi : SpendsFor d act frame J g (.pi k b a e) zero
+  | sigma : SpendsFor d act frame J g (.sigma b c a e) zero
+  | fam : SpendsFor d act frame J g (.fam key xs) zero
+  | lam : SpendsFor d act frame J (⟨b,act a⟩::g) t u → Fits b (u 0) →
+      (k = .many → Capture (frame g) (tail u)) → SpendsFor d act frame J g (.lam k b a t) (tail u)
+  | app : J g (act f) ty → Join ty (.pi k b a e) → SpendsFor d act frame J g f u →
+      ActualsFor d act frame J g [b] [x] v → SpendsFor d act frame J g (.app f x) (plus u v)
+  | pack : Join (act a) (.sigma b c l r) → ActualsFor d act frame J g [b,c] [x,y] u → SpendsFor d act frame J g (.pack a x y) u
+  | split : J g (act x) ty → Join ty (.sigma b c a e) → SpendsFor d act frame J g x u →
+      SpendsFor d act frame J (⟨c,e⟩::⟨b,a⟩::g) t v → Fits b (v 1) → Fits c (v 0) →
+      SpendsFor d act frame J g (.split x m t) (plus u (tail (tail v)))
   | intro : d.sig.find key = some f → f.shape.rows[j]? = some row →
-      Actuals d g ((row.fields.map (Field.binding key)).map Binder.mode) xs u →
-      Spends d g (.intro key j xs) u
+      ActualsFor d act frame J g ((row.fields.map (Field.binding key)).map Binder.mode) xs u →
+      SpendsFor d act frame J g (.intro key j xs) u
   | elim : d.sig.find key = some f → p.length = f.shape.rows.length → bs.length = f.shape.rows.length →
-      Spends d g x u → Alternatives d g f.params key (f.shape.rows.zipIdx.zip (p.zip bs)) ps → Bill ps v →
-      Spends d g (.elim key p m bs x) (plus u v)
-inductive Actuals (d : Column) : Ctx → List Grant → List Expr → Uses → Prop where
-  | nil : Actuals d g [] [] zero
-  | cons : (b.consumes = true → Spends d g x u) → Actuals d g bs xs v →
-      Actuals d g (b::bs) (x::xs) (plus (times b.weight u) v)
+      SpendsFor d act frame J g x u → AlternativesFor d act frame J g f.params key (f.shape.rows.zipIdx.zip (p.zip bs)) ps → Bill ps v →
+      SpendsFor d act frame J g (.elim key p m bs x) (plus u v)
+inductive ActualsFor (d : Column) (act : Expr → Expr) (frame : Ctx → Ctx) (J : Ctx → Expr → Expr → Prop) : Ctx → List Grant → List Expr → Uses → Prop where
+  | nil : ActualsFor d act frame J g [] [] zero
+  | cons : (b.consumes = true → SpendsFor d act frame J g x u) → ActualsFor d act frame J g bs xs v →
+      ActualsFor d act frame J g (b::bs) (x::xs) (plus (times b.weight u) v)
 /-- Only the recursive results of a branch matter here, so any parameters and
 any motive may be used to lay it out. -/
-inductive Alternatives (d : Column) : Ctx → Nat → String → Cases → Bills → Prop where
-  | empty : Alternatives d g n key [] []
-  | branch : branchScope n key qs row bits m = .ok b → Spends d g arm u →
-      Alternatives d g n key rest ps → Alternatives d g n key (((row,j),bits,arm)::rest) ((b.recursive,u)::ps)
+inductive AlternativesFor (d : Column) (act : Expr → Expr) (frame : Ctx → Ctx) (J : Ctx → Expr → Expr → Prop) : Ctx → Nat → String → Cases → Bills → Prop where
+  | empty : AlternativesFor d act frame J g n key [] []
+  | branch : branchScope n key qs row bits m = .ok b → SpendsFor d act frame J g arm u →
+      AlternativesFor d act frame J g n key rest ps → AlternativesFor d act frame J g n key (((row,j),bits,arm)::rest) ((b.recursive,u)::ps)
 end
+
+abbrev Spends (d : Column) := SpendsFor d d.view.act (resources d) (Types d.sig)
+abbrev Actuals (d : Column) := ActualsFor d d.view.act (resources d) (Types d.sig)
+abbrev Alternatives (d : Column) := AlternativesFor d d.view.act (resources d) (Types d.sig)
 
 /-! ## Moving an account -/
 
@@ -96,7 +102,7 @@ theorem carry (w : Moves d e θ η abs)
       P (up s) (b::g) (onBinder (e.view.act ∘ s) (η.binder b)::h) (extend F) (beyond N))
     {t u} (j : Spends d g t u) : avoids abs t = true → ∀ {s h F N}, P s g h F N → Live N u → Spends e h (run s (θ.act t)) (F u) := by
   have cl := w.sends.closed
-  induction j using Spends.rec
+  induction j using SpendsFor.rec
     (motive_2 := fun g modes xs u _ => (xs.map (avoids abs)).all id = true → ∀ {s h F N}, P s g h F N → Live N u →
       Actuals e h modes ((xs.map θ.act).map (run s)) (F u))
     (motive_3 := fun g n key cs u _ => (∀ z ∈ cs, avoids abs z.2.2 = true) → ∀ {s h F N}, P s g h F N → (∀ p ∈ u, Live N p.2) →

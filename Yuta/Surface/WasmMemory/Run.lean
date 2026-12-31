@@ -37,6 +37,41 @@ theorem assign_eq (ds : List Nat) (ys : List Value) (a : State) :
   | nil => exact ⟨rfl,rfl⟩
   | cons z zs ih => exact ih (bind a z.1 z.2.1 z.2.2)
 
+theorem assign_source {ds : List Nat} {vs : List Value} (ne : r ∉ ds) :
+    eval (assign s ds vs) (.var r) = eval s (.var r) := by
+  induction ds generalizing s vs with
+  | nil => rfl
+  | cons d ds ih =>
+    simp at ne
+    cases vs with
+    | nil => rfl
+    | cons x xs =>
+      change eval (assign (Path.bind s d x.1 x.2) ds xs) _ = _
+      rw [ih ne.2]
+      simp [eval,Path.bind,put_ne ne.1]
+
+theorem assigned {ds : List Nat} {vs : List Value} {i : Nat} {x : Value}
+    (nd : ds.Nodup) (slot : ds[i]? = some r) (value : vs[i]? = some x) :
+    eval (assign s ds vs) (.var r) = x := by
+  induction ds generalizing i s vs with
+  | nil => simp at slot
+  | cons d ds ih =>
+    cases vs with
+    | nil => simp at value
+    | cons x xs =>
+      change eval (assign (Path.bind s d x.1 x.2) ds xs) _ = _
+      cases i with
+      | zero =>
+        cases slot; cases value
+        rw [assign_source (List.nodup_cons.mp nd).1]
+        simp [eval,Path.bind]
+      | succ i => exact ih (List.nodup_cons.mp nd).2 slot value
+
+theorem assign_param {n i : Nat} {vs : List Value} {x : Value}
+    (lt : i < n) (value : vs[i]? = some x) :
+    eval (assign s (List.range n) vs) (.var i) = x :=
+  assigned List.nodup_range (by rw [List.getElem?_eq_getElem (by simpa using lt)]; simp) value
+
 theorem unchanged (a : Safe c s) (e : t.heap = s.heap) (d : t.tickets = s.tickets) :
     Preserves c s t := by
   unfold Preserves Safe Ready

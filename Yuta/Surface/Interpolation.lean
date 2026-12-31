@@ -24,8 +24,8 @@ theorem factorJudgment {d : Sig} {g : Ctx} {t a : Expr}
                  run q u = run s t ∧ run q b = run s a := by
   obtain ⟨wf,h,f⟩ := strengthen ok w j ty
   refine ⟨wf,h,f,fun s => ?_⟩
-  exact ⟨j.factor s (fun i bit => by simp [Nat.testBit_or,bit]),
-         ty.choose_spec.factor s (fun i bit => by simp [Nat.testBit_or,bit])⟩
+  exact ⟨Types.factor j s (fun i bit => by simp [Nat.testBit_or,bit]),
+         Types.factor ty.choose_spec s (fun i bit => by simp [Nat.testBit_or,bit])⟩
 
 open Expr
 

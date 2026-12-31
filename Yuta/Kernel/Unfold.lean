@@ -44,10 +44,10 @@ theorem spends {g t u} (p : Allow c g true t u) : Spends c g t u := by
   | useLam _ _ j h => exact .lam (spends j) (h rfl).1 (h rfl).2
   | useApp _ j f x _ =>
     simpa only [Yuta.Admission.Demand.app,Yuta.Admission.Demand.logical,plusZero] using
-      Spends.app j (.refl _) (spends f) (.cons (fun c => spends (by simpa [Yuta.Admission.Demand.input,c] using x)) .nil)
+      SpendsFor.app j (.refl _) (spends f) (.cons (fun c => spends (by simpa [Yuta.Admission.Demand.input,c] using x)) .nil)
   | usePack r _ x y _ _ =>
     simpa only [Yuta.Admission.Demand.pack,Yuta.Admission.Demand.argument,Yuta.Admission.Demand.logical,plusZero] using
-      Spends.pack r.2.2.1.join (.cons (fun c => spends (by simpa [Yuta.Admission.Demand.input,c] using x))
+      SpendsFor.pack (act := c.view.act) r.2.2.1.join (.cons (fun c => spends (by simpa [Yuta.Admission.Demand.input,c] using x))
         (.cons (fun c => spends (by simpa [Yuta.Admission.Demand.input,c] using y)) .nil))
   | useSplit j _ x _ t z => exact .split j (.refl _) (spends x) (spends t) (z rfl).1 (z rfl).2
   | useIntro h r a =>
@@ -140,7 +140,7 @@ theorem flatMove {d e : Sig} {F} (w : Links nothing d e {}) (tidy : Tidy e) (lin
     refine ⟨fun i b e => by simp at e,lin,cap,fun i b e => by simp at e,fun a i mem _ => ?_⟩
     obtain ⟨b,j,x,y,z⟩ := names a i mem
     rw [runGlobal,List.length_nil,Nat.zero_add,z]
-    simpa using Spends.global (g := []) x y
+    simpa using SpendsFor.global (d := flat e) (act := (flat e).view.act) (frame := resources (flat e)) (J := Types (flat e).sig) (g := []) x y
   simpa only [SigMap.actId,idRun,id_eq] using c.spends m (fun _ _ => runGlobal _ _) j (avoidsNone t) Live.all
 
 theorem Fills.same {c c' : Column} {F} (f : Fills c F) (slots : c'.slots = c.slots) (holes : c'.sig.holes = c.sig.holes)
@@ -201,7 +201,8 @@ theorem Fills.hole {c : Column} {F} (known : Declared c.sig) (v : c.Ready) (f : 
       have e : a = s.sight c.view := by simpa using at_.symm
       subst e
       rw [show (s.sight c.view).name = s.name from rfl,ite_eq_left rfl,b,deltaHead f.linear]
-      have z := Spends.global (d := flat (c.push (.const s)).sig) (g := []) (i := 0) (e := {(s.sight c.view).toConst with body := none})
+      let D := flat (c.push (.const s)).sig
+      have z := SpendsFor.global (d := D) (act := D.view.act) (frame := resources D) (J := Types D.sig) (g := []) (i := 0) (e := {(s.sight c.view).toConst with body := none})
         (List.mem_zipIdx_iff_getElem?.mpr (by rw [here]; rfl)) rfl
       rw [List.length_nil,Nat.zero_add] at z
       exact z

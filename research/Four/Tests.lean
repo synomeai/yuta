@@ -49,8 +49,9 @@ theorem linked :
   exact ⟨l,n,h,p⟩
 
 #print axioms linked
-#print axioms maps_iff
-#print axioms Yuta.Typing.Maps.push_iff
+#print axioms Yuta.Typing.Maps.iff_preserves
+#print axioms Yuta.Typing.Maps.comp
+#print axioms Yuta.Metatheory.ContextMap.push_iff
 #print axioms exactRequirement
 #print axioms residualOutput
 #print axioms Yuta.Four.reuse

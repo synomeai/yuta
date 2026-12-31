@@ -19,23 +19,8 @@ def context? (ms : List Surface.Spec) (w : World) :
   let ⟨G⟩ ← ground? p.own p.holes v l fun _ => rfl
   let ⟨_,F⟩ ← fit? p v l l z
   let ⟨M⟩ ← marked? [p.piece] p.piece (.head _) v rfl
-  let bs := bodiesOf (comparedWorld w)
-  let ⟨names⟩ ← every (P := fun pair : String × Thunk (Option (Nat × Expr)) =>
-      ∀ i t, pair.2.get = some (i,t) → Plain pair.1 ∧ In Plain 0 t ∧ Agree θ (.global pair.1) t)
-    bs.toList fun (key,value) _ => do
-      match e : value.get with
-      | none => some ⟨fun _ _ q => by dsimp only at q; rw [e] at q; cases q⟩
-      | some (_,t) =>
-        let ⟨a⟩ ← sure (plainB key = true)
-        let ⟨b⟩ ← sure (inB 0 t = true)
-        let ⟨j⟩ ← even? (θ.glob key) (θ.act t)
-        some ⟨fun _ _ q => by dsimp only at q; rw [e] at q; cases q; exact ⟨plainOf a,inOf _ b,by unfold Agree; rw [Reread.SigMap.act]; exact j⟩⟩
+  let ⟨fact⟩ ← Worlds.bodies? θ (bodiesOf (comparedWorld w))
   some ⟨by
-    have fact : ∀ k i t, (actualView ms w default [] false "").bodies k = some (i,t) →
-        Plain k ∧ In Plain 0 t ∧ Agree θ (.global k) t := by
-      intro k i t q
-      obtain ⟨r,found,ok⟩ := Option.bind_eq_some_iff.mp q
-      exact names _ (Std.HashMap.mem_toList_iff_getElem?_eq_some.mpr found) _ _ ok
     have log := l.log.tabled.table
     have H := Ground.here G F log.1 log.2.closed M rfl
     obtain ⟨⟨⟨_,a,b,c,d,e,f,g,h⟩,i,j,k,u,o,r,y⟩,⟨⟨old,A,B,C,D⟩,E,J,K⟩,mk⟩ := H
@@ -67,27 +52,15 @@ private def available? (w : World) (m : Surface.Spec) (d : FnDecl) :
       (k == m.name ++ "." ++ d.name || k.startsWith (m.name ++ "." ++ d.name ++ "[")) = true →
       ∃ t, (running w).lookup k = some t)) := do
   let base := m.name ++ "." ++ d.name
-  let ⟨h⟩ ← every (P := fun r : String × FnEntry => d.law = false → d.body.isSome = true →
-    ∀ f, r.2.state = .done f → (r.1 == base || r.1.startsWith (base ++ "[")) = true →
-    ((running w).lookup r.1).isSome = true) w.fns fun r _ => do
-      match a : r.2.state with
-      | .done f =>
-        let ⟨k⟩ ← sure (d.law = false → d.body.isSome = true →
-          (r.1 == base || r.1.startsWith (base ++ "[")) = true → ((running w).lookup r.1).isSome = true)
-        some ⟨fun x y _ _ => k x y⟩
-      | .pending | .busy => some ⟨fun _ _ _ eq => by cases a.symm.trans eq⟩
-  some ⟨fun a b k e f mem st q => Option.isSome_iff_exists.mp (h (k,e) mem a b f st q)⟩
+  let ⟨h⟩ ← everyDone (P := fun k _ => d.law = false → d.body.isSome = true →
+      (k == base || k.startsWith (base ++ "[")) = true → ((running w).lookup k).isSome = true)
+    w.fns fun _ _ _ _ _ => sure _
+  some ⟨fun a b k e f mem st q => Option.isSome_iff_exists.mp (h (k,e) mem f st a b q)⟩
 
 def single? (ms : List Surface.Spec) (w : World) : Option (Shown (SingleWorld ms w)) := do
   let ⟨context⟩ ← context? ms w
   let ⟨names⟩ ← every (P := fun x => (x == "refl") = false ∧ isUpper x = false) (fnNames ms) fun _ _ => sure _
-  let ⟨keys⟩ ← every (P := fun r : String × FnEntry => ∀ f, r.2.state = .done f → f.key = r.1)
-    w.fns fun r _ => do
-      match a : r.2.state with
-      | .done f =>
-        let ⟨k⟩ ← same? f.key r.1
-        some ⟨fun _ eq => by cases a.symm.trans eq; exact k⟩
-      | .pending | .busy => some ⟨fun _ eq => by cases a.symm.trans eq⟩
+  let ⟨keys⟩ ← everyDone (P := fun k f => f.key = k) w.fns fun k _ _ f _ => same? f.key k
   let ⟨defs⟩ ← every (P := fun m : Surface.Spec => ∀ i ∈ m.items, ∀ d : FnDecl, i = .fn d →
       "refl" ∉ d.params.map Param.name ∧ (d.law = false → d.body.isSome = true →
       ∀ k e f, (k,e) ∈ w.fns → e.state = .done f →

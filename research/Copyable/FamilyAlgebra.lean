@@ -1,4 +1,4 @@
-import Yuta.Surface.Paired
+import Yuta.Kernel.Paired
 import research.ResourceOrigin.ResourceAlgebra
 
 /-! Structural resource obligations for introduction and elimination.
@@ -7,7 +7,7 @@ namespace Yuta.FamilyAlgebra
 open Yuta.Term Yuta.Typing Yuta.Admission Yuta.Metatheory Yuta.ResourceAlgebra
 open YutaUsage (Grant)
 
-open Surface (Paired)
+open Yuta (Paired)
 
 attribute [local simp] Paired.nil_iff Paired.cons_nil Paired.cons_iff
 
@@ -109,7 +109,7 @@ theorem local_iff (F : Family) (n : Nat) (op : Field → Bool → Step R) :
   constructor
   · intro h row hr x hx b hb
     obtain ⟨bs,q,m⟩ := select hb hx
-    have len := q.length_eq
+    have len := q.size
     rw [List.length_drop] at len
     have pos : 0 < (row.fields.drop n).length := List.length_pos_of_mem hx
     rw [List.length_drop] at pos

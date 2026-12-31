@@ -48,12 +48,6 @@ theorem Tidy.neat {row} (mem : row ∈ f.shape.rows) : Neat key f.params row := 
   exact ⟨(h.2 row mem).2,(h.2 row mem).1,uniformRows un mem⟩
 end
 
-theorem neatZip {key : String} {n : Nat} {rs : List Row} (h : ∀ row ∈ rs, Neat key n row) (p : Routes) (bs : List Expr) :
-    ∀ z ∈ rs.zipIdx.zip (p.zip bs), Neat key n z.1.1 := by
-  intro z mem
-  exact h _ (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp (List.of_mem_zip mem).1))
-
-
 def Maps (d : Sig) := ContextMap (Types d)
 
 /-- A signature map preserves declarations. Families marked by `abs` have
@@ -251,7 +245,7 @@ theorem actsOn (w : Links abs d e θ R) (sig : Tidy e)
       List.map_reverse,List.map_reverse,np] at m'
     have z := hs (fun z mem => List.all_eq_true.mp okB _ (List.mem_map_of_mem
       (List.of_mem_zip (List.of_mem_zip mem).2).2)) len (by
-      rw [SigMap.casesZip,← rows,← np]; exact neatZip (fun _ => sig.neat found') _ _)
+      rw [SigMap.casesZip,← rows,← np]; exact rowsZip (P := Neat _ _) (fun _ => sig.neat found') _ _)
       (fun _ mem => need.1.2.mem (List.of_mem_zip (List.of_mem_zip mem).2).2)
     rw [SigMap.casesZip,← rows,transformZip,ps] at z
     rw [SigMap.act,SigMap.actApps,runElim,runApps]
@@ -338,33 +332,20 @@ theorem substitutionOn (sig : Tidy d) {s g h t a} (j : Types d g t a)
 theorem substitution (sig : Tidy d) {s g h t a} (j : Types d g t a) (w : Maps d s g h) : Types d h (run s t) (run s a) :=
   substitutionOn sig j (On.ofAll w)
 
-/-- Extend any typed substitution by one dependent argument. -/
-theorem Maps.snoc {R : Resolution} {s g h x} {b : Binder} (w : ContextMap (TypesWith R d) s g h) (v : TypesWith R d h x (run s b.ty)) :
-    ContextMap (TypesWith R d) (Yuta.Metatheory.Sub.put s x) (b::g) h := by
-  intro i c e
-  cases i with
-  | zero => simp at e; subst c; rw [snocLift]; exact v
-  | succ i => rw [← lift_add,snocLift]; exact w i c e
+/-- Variable images characterize preservation of every typing judgment. -/
+theorem Maps.iff_preserves (sig : Tidy d) {s g h} :
+    Maps d s g h ↔ ∀ t a, Types d g t a → Types d h (run s t) (run s a) := by
+  refine ⟨fun m _ _ j => substitution sig j m,?_⟩
+  intro all i b found
+  simpa only [runVar] using all _ _ (.var found)
 
-/-- Reading a typed substitution at zero recovers the newest argument.
-The remaining entries are precisely the original substitution. -/
-theorem Maps.push_iff {R : Resolution} {s g h x} {b : Binder} :
-    ContextMap (TypesWith R d) (Yuta.Metatheory.Sub.put s x) (b::g) h ↔ ContextMap (TypesWith R d) s g h ∧ TypesWith R d h x (run s b.ty) := by
-  refine ⟨fun f => ⟨?_,?_⟩,fun ⟨w,v⟩ => Maps.snoc w v⟩
-  · intro i a e
-    have t := f (i+1) a e
-    rw [← lift_add (i+1) 1,snocLift] at t
-    exact t
-  · have t := f 0 b rfl
-    rw [snocLift] at t
-    exact t
+theorem Maps.comp (sig : Tidy d) {s r g h k} (a : Maps d s g h) (b : Maps d r h k) :
+    Maps d (run r ∘ s) g k :=
+  ContextMap.comp a (fun j => substitution sig j b)
 
-theorem Maps.single {R : Resolution} {g x} {b : Binder} (v : TypesWith R d g x b.ty) : ContextMap (TypesWith R d) (plug [x]) (b::g) g := by
-  have id : ContextMap (TypesWith R d) (plug []) g g := by
-    intro i c e
-    rw [runPlug,runEmpty,id_eq]; simpa [plug] using (Derivation.var (resolve := R) (d := d) (conversion := true) e)
-  rw [← plugSnoc]
-  exact Maps.snoc id (by rw [runPlug,runEmpty,id_eq]; exact v)
+theorem Maps.single {R : Resolution} {g x} {b : Binder} (v : TypesWith R d g x b.ty) :
+    ContextMap (TypesWith R d) (plug [x]) (b::g) g :=
+  (ContextMap.single_iff (fun e => .var e)).mpr v
 
 /-- Every original variable keeps its position and mode. Types may convert. -/
 abbrev Retypes (g h : Ctx) := ∀ (i : Nat) (b : Binder), g[i]? = some b →
@@ -403,8 +384,8 @@ theorem Links.at {e : Sig} {θ : SigMap} {abs} (w : Links abs d e θ) (sig : Tid
 /-- Only the declarations change. -/
 theorem Links.typed {e : Sig} {θ : SigMap} (w : Links nothing d e θ) (sig : Tidy e) {g t a} (j : Types d g t a) :
     Types e (g.map θ.binder) (θ.act t) (θ.act a) := by
-  have m : Maps e Expr.var (g.map θ.binder) (g.map θ.binder) := by
-    intro i b f; rw [idRun]; exact .var f
+  have m : Maps e Expr.var (g.map θ.binder) (g.map θ.binder) :=
+    ContextMap.refl (fun e => .var e)
   simpa only [idRun,id_eq] using w.at sig j (avoidsNone t) m
 
 #print axioms Links.typed

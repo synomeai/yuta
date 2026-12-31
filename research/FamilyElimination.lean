@@ -853,31 +853,19 @@ theorem seq_iff (A x y : Expr) (k : String) (j : Nat) (xs : List Expr) :
     Join (seq1 A x y) (.intro k j xs) ↔ Join x unit ∧ Join y (.intro k j xs) := by
   constructor
   · rintro ⟨z,p,q⟩
-    obtain ⟨_,eq,_⟩ := Yuta.Admission.Many.starIntro q
+    obtain ⟨_,eq,_⟩ := q.introFields
     obtain ⟨a,b⟩ := force p eq (m := .lam .many .index one A) (x := x) (y := y) rfl
     exact ⟨a,b.trans q.join.symm⟩
   · rintro ⟨hx,hy⟩
     exact (hx.map (fun v => seq1 A v y) (fun p => .elim (.same _) (.same _) p)).trans
       ((headPar (show step (seq1 A unit y) = some y from rfl)).join.trans hy)
 
-private theorem packed {s x y t} (p : Star (.pack s x y) t) :
-    ∃ a b c, t = .pack a b c ∧ Star x b ∧ Star y c := by
-  generalize eq : Expr.pack s x y = z at p
-  induction p generalizing s x y with
-  | refl => exact ⟨_,_,_,eq.symm,.refl,.refl⟩
-  | cons h _ ih =>
-    subst eq
-    cases h with
-    | pack _ l r =>
-      obtain ⟨_,_,_,eq,u,v⟩ := ih rfl
-      exact ⟨_,_,_,eq,.cons l u,.cons r v⟩
-
 theorem pair_iff (A x y l r : Expr) :
     Join (mk A x y) (mk A l r) ↔ Join x l ∧ Join y r := by
   constructor
   · rintro ⟨_,p,q⟩
-    obtain ⟨_,_,_,rfl,a,b⟩ := packed p
-    obtain ⟨_,_,_,eq,c,d⟩ := packed q
+    obtain ⟨_,_,_,rfl,_,a,b⟩ := p.packParts
+    obtain ⟨_,_,_,eq,_,c,d⟩ := q.packParts
     cases eq
     exact ⟨⟨_,a,c⟩,⟨_,b,d⟩⟩
   · rintro ⟨a,b⟩
@@ -897,7 +885,7 @@ theorem intro_iff (k : String) (j : Nat) (xs : List I) (f g : I → Expr) :
       · intro p; cases p with | cons h t => exact ⟨h,ih.mp t⟩
       · exact fun h => .cons h.1 (ih.mpr h.2)
   exact ⟨fun p => fields.mp (Yuta.Admission.Many.meetIntro p).2.2,
-    fun p => (fields.mpr p).map (.intro k j) (fun h => .intro h)⟩
+    fun p => Join.ofArgs (fields.mpr p) (.intro k j) (fun h => .intro h)⟩
 
 def copiesOf (k : String) (j : Nat) (xs : List I) (p : I → Expr × Expr) :=
   mk (.fam k []) (.intro k j (xs.map fun i => (p i).1))

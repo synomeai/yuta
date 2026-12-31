@@ -1,4 +1,5 @@
 import research.CSZ.Z5
+open Yuta.Relational (Rel)
 namespace Z5
 variable {S I C : Type}
 

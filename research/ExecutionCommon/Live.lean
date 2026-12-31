@@ -388,25 +388,7 @@ theorem ResultOf.read {data} (h : ResultOf sig p s v t) (view : View sig t data)
     split at hit <;> simp [eq] at hit
     subst b
     exact ⟨by rw [atCell g.sorted,z]; rfl,fields⟩
-  have lift : ∀ u ds, Reads (Arena.image (finish a v).arena) u ds →
-      (∀ i, u = .ptr i → P i) → Reads (Pop.image s) u ds := by
-    intro u ds r
-    induction r using Reads.rec
-      (motive_2 := fun xs ds _ => Holds P xs → ReadFields (Pop.image s) xs ds) with
-    | pair hit k _ ih =>
-      intro owns
-      obtain ⟨z,h⟩ := link _ _ (owns _ rfl) hit
-      exact .pair z k (ih h)
-    | node hit k _ ih =>
-      intro owns
-      obtain ⟨z,h⟩ := link _ _ (owns _ rfl) hit
-      exact .node z k (ih h)
-    | nil => exact .nil
-    | cons _ _ l r =>
-      rename_i owns
-      obtain ⟨x,xs⟩ := cons.mp owns
-      exact .cons (l x) (r xs)
-  exact lift v data (base.read view) fun i eq => .root (by simp [vals,eq])
+  exact (base.read view).preserve (P := P) link fun i eq => .root (by simp [vals,eq])
 
 def CorrectUsing (cut : Cut) (d : Surface.Kernel) (t : Yuta.Term.Expr) (r : Tree) : Prop :=
     let p := r.lower.program

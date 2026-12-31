@@ -16,6 +16,17 @@ abbrev OwnRange (lo hi : Nat) (a : Rights) :=
 
 variable {h s : Store} {m m' : Heap} {a b f : Rights}
 
+/-- A live ticket identifies the exact cell when payloads are array indices. -/
+theorem BackedSize.cell {n i g} (back : BackedSize n m) (live : active m i = some g) :
+    i < n ∧ m i = ⟨g,some i⟩ := by
+  rw [active,back] at live
+  split at live
+  · rename_i lt
+    refine ⟨lt,?_⟩
+    change Cell.mk (m i).gen (m i).value = _
+    rw [show (m i).gen = g from Option.some.inj live,back,ite_eq_left lt]
+  · contradiction
+
 theorem appendTrace {z c} (x : Trace m a m' b) (y : Trace m' b z c) :
     Trace m a z c := by
   induction x with
@@ -156,12 +167,10 @@ theorem Transition.refl (back : Backed h m) (base : Closed h) : Transition h m a
 
 theorem Transition.trans {out z c} (x : Transition h m a s m' b)
     (y : Transition s m' b out z c) (ok : Valid m a f) : Transition h m a out z c := by
-  obtain ⟨ok',_,lo⟩ := traceValid x.trace ok
-  have hi := (traceValid y.trace ok').2.2
   refine ⟨appendTrace x.trace y.trace,y.backed,y.closed,?_⟩
   intro i box load same
   have eq := same i rfl
-  have mid := Nat.le_antisymm (Nat.le_trans (hi i) (Nat.le_of_eq eq)) (lo i)
+  have mid := x.trace.genBetween y.trace ok eq
   obtain ⟨read,left⟩ := x.keep load (by intro _ e; cases e; exact mid)
   obtain ⟨final,right⟩ := y.keep read (by intro _ e; cases e; exact eq.trans mid.symm)
   exact ⟨final,fun p e j atJ => (right p e j atJ).trans (left p e j atJ)⟩
@@ -177,14 +186,9 @@ theorem Transition.frame (step : Transition h m a s m' b) (back : Backed h m) (o
   have eq := kept i k own
   have live : ∀ j, some i = some j → (m' j).gen = (m j).gen := by
     intro _ e; cases e; rw [eq]
-  obtain ⟨_,_,present⟩ := current (Join.comm ok) own
-  rw [back] at present
-  split at present
-  · rename_i lt
-    have read := Array.getElem?_eq_getElem lt
-    exact ⟨eq,(step.keep read live).1.trans read.symm,fun _ rep =>
-      rep.move (live := fun p => ∀ j, p = some j → (m' j).gen = (m j).gen) step.keep live⟩
-  · contradiction
+  have read := Array.getElem?_eq_getElem (back.cell (ok.comm.exclusive own).2).1
+  exact ⟨eq,(step.keep read live).1.trans read.symm,fun _ rep =>
+    rep.move (live := fun p => ∀ j, p = some j → (m' j).gen = (m j).gen) step.keep live⟩
 
 /-- The original append/shrink evaluator is one instance. Its stronger
 prefix and peak bounds remain available through Result. -/

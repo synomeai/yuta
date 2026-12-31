@@ -152,4 +152,15 @@ theorem zipAt {α β : Type} {xs : List α} {ys : List β} {x y} {i : Nat}
     (a : xs[i]? = some x) (b : ys[i]? = some y) : (xs.zip ys)[i]? = some (x,y) := by
   exact List.getElem?_zip_eq_some.mpr ⟨a,b⟩
 
+/-- The row, route and method at a constructor tag form one case. -/
+theorem caseAt {rows : List Row} {j : Nat} {row arm bits}
+    (tag : rows[j]? = some row) (a : bs[j]? = some arm) (r : p[j]? = some bits) :
+    (rows.zipIdx.zip (p.zip bs))[j]? = some ((row,j),bits,arm) :=
+  zipAt (by simp [tag]) (zipAt r a)
+
+theorem caseMember {rows : List Row} {j : Nat} {row arm bits}
+    (tag : rows[j]? = some row) (a : bs[j]? = some arm) (r : p[j]? = some bits) :
+    ((row,j),bits,arm) ∈ rows.zipIdx.zip (p.zip bs) :=
+  List.mem_of_getElem? (caseAt tag a r)
+
 end Yuta.Metatheory

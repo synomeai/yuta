@@ -56,6 +56,12 @@ noncomputable def foldPlan (go : Query B → E (Result B)) : Plan B α → E α
   | .finish r => r
   | .ask q k => go q >>= fun x => foldPlan go (k x)
 
+/-- A request with no further work returns the worker's answer, including errors. -/
+theorem foldAsk (go : Query B → E (Result B)) (q : Query B) :
+    foldPlan go (.ask q pure) = go q := by
+  change (go q >>= fun x => Except.ok x) = _
+  cases go q <;> rfl
+
 theorem foldBind (go : Query B → E (Result B)) (p : Plan B α) (k : α → Plan B β) :
     foldPlan go (p >>= k) = (foldPlan go p >>= fun a => foldPlan go (k a)) := by
   induction p with
@@ -65,10 +71,21 @@ theorem foldBind (go : Query B → E (Result B)) (p : Plan B α) (k : α → Pla
     rw [foldPlan,bind_assoc]
     simp only [ih]
 
+/-- Observation bound for any body representation. Only the term layer
+depends on the representation. Branch dispatch is shared with the direct worker. -/
+noncomputable def bounded (layer : List Ptr → B → Action B Ptr) :
+    Nat → Query B → E (Result B)
+  | 0,_ => .error tooDeep
+  | n+1,.term g f h => foldPlan (bounded layer n) (layer g f h)
+  | n+1,.arm g rs bs p h => foldPlan (bounded layer n) (selectArm g rs bs p h)
+
+abbrev Ready (run : Nat → Query B → E (Result B)) (q : Query B) :=
+  ∃ i, Succeeds (run i q)
+
 /-- A successful bound decreases at each recursive request. -/
 theorem wellFounded {old : Nat → Query B → E (Result B)}
     (zero : ∀ q, ¬ Succeeds (old 0 q)) :
-    WellFounded (fun a b : {q // ∃ i, Succeeds (old i q)} =>
+    WellFounded (fun a b : {q // Ready old q} =>
       ∀ i, Succeeds (old (i+1) b.val) → Succeeds (old i a.val)) := by
   constructor
   intro q

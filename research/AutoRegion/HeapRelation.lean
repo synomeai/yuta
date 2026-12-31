@@ -7,6 +7,7 @@ below also permits different addresses and different allocation counts. -/
 namespace AutoRegion.HeapRelation
 open Yuta.Term Surface.Machine AutoRegion.Joint Joint.Closure CompactCapture
 open Emission.Closure (Fn Layer)
+open Driver (term arm saveCell readCell)
 open Yuta.Decision.Direct (Succeeds)
 
 def Smaller (g h : Frame) := ∀ n, Below g n → Below h n
@@ -75,17 +76,17 @@ inductive Outcome {α : Type} (base : Heap) : E (α × Heap) → E (α × Heap) 
   | error : Outcome base (.error msg) (.error msg)
   | ok {left right : Heap} (rel : Heaps left right) (kept : Prefix base right) : Outcome base (.ok (x,left)) (.ok (x,right))
 
-def Sync (n : Nat) (a b : Action α) :=
-  ∀ s t, Heaps s t → Outcome t (test n (a s)) (test n (b t))
+def Sync (n : Nat) (a b : Driver.Action Fn α) :=
+  ∀ s t, Heaps s t → Outcome t (Driver.foldPlan (Driver.bounded layer n) (a s)) (Driver.foldPlan (Driver.bounded layer n) (b t))
 
 theorem Sync.pure (x : α) : Sync n (pure x) (pure x) := fun _ _ r => .ok r (fun _ _ => rfl)
-theorem Sync.bind {a b : Action α} {f k : α → Action β}
+theorem Sync.bind {a b : Driver.Action Fn α} {f k : α → Driver.Action Fn β}
     (p : Sync n a b) (q : ∀ x, Sync n (f x) (k x)) : Sync n (a >>= f) (b >>= k) := by
   intro s t r
-  change Outcome t (test n (a s >>= fun z => f z.1 z.2)) (test n (b t >>= fun z => k z.1 z.2))
-  rw [testBind,testBind]
-  generalize ea : test n (a s) = x
-  generalize eb : test n (b t) = y
+  change Outcome t (Driver.foldPlan (Driver.bounded layer n) (a s >>= fun z => f z.1 z.2)) (Driver.foldPlan (Driver.bounded layer n) (b t >>= fun z => k z.1 z.2))
+  rw [Driver.foldBind,Driver.foldBind]
+  generalize ea : Driver.foldPlan (Driver.bounded layer n) (a s) = x
+  generalize eb : Driver.foldPlan (Driver.bounded layer n) (b t) = y
   have e := p s t r
   rw [ea,eb] at e
   cases e with
@@ -105,17 +106,17 @@ theorem store {a b} (e : Cells (some a) (some b)) : Sync n (saveCell a) (saveCel
   change Outcome t (.ok (some s.size,s.push a)) (.ok (some t.size,t.push b))
   rw [r.size]; exact .ok (r.push e) (fun i lt => by rw [Array.getElem?_push,ite_eq_right (Nat.ne_of_lt lt)])
 
-theorem readPair (p : Ptr) {f k : Option Cell → Action Ptr}
+theorem readPair (p : Ptr) {f k : Option Cell → Driver.Action Fn Ptr}
     (go : ∀ {x y}, Cells x y → Sync n (f x) (k y)) :
     Sync n (readCell p >>= f) (readCell p >>= k) := by
   intro s t r
   cases p with
   | none => exact go .missing s t r
   | some i =>
-    change Outcome t (test n (readCell (some i) s >>= fun z => f z.1 z.2))
-      (test n (readCell (some i) t >>= fun z => k z.1 z.2))
+    change Outcome t (Driver.foldPlan (Driver.bounded layer n) (readCell (some i) s >>= fun z => f z.1 z.2))
+      (Driver.foldPlan (Driver.bounded layer n) (readCell (some i) t >>= fun z => k z.1 z.2))
     have e := r i
-    simp only [readCell,Driver.readCell]
+    simp only [Driver.readCell]
     generalize s[i]? = a at e ⊢
     generalize t[i]? = b at e ⊢
     cases a <;> cases b
@@ -129,8 +130,8 @@ def TermsAt (i : Nat) := ∀ {g h : Frame} {a b : Fn}, Smaller g h →
 def ArmsAt (i : Nat) := ∀ {g h : Frame} {as bs}, Smaller g h → SimList g h as bs →
   ∀ rs p, Sync i (arm g rs as p) (arm h rs bs p)
 
-theorem enterSync (ev : TermsAt n) (p x : Ptr) : Sync n (enter p x) (enter p x) := by
-  unfold Closure.enter Driver.enter applyWith
+theorem enterSync (ev : TermsAt n) (p x : Ptr) : Sync n (Driver.enter p x) (Driver.enter p x) := by
+  unfold Driver.enter applyWith
   refine readPair p ?_
   intro a b e
   cases e with
@@ -140,7 +141,7 @@ theorem enterSync (ev : TermsAt n) (p x : Ptr) : Sync n (enter p x) (enter p x) 
 
 theorem feedSync (ev : TermsAt n) (ar : ArmsAt n) {as bs} (le : Smaller g h)
     (arms : SimList g h as bs) (rs f xs) :
-    Sync n (feed Closure.enter (arm g rs as) f xs) (feed Closure.enter (arm h rs bs) f xs) := by
+    Sync n (feed Driver.enter (arm g rs as) f xs) (feed Driver.enter (arm h rs bs) f xs) := by
   induction xs generalizing f with
   | nil => exact .pure _
   | cons a xs ih =>
@@ -187,9 +188,9 @@ theorem layerSync (ev : TermsAt n) (ar : ArmsAt n) {a b : Fn}
 theorem selectSync (ev : TermsAt n) (ar : ArmsAt n) {as bs} (le : Smaller g h)
     (e : SimList g h as bs) (rs : List (List Bool)) (j : Nat) (xs : List Ptr) :
     Sync n (Eval.select rs as j (fun _ => pure none) fun bits b =>
-      term g b >>= fun f => feed Closure.enter (arm g rs as) f (xs.zip bits))
+      term g b >>= fun f => feed Driver.enter (arm g rs as) f (xs.zip bits))
       (Eval.select rs bs j (fun _ => pure none) fun bits b =>
-      term h b >>= fun f => feed Closure.enter (arm h rs bs) f (xs.zip bits)) := by
+      term h b >>= fun f => feed Driver.enter (arm h rs bs) f (xs.zip bits)) := by
   have atJ : (as[j]? = none ∧ bs[j]? = none) ∨
       ∃ a b, as[j]? = some a ∧ bs[j]? = some b ∧ SimLayer g h (a.apply g) (b.apply h) := by
     induction as generalizing j bs with
@@ -212,17 +213,12 @@ theorem simulation (i : Nat) : TermsAt i ∧ ArmsAt i := by
   | zero => exact ⟨fun _ _ _ _ _ => .error,fun _ _ _ _ _ _ _ => .error⟩
   | succ n ih =>
     obtain ⟨ev,ar⟩ := ih
-    have unit : ∀ z : E Result, (z >>= fun a => Except.ok a) = z := fun z => by cases z <;> rfl
     constructor
     · intro g h a b le e s t r
-      change Outcome t (old (n+1) (.term g a s) >>= fun z => Except.ok z)
-        (old (n+1) (.term h b t) >>= fun z => Except.ok z)
-      rw [unit,unit]
+      rw [Driver.term,Driver.term,Driver.foldAsk,Driver.foldAsk]
       exact layerSync ev ar le e s t r
     · intro g h as bs le e rs p s t r
-      change Outcome t (old (n+1) (.arm g rs as p s) >>= fun z => Except.ok z)
-        (old (n+1) (.arm h rs bs p t) >>= fun z => Except.ok z)
-      rw [unit,unit,unfoldOld,unfoldOld,body,body]
+      rw [Driver.arm,Driver.arm,Driver.foldAsk,Driver.foldAsk,Driver.bounded,Driver.bounded]
       refine readPair p ?_ s t r
       intro x y eq
       cases eq with
@@ -242,14 +238,11 @@ theorem Heaps.shrink (e : Heaps s t) (k : Nat) : Heaps (s.shrink k) (t.shrink k)
 
 variable {D : Yuta.Admission.Fams} {x : Expr}
 theorem entries (q : Yuta.Admission.Issued D {} x) (i : Nat) :
-    Outcome #[] (old i (entry (emit q))) (old i (entry (compileDirect q))) := by
+    Outcome #[] (Driver.bounded layer i (entry (emit q))) (Driver.bounded layer i (entry (compileDirect q))) := by
   have ev : TermsAt i := (simulation i).1
   have e := ev (g := []) (h := []) (a := emit q) (b := compileDirect q)
     (fun _ z => z) (correct q []).2 #[] #[] .empty
-  have unit : ∀ z : E Result, (z >>= fun a => Except.ok a) = z := fun z => by cases z <;> rfl
-  change Outcome #[] (old i (entry (emit q)) >>= fun z => Except.ok z)
-    (old i (entry (compileDirect q)) >>= fun z => Except.ok z) at e
-  rwa [unit,unit] at e
+  rwa [Driver.term,Driver.term,Driver.foldAsk,Driver.foldAsk] at e
 
 theorem transfer {a b : E Result} {base : Heap} (e : Outcome base a b) (ok : Succeeds a) :
     ∃ p s t, a = .ok (p,s) ∧ b = .ok (p,t) ∧ Heaps s t ∧ Prefix base t := by
@@ -258,7 +251,7 @@ theorem transfer {a b : E Result} {base : Heap} (e : Outcome base a b) (ok : Suc
   | ok r k => exact ⟨_,_,_,rfl,rfl,r,k⟩
 
 theorem live (ready : Yuta.Typing.Ready D.sig) (q : Yuta.Admission.Issued D {} x) :
-    ∃ i, Succeeds (old i (entry (compileDirect q))) := by
+    Driver.Ready (Driver.bounded layer) (entry (compileDirect q)) := by
   obtain ⟨i,u⟩ := live_emit ready q
   obtain ⟨_,_,_,_,e,_⟩ := transfer (entries q i) u
   exact ⟨i,_,e⟩
@@ -271,8 +264,8 @@ theorem agrees (ready : Yuta.Typing.Ready D.sig) (q : Yuta.Admission.Issued D {}
     Heaps (execute ready q).2 (executeCompact ready q).2 := by
   obtain ⟨i,u⟩ := live_emit ready q
   obtain ⟨p,s,t,eq,eq',r,_⟩ := transfer (entries q i) u
-  have l := Except.ok.inj (((Worker.direct [] (emit q) #[] (live_emit ready q)).property i u).symm.trans eq)
-  have k := Except.ok.inj (((Worker.direct [] (compileDirect q) #[] (live ready q)).property i ⟨_,eq'⟩).symm.trans eq')
+  have l := (Worker.direct [] (emit q) #[] (live_emit ready q)).agrees i eq
+  have k := (Worker.direct [] (compileDirect q) #[] (live ready q)).agrees i eq'
   unfold Closure.execute executeCompact Closure.run
   rw [l,k]
   exact ⟨rfl,r.shrink (limit p)⟩
@@ -332,7 +325,7 @@ theorem fundamental (ready : Yuta.Typing.Ready D.sig) (q : Yuta.Admission.Issued
 theorem openStep (q : Yuta.Admission.Issued D S x) (ps : List Ptr) (i : Nat) {w : Store}
     (rel : Heaps (w.map pack) t) :
     Outcome t ((eval i ps (source q) w).map liftResult)
-      (old i (.term ps (compileDirect q) t)) := by
+      (Driver.bounded layer i (.term ps (compileDirect q) t)) := by
   rw [← term_eq]
   have e := (correct q ps).2
   unfold MinimalSlots.atRen MinimalSlots.emitFn at e
@@ -340,11 +333,7 @@ theorem openStep (q : Yuta.Admission.Issued D S x) (ps : List Ptr) (i : Nat) {w 
   have ev : TermsAt i := (simulation i).1
   have a := ev (g := ps) (h := ps) (a := compile (source q)) (b := compileDirect q)
     (fun _ z => z) e _ _ rel
-  have unit : ∀ z : E Result, (z >>= fun a => Except.ok a) = z := fun z => by cases z <;> rfl
-  change Outcome t (old i (.term ps (compile (source q)) (w.map pack)) >>= fun z => Except.ok z)
-    (old i (.term ps (compileDirect q) t) >>= fun z => Except.ok z) at a
-  rwa [unit,unit] at a
-
+  rwa [Driver.term,Driver.term,Driver.foldAsk,Driver.foldAsk] at a
 
 /-- Each side has its own address space, region size and ownership split. -/
 structure World (vs : List Value) where
@@ -368,7 +357,7 @@ def request (q : Yuta.Admission.Issued D S x) (w : World vs) :=
 
 theorem terminatesOpen (ready : Yuta.Typing.Ready D.sig) (q : Yuta.Admission.Issued D S x)
     (fr : Environment q σ vs) (w : World vs) :
-    ∃ i, Succeeds (old i (request q w)) := by
+    Driver.Ready (Driver.bounded layer) (request q w) := by
   obtain ⟨v,_,n,ev⟩ := (fundamental ready q fr).2
   obtain ⟨p,all,_,_,_,_,_,raw,_⟩ := realize w.values w.closed w.backed w.valid (ev n (Nat.le_refl _))
   have step := openStep q w.ps n w.matchHeap
@@ -429,7 +418,7 @@ theorem realizeGrowth (ready : Yuta.Typing.Ready D.sig) (q : Yuta.Admission.Issu
   obtain ⟨i,s,t,left,right,r,pre⟩ := transfer step ⟨_,rfl⟩
   change Except.ok (a,all.map pack) = Except.ok (i,s) at left
   cases left
-  have sol := Except.ok.inj (((Worker.direct w.ps (compileDirect q) w.actual (terminatesOpen ready q fr w)).property n ⟨_,right⟩).symm.trans right)
+  have sol := (Worker.direct w.ps (compileDirect q) w.actual (terminatesOpen ready q fr w)).agrees n right
   have rel : Heaps ((trim w.logical a all).map pack)
       (t.shrink (max w.actual.size (limit a))) := by
     rw [w.size,trim,show ∀ k, (all.shrink k).map pack = (all.map pack).shrink k from
@@ -592,7 +581,7 @@ theorem openSubstitution {Δ : Ctx} {τ : Yuta.Metatheory.Sub}
 the existing machine. All reference execution is in Prop. -/
 structure Program (D : Yuta.Admission.Fams) (x : Expr) where
   fn : Fn
-  total : ∃ i, Succeeds (old i (entry fn))
+  total : Driver.Ready (Driver.bounded layer) (entry fn)
   certificate : ∃ (ready : Yuta.Typing.Ready D.sig) (q : Yuta.Admission.Issued D {} x),
     Related D (({} : Yuta.Admission.Scope).at_ x) (Closure.execute ready q) (Closure.run fn total)
 

@@ -26,23 +26,22 @@ result aliases a capture. No uniqueness condition on the pointers. -/
 theorem physicalIn {h : Heap} {g ps f n v} (env : Logical.Env h g ps)
     (base : ClosedHeap h) (gen : Logical.Generated f)
     (ran : Logical.eval n g f = .ok v) :
-    ∃ ready : Worker.Ready (.term ps f h),
+    ∃ ready : Driver.Ready (Driver.bounded layer) (.term ps f h),
     let r := executeIn ps f h ready
     ∃ peak, (Worker.direct ps f h ready).val = (r.1,peak) ∧
       r.2 = peak.shrink (max h.size (limit r.1)) ∧
       Logical.At r.2 v r.1 ∧ ClosedHeap r.2 ∧ Accounted h peak r.2 ∧
       ∀ {i : Nat} {b}, h[i]? = some b → r.2[i]? = some b := by
   obtain ⟨ptr,peak,done,grow,rep⟩ := Logical.realizes env gen ran
-  have ready : Worker.Ready (.term ps f h) := ⟨n,(ptr,peak),done⟩
+  have ready : Driver.Ready (Driver.bounded layer) (.term ps f h) := ⟨n,(ptr,peak),done⟩
   refine ⟨ready,?_⟩
-  have eq := Except.ok.inj (((Worker.direct ps f h ready).property
-    n ⟨_,done⟩).symm.trans done)
+  have eq := (Worker.direct ps f h ready).agrees n done
   dsimp only [executeIn]
   rw [eq]
   exact ⟨peak,rfl,rfl,grow.finish base rep⟩
 
 theorem live (ok : Yuta.Typing.Ready D.sig) (p : Runnable D t) :
-    Worker.Ready (.term [] p.val.emit #[]) := by
+    Driver.Ready (Driver.bounded layer) (.term [] p.val.emit #[]) := by
   obtain ⟨v,_,n,ran⟩ := Logical.runs ok p.val (generates p)
   exact (physicalIn (h := #[]) .nil (by intro i b e; simp at e)
     (Logical.gen (generates p)) (ran n (Nat.le_refl _))).choose
@@ -103,14 +102,14 @@ theorem swap {S : Scope} {i motive b c A B} {live : List Bool}
     ∃ ready, (Worker.direct g f h ready).val =
       (some h.size,h.push (.pair true true y x)) := by
   let f := q.output.build live .same (k := .closure) ops
-  have hit : old 3 (.term g f h) = .ok (some h.size,h.push (.pair true true y x)) := by
+  have hit : Driver.bounded layer 3 (.term g f h) = .ok (some h.size,h.push (.pair true true y x)) := by
     unfold f
     rw [generatesSwap (q.output.generated live (z := .closure) ops) on l r]
-    simp only [old,body,layer,ops,Fn.apply,Eval.split,Eval.binary,term,Driver.term,readCell,Driver.readCell,
-      saveCell,Driver.saveCell,Driver.foldPlan,slot,cell,Option.getD,Driver.Plan.seq,bind,pure,StateT.bind,StateT.pure,Except.bind]
+    simp only [Driver.bounded,layer,rule,ops,Fn.apply,Driver.term,Driver.readCell,
+      Driver.saveCell,Driver.foldPlan,slot,cell,Option.getD,Driver.Plan.seq,bind,pure,StateT.bind,StateT.pure,Except.bind]
     rfl
-  have live' : Worker.Ready (.term g f h) := ⟨3,_,hit⟩
-  exact ⟨live',Except.ok.inj (((Worker.direct g f h live').property 3 ⟨_,hit⟩).symm.trans hit)⟩
+  have live' : Driver.Ready (Driver.bounded layer) (.term g f h) := ⟨3,_,hit⟩
+  exact ⟨live',(Worker.direct g f h live').agrees 3 hit⟩
 
 def check (d : Surface.Kernel) (t : Expr) : E (Runnable d.fams t) :=
   CheckedEmission.checkWith d.log.tabled.table.2.ready t prepare

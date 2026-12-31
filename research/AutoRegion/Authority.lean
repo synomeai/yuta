@@ -24,7 +24,7 @@ theorem afterOnce {env i prior dst box ctx t} {u : Yuta.Term.Uses} {loc : Ref �
     (unique : ∀ q, Present h q → loc q = loc dst → q = dst) :
     Apart h (Available env box.edges (Surface.Machine.Asked ctx t after))
       (fun q => loc q = loc dst) := by
-  have dead := (Yuta.Admission.lastOfOnce (LinearMemory.single budget) before after split paid).2
+  have dead := (Yuta.Admission.lastOfOnce (budget.runtimeExact rfl) before after split paid).2
   have safe := finishedIff.mp (finishedOfDead (s := ctx) (t := t) opened isolated dead)
   rintro q ⟨p,hp,path⟩ eq
   have present := (priorReach (h' := h) ok (live p hp) (fun _ _ => rfl) path).2
@@ -49,11 +49,7 @@ theorem afterIssue {D S t env i prior dst box} {loc : Ref → Nat}
 -- A mode constrains demand. It never names an address or issues a right.
 theorem erasedDemand {m d} (off : YutaUsage.Grant.live m = false) (fits : YutaUsage.Fits m d) :
     d.get 1 = .none := by
-  have le := (fits 1).2
-  have zero : m.weight.get 1 = .none := by
-    rcases m.cases with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> first | rfl | contradiction
-  rw [zero] at le
-  cases e : d.get 1 <;> rw [e] at le <;> first | rfl | contradiction
+  exact fits.runtimeExact (q := 0) (of_decide_eq_true (by simpa [YutaUsage.Grant.live] using off))
 
 namespace Examples
 -- Only survivor is a root. Removing parent preserves all observations

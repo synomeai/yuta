@@ -30,8 +30,7 @@ theorem fires {key p m bs j xs n Ps ps} {rs : List Row} {row : Row} (routes : p.
   have lt := (List.getElem?_eq_some_iff.mp tag).choose
   have arm := List.getElem?_eq_getElem (arms ▸ lt)
   have route := List.getElem?_eq_getElem (routes ▸ lt)
-  have z : rs.zipIdx[j]? = some (row,j) := by simp [tag]
-  obtain ⟨_,scope,_⟩ := selected ms (List.mem_of_getElem? (zipAt z (zipAt route arm)))
+  obtain ⟨_,scope,_⟩ := selected ms (caseMember tag arm route)
   rw [dispatch arm route ((scopeOK scope).2.1.trans (by simpa using (instLength args).symm))]
   exact Option.some_ne_none _
 

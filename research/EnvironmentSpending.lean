@@ -1,3 +1,4 @@
+import Yuta.Kernel.FamilyReduction
 import Yuta.Kernel.Spending
 import research.EliminationPreservation
 import research.ResourcePlans
@@ -9,43 +10,26 @@ namespace Yuta.Metatheory
 open Yuta.Term
 open YutaUsage (Grant Fits Calls)
 
--- The same telescope modes account for applications, pairs and constructors.
--- Branches may use a non-minimal many bound after substitution.
-mutual
-inductive Spends (d : Env) : Ctx → Expr → Uses → Prop where
-  | var : g[i]? = some b → Spends d g (.var i) (delta i)
-  | global : (e,i) ∈ d.globals.zipIdx → e.name = key →
-      Spends d g (.global key) (delta (g.length+i))
-  | univ : Spends d g (.univ l) zero
-  | pi : Spends d g (.pi k b a e) zero
-  | sigma : Spends d g (.sigma b c a e) zero
-  | fam : Spends d g (.fam key xs) zero
-  | lam : Spends d (⟨b,a⟩::g) t u → Fits b (u 0) →
-      (k = .many → Capture (resources d g) (tail u)) →
-      Spends d g (.lam k b a t) (tail u)
-  | app : TypesWith Listed (asSig d) g f ty → Join ty (.pi k b a e) → Spends d g f u →
-      Actuals d g [b] [x] v → Spends d g (.app f x) (plus u v)
-  | pack : Join a (.sigma b c l r) → Actuals d g [b,c] [x,y] u →
-      Spends d g (.pack a x y) u
-  | split : TypesWith Listed (asSig d) g x ty → Join ty (.sigma b c a e) → Spends d g x u →
-      Spends d (⟨c,e⟩::⟨b,a⟩::g) t v → Fits b (v 1) → Fits c (v 0) →
-      Spends d g (.split x m t) (plus u (tail (tail v)))
-  | intro : family d key = .ok f → f.rows[j]? = some row →
-      Actuals d g ((row.fields.map (Field.binding key)).map Binder.mode) xs u →
-      Spends d g (.intro key j xs) u
-  | elim : family d key = .ok f → p.length = f.rows.length → bs.length = f.rows.length →
-      Spends d g x u → Alternatives d g key (f.rows.zipIdx.zip (p.zip bs)) ps → Bill ps v →
-      Spends d g (.elim key p m bs x) (plus u v)
-inductive Actuals (d : Env) : Ctx → List Grant → List Expr → Uses → Prop where
-  | nil : Actuals d g [] [] zero
-  | cons : (b.consumes = true → Spends d g x u) → Actuals d g bs xs v →
-      Actuals d g (b::bs) (x::xs) (plus (times b.weight u) v)
-inductive Alternatives (d : Env) : Ctx → String → Cases → Bills → Prop where
-  | empty : Alternatives d g key [] []
-  | branch : branchScope key row bits m = .ok b → Spends d g arm u →
-      Alternatives d g key rest ps →
-      Alternatives d g key (((row,j),bits,arm)::rest) ((b.recursive,u)::ps)
-end
+open Yuta.Typing (flat SpendsFor ActualsFor AlternativesFor)
+open Yuta.Typing.Ordered (found scopeZero asConst)
+
+abbrev Spends (d : Env) := SpendsFor (flat (asSig d)) id (resources d) (TypesWith Listed (asSig d))
+abbrev Actuals (d : Env) := ActualsFor (flat (asSig d)) id (resources d) (TypesWith Listed (asSig d))
+abbrev Alternatives (d : Env) (g : Ctx) :=
+  AlternativesFor (flat (asSig d)) id (resources d) (TypesWith Listed (asSig d)) g 0
+
+theorem Spends.global {d : Env} {g : Ctx} {e i key} (mem : (e,i) ∈ d.globals.zipIdx)
+    (name : e.name = key) : Spends d g (.global key) (delta (g.length+i)) := by
+  refine SpendsFor.global (e := ⟨asConst e,none⟩) ?_ name
+  rw [List.mem_zipIdx_iff_getElem?] at mem ⊢
+  simp [flat,asSig,mem]
+
+theorem sourceSlot {d : Env} {s i} (mem : (s,i) ∈ (flat (asSig d)).slots.zipIdx) :
+    ∃ e, (e,i) ∈ d.globals.zipIdx ∧ e.name = s.name := by
+  rw [List.mem_zipIdx_iff_getElem?] at mem
+  simp only [flat,asSig,List.getElem?_map,Option.map_map] at mem
+  obtain ⟨entry,at_,rfl⟩ := Option.map_eq_some_iff.mp mem
+  exact ⟨entry,List.mem_zipIdx_iff_getElem?.mpr at_,rfl⟩
 
 def Counts (d : Env) (n : Nat) := ∀ {g t p}, infer d n true g t = .ok p → Spends d g t p.use
 
@@ -67,7 +51,7 @@ theorem countMethods (ih : Counts d n) {g key m plans} {cs : Cases}
   rintro ⟨⟨row,j⟩,bits,b⟩ _ _ _ one tail
   simp only [bindOK,pureOK] at one
   obtain ⟨_,scope,_,term,_,_,rfl⟩ := one
-  exact .branch scope (ih term) tail
+  exact .branch (scopeZero.mp scope) (ih term) tail
 
 theorem counts (d : Env) (n : Nat) : Counts d n := by
   induction n with
@@ -145,7 +129,7 @@ theorem counts (d : Env) (n : Nat) : Counts d n := by
         rw [bindOK] at h
         obtain ⟨_,u,h⟩ := h
         cases h
-        exact .intro f row (countArgs ih u)
+        exact .intro (found f) row (countArgs ih u)
       · contradiction
     case elim =>
       obtain ⟨_,f,h⟩ := h
@@ -159,7 +143,7 @@ theorem counts (d : Env) (n : Nat) : Counts d n := by
           · rw [bindOK] at h
             obtain ⟨_,plans,h⟩ := h
             cases h
-            exact .elim f coverage.1 coverage.2 (ih x) (countMethods ih plans) (chargeBill _)
+            exact .elim (found f) coverage.1 coverage.2 (ih x) (countMethods ih plans) (chargeBill _)
           · contradiction
         · contradiction
       · contradiction

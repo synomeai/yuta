@@ -11,12 +11,11 @@ variable {d : Yuta.Typing.Sig} {g h : Ctx} {t A B : Expr}
 
 theorem cancel (k : Nat) (a b : Expr) :
     Join (lift k a) (lift k b) ↔ Join a b := by
-  induction k with
-  | zero => simp only [lift_zero]
-  | succ k ih =>
-    rw [← ih,← lift_add,← lift_add]
-    exact ⟨fun h => by simpa only [Yuta.Typing.dropOne] using h.plugBoth [.var 0],
-      fun h => h.map (lift 1) (fun p => p.shifted 1)⟩
+  let xs := List.replicate k (Expr.var 0)
+  have drop (t : Expr) : Yuta.Term.subst xs (lift k t) = t := by
+    simpa [xs] using dropPrefix xs [] t
+  exact ⟨fun h => by simpa only [drop] using h.plugBoth xs,
+    fun h => h.map (lift k) (fun p => p.shifted k)⟩
 
 theorem query {i : Nat} {b : Binder} (atI : g[i]? = some b) :
     Types d g (.var i) (lift (i+1) A) ↔ Join b.ty A := by

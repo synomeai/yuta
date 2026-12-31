@@ -159,7 +159,7 @@ def armsR (n : Nat) (k : String) (ps : List Expr) (m : Expr) (live : Bool) : (rs
 
 /-- A closed term keeps its type in every context. -/
 theorem closedAny (sig : Tidy d) {t a} (j : Types d [] t a) (g : Ctx) : Types d g t a := by
-  have w : Maps d Expr.var [] g := by intro i b v; simp at v
+  have w : Maps d Expr.var [] g := ContextMap.empty
   simpa only [idRun,id_eq] using substitution sig j w
 
 /-- The type of a name was found when it was declared. -/

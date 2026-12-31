@@ -45,11 +45,6 @@ structure Preserves (c : X → Y) (t : Algebra Y A O) : Prop where
   build : ∀ j xs, t.build j (send c xs) = (s.build j xs).map c
   act : ∀ x a, t.act (c x) a = (s.act x a).map c
 
-theorem history {x y : X} :
-    encode s x = encode s y ↔
-      ∀ as, History.ask s.see (next s) x as = History.ask s.see (next s) y as :=
-  History.test ..
-
 /-- Replace children one at a time. No arity bound or independence of
 sibling types is assumed. -/
 theorem congr (j : Nat) (l xs ys : Args X) (eq : send (encode s) xs = send (encode s) ys) :
@@ -347,7 +342,7 @@ theorem pair_iff (all : ∀ x, x ∈ states) (cover : Covers s labels) (x y : X)
     (x,y) ∈ pairs s states labels ↔ encode s x = encode s y := by
   constructor
   · intro h
-    rw [history]
+    rw [History.test s.see (next s)]
     intro as
     induction as generalizing x y
     all_goals
@@ -679,7 +674,6 @@ end Binary
 
 #print axioms correct
 #print axioms necessary
-#print axioms history
 #print axioms canRun
 #print axioms fusion
 #print axioms Iota.minimized

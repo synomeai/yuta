@@ -9,13 +9,6 @@ namespace Yuta.Admission.Many
 open Yuta.Term Yuta.Metatheory Expr
 open Yuta.Typing (Meet)
 
-theorem eachMap {E : Expr → Expr → Prop} {f : Expr → Expr} {xs ys} (h : Each (fun a b => E (f a) (f b)) xs ys) : Each E (xs.map f) (ys.map f) := by
-  induction h with | nil => exact .nil | cons a _ ih => exact .cons a ih
-theorem mapEach {E : Expr → Expr → Prop} {f : Expr → Expr} : ∀ {xs ys}, Each E (xs.map f) (ys.map f) → Each (fun a b => E (f a) (f b)) xs ys
-  | [],[],_ => .nil
-  | [],_::_,h => by cases h
-  | _::_,[],h => by cases h
-  | _::_,_::_,h => by cases h with | cons a b => exact .cons a (mapEach b)
 /-- An equality that computation keeps, and that keeps the shape of types and of constructors. -/
 class Conv where
   eq : Expr → Expr → Prop
@@ -23,16 +16,16 @@ class Conv where
   trans : eq a b → eq b c → eq a c
   of : Join a b → eq a b
   erase : eq a b → eq (Many.erase a) (Many.erase b)
-  inst (t) : Each eq xs ys → eq (Yuta.Term.subst xs t) (Yuta.Term.subst ys t)
+  inst (t) : Paired eq xs ys → eq (Yuta.Term.subst xs t) (Yuta.Term.subst ys t)
   app : eq f g → eq x y → eq (.app f x) (.app g y)
-  fam : Each eq xs ys → eq (.fam k xs) (.fam k ys)
-  intro : Each eq xs ys → eq (.intro k j xs) (.intro k j ys)
+  fam : Paired eq xs ys → eq (.fam k xs) (.fam k ys)
+  intro : Paired eq xs ys → eq (.intro k j xs) (.intro k j ys)
   elim : eq x y → eq (.elim k p m bs x) (.elim k p m bs y)
   split : eq x y → eq (.split x m t) (.split y m t)
   ofPi : eq (.pi k b a t) (.pi k' b' a' t') → eq a a' ∧ ∀ {x y}, eq x y → eq (Yuta.Term.subst [x] t) (Yuta.Term.subst [y] t')
   ofSigma : eq (.sigma k b a t) (.sigma k' b' a' t') → eq a a' ∧ ∀ {x y}, eq x y → eq (Yuta.Term.subst [x] t) (Yuta.Term.subst [y] t')
-  ofFam : eq (.fam k xs) (.fam l ys) → k = l ∧ Each eq xs ys
-  ofIntro : eq (.intro k i xs) (.intro l j ys) → k = l ∧ i = j ∧ Each eq xs ys
+  ofFam : eq (.fam k xs) (.fam l ys) → k = l ∧ Paired eq xs ys
+  ofIntro : eq (.intro k i xs) (.intro l j ys) → k = l ∧ i = j ∧ Paired eq xs ys
   ofUniv : eq (.univ m) (.univ n) → m = n
   head : eq a b → Canonical.head a = some h → Canonical.head b = some h' → h = h'
 
@@ -41,11 +34,11 @@ equal are so whatever the variables stand for. This is needed where a hidden typ
 is a variable that is left in its place. -/
 class Conv.Free [Conv] : Prop where
   run (s : Sub) : Conv.eq a b → Conv.eq (Yuta.Metatheory.run s a) (Yuta.Metatheory.run s b)
-  ofVar : Conv.eq (apps (.var n) xs) (apps (.var k) ys) → n = k ∧ Each Conv.eq xs ys
+  ofVar : Conv.eq (apps (.var n) xs) (apps (.var k) ys) → n = k ∧ Paired Conv.eq xs ys
   neutral : Conv.eq (apps (.var n) xs) b → Canonical.head b = some h → False
 
 theorem Conv.refl [Conv] (a : Expr) : Conv.eq a a := Conv.of (.refl _)
-theorem Conv.apps [Conv] {t u xs ys} (h : Conv.eq t u) (k : Each Conv.eq xs ys) : Conv.eq (apps t xs) (apps u ys) := by
+theorem Conv.apps [Conv] {t u xs ys} (h : Conv.eq t u) (k : Paired Conv.eq xs ys) : Conv.eq (apps t xs) (apps u ys) := by
   induction k generalizing t u with
   | nil => exact h
   | cons a _ ih => exact ih (Conv.app h a)
@@ -86,23 +79,12 @@ theorem appsVar {n k : Nat} {xs ys : List Expr} (h : apps (.var n) xs = apps (.v
       obtain ⟨rfl,rfl⟩ := ih h.1
       exact ⟨rfl,by rw [h.2]⟩
 
-theorem starIntro {xs t key j} (h : Star (.intro key j xs) t) : ∃ ys, t = .intro key j ys ∧ Meet xs ys := by
-  generalize e : Expr.intro key j xs = s at h
-  induction h generalizing xs with
-  | refl => exact ⟨_,e.symm,.refl _⟩
-  | cons p _ ih =>
-    subst e
-    cases p with
-    | intro p =>
-      obtain ⟨ys,e,m⟩ := ih rfl
-      exact ⟨ys,e,(Yuta.Typing.Pars.meet p).trans m⟩
-
 theorem meetIntro {k l i j xs ys} (h : Join (.intro k i xs) (.intro l j ys)) : k = l ∧ i = j ∧ Meet xs ys := by
   obtain ⟨_,a,b⟩ := h
-  obtain ⟨us,rfl,p⟩ := starIntro a
-  obtain ⟨vs,e,q⟩ := starIntro b
+  obtain ⟨us,rfl,p⟩ := a.introFields
+  obtain ⟨vs,e,q⟩ := b.introFields
   cases e
-  exact ⟨rfl,rfl,p.trans q.symm⟩
+  exact ⟨rfl,rfl,Meet.trans (p.mono StepsOf.join) (Meet.symm (q.mono StepsOf.join))⟩
 
 theorem meetAt {xs ys : List Expr} (h : Meet xs ys) : ∀ {i : Nat} {x y : Expr}, xs[i]? = some x → ys[i]? = some y → Join x y :=
   h.get
@@ -127,7 +109,7 @@ instance byComputing : Conv where
   inst t k := Meet.inst k t
   app := .app
   fam k := Meet.fam k _
-  intro k := Meet.map k _ fun p => .intro p
+  intro k := Join.ofArgs k _ fun p => .intro p
   elim h := h.map (fun t => .elim _ _ _ _ t) fun h => .elim (.same _) (.same _) h
   split h := h.map (fun t => .split t _ _) fun h => .split h (.same _) (.same _)
   ofPi h := ⟨h.pi.2.2.1,fun k => joinOpen h.pi.2.2.2 k⟩

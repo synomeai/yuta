@@ -1,7 +1,7 @@
 import research.Memory.Supply
 namespace Yuta.Memory
 open Yuta.Term Yuta.Metatheory Yuta.Admission
-open YutaUsage (Fits Q rank)
+open YutaUsage (Fits Q)
 variable {s : Yuta.Typing.Sig} {b c : Book} {g : Ctx} {σ : Sub} {r : Rho}
   {f l : ReadsAt} {u v : Uses} {x : Slot} {val : Value} {t A : Expr} {i : Nat} {m : YutaUsage.Grant}
 
@@ -24,9 +24,7 @@ theorem Stock.unscale (q : Stock s b g σ r (times m.weight u) f) :
   refine ⟨x,a,e,j,l,h,p,z,?_⟩
   intro lin
   have eq : m.weight.get 1 * (u i).get 1 = 1 := w lin
-  generalize m.weight.get 1 = q at *
-  generalize (u i).get 1 = h at *
-  cases q <;> cases h <;> first | rfl | contradiction
+  exact (Q.mul_once eq).2
 
 theorem Stock.skip (off : m.live = false) (q : Stock s b g σ r (plus (times m.weight u) v) f) :
     Stock s b g σ r v f := by
@@ -45,13 +43,6 @@ inductive Bound (s : Yuta.Typing.Sig) (b : Book) (m : YutaUsage.Grant) (t : Expr
   | skip : m.live = false → Bound s b m t none
   | keep {v : Value} : m.live = true → Points b v t → Shareable (shareAt s b.ty) m v → Bound s b m t (some ⟨m,v⟩)
 
-theorem runtimeOnce (fits : Fits m (u 0)) (h : m.runtime = .once) : (u 0).get 1 = 1 := by
-  have k := fits 1
-  rw [YutaUsage.Grant.runtime_eq,h,YutaUsage.Grant.low,h] at k
-  change rank (1 : Q) ≤ rank ((u 0).get 1) ∧ rank ((u 0).get 1) ≤ rank (1 : Q) at k
-  generalize (u 0).get 1 = a at *
-  cases a <;> revert k <;> decide
-
 theorem Bound.push {o} (q : Bound s b m t o) (mask : Mask u f) (fits : Fits m (u 0))
     (st : Stock s b g σ r (tail u) (fun i => f (i+1))) :
     Stock s b (⟨m,A⟩::g) (Yuta.Metatheory.Sub.put σ t) (o::r) u f := by
@@ -62,16 +53,11 @@ theorem Bound.push {o} (q : Bound s b m t o) (mask : Mask u f) (fits : Fits m (u
   | zero =>
     cases q with
     | skip off =>
-      have le := (fits 1).2
-      have lt : m.weight.get 1 = 0 := by
-        rw [YutaUsage.Grant.runtime_eq]; exact of_decide_eq_true (by simpa [YutaUsage.Grant.live] using off)
-      rw [lt] at le
-      have e : (u 0).get 1 = 0 := by
-        generalize (u 0).get 1 = a at *
-        cases a <;> first | rfl | contradiction
+      have e : (u 0).get 1 = 0 := fits.runtimeExact
+        (of_decide_eq_true (by simpa [YutaUsage.Grant.live] using off))
       simp [(mask 0).1 e] at hit
     | keep on p allow =>
-      exact ⟨_,_,rfl,rfl,rfl,on,p,allow,runtimeOnce fits⟩
+      exact ⟨_,_,rfl,rfl,rfl,on,p,allow,fun h => fits.runtimeExact h⟩
 
 theorem Bound.clear {o} (q : Bound s b m t o) (mask : Mask u f) (fits : Fits m (u 0)) :
     Clear [if f 0 then o.map retire else o] := by
@@ -79,7 +65,7 @@ theorem Bound.clear {o} (q : Bound s b m t o) (mask : Mask u f) (fits : Fits m (
   cases q with
   | skip => simp at mem
   | keep on =>
-    have lin : m.runtime = .once → f 0 = true := fun h => (mask 0).2 (runtimeOnce fits h)
+    have lin : m.runtime = .once → f 0 = true := fun h => (mask 0).2 (fits.runtimeExact h)
     rcases m.cases with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> first
       | contradiction
       | (rw [lin rfl] at mem; simp [retire,YutaUsage.Grant.linear,YutaUsage.Grant.mixed] at mem; subst x; exact .inr rfl)

@@ -52,7 +52,7 @@ theorem selectedLast (r : Reuse) {d s t} (cert : Certified d s t)
   rw [callee] at b
   obtain ⟨_,proof⟩ := cert
   obtain ⟨ctx,u,body,_,fit⟩ := b.bodyFits proof
-  have one := LinearMemory.single (fit _ _ r.selected)
+  have one := (fit _ _ r.selected).runtimeExact rfl
   exact ⟨ctx,u,body,one,lastOfOnce one⟩
 
 -- The table uses declaration order, the checked module uses newest first.

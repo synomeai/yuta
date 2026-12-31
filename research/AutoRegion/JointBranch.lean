@@ -136,10 +136,8 @@ theorem selectedWithin {D S live key p m bs x u arm} {j : Nat}
       Yuta.Metatheory.Pays ms v k ∧ Within (plus v (plus w (Yuta.Metatheory.calls k ms))) u := by
   cases ad with
   | useElim _ lp lb _ subj arms =>
-    have lt := (List.getElem?_eq_some_iff.mp pick).choose
-    obtain ⟨v,ms,ha,pay⟩ := armPayment arms (fun _ h => (spentBill _).pays h)
-      (List.mem_of_getElem? (zipAt (i := j) (List.getElem?_eq_getElem (by simp; omega))
-        (zipAt (List.getElem?_eq_getElem (by omega)) pick)))
+    obtain ⟨c,hc,rfl⟩ := caseOfArm lp lb (List.mem_of_getElem? pick)
+    obtain ⟨v,ms,ha,pay⟩ := armPayment arms (fun _ h => (spentBill _).pays h) hc
     exact ⟨_,v,_,ms,subj,ha,rfl,pay,withinCharge pay _⟩
 
 /-- Build the continuations before running the scrutinee. The lookup uses

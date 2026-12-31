@@ -66,7 +66,7 @@ theorem Represents.result (h : ChecksBody s readBody) (rep : Represents readBody
     exact ⟨_,_,_,_,_,H,fun _ i => i,.refl _ _,ok,.same (.refl _)⟩
   cases tree with
   | body cov =>
-    refine H.pick D full h k kt cov ?_ leafStop
+    refine H.pick D full h k kt cov ?_ Hints.atLeaf_error
     intro e y ok
     obtain ⟨r,run,cmp⟩ := Hints.atLeaf_ok ok
     unfold Hints.Compared at cmp

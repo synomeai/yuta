@@ -7,12 +7,6 @@ open Yuta.Term Expr
 
 abbrev Reds := StepsOf Red
 
-theorem Pars.at {x x' : Expr} (h : Par x x') (l r : List Expr) :
-    Pars (l ++ x::r) (l ++ x'::r) := by
-  induction l with
-  | nil => exact .cons h (.same _)
-  | cons _ _ ih => exact .cons (.same _) ih
-
 theorem Red.par {t u} (h : Red t u) : Par t u := by
   induction h with
   | beta => exact .beta (.same _) (.same _)
@@ -21,7 +15,7 @@ theorem Red.par {t u} (h : Red t u) : Par t u := by
   | fam _ ih => exact .fam (Pars.at ih _ _)
   | intro _ ih => exact .intro (Pars.at ih _ _)
   | elimB _ ih => exact .elim (.same _) (Pars.at ih _ _) (.same _)
-  | _ => constructor <;> first | assumption | exact Par.same _ | exact Pars.same _
+  | _ => constructor <;> first | assumption | exact Par.same _ | exact Paired.same _
 
 theorem StepsOf.star {t u} (h : Reds t u) : Star t u :=
   h.expand fun r => .one r.par
@@ -194,28 +188,35 @@ theorem SN.below {t} (h : SN t) : Acc Below t := by
         · exact .single c
         · exact Relation.TransGen.trans (.single c) q
 
+/-- A successful eliminator step identifies the constructor and the selected
+method, including the arity check used by the evaluator. -/
+theorem stepElim {key p m bs x u} (h : step (.elim key p m bs x) = some u) :
+    ∃ j xs arm bits, x = .intro key j xs ∧ bs[j]? = some arm ∧ p[j]? = some bits ∧
+      bits.length = xs.length ∧ u = apps arm (inputs key p m bs xs bits) := by
+  cases x <;> simp only [step,reduceCtorEq] at h
+  rename_i k j xs
+  simp only [Option.bind_eq_bind,Option.bind_eq_some_iff,beq_iff_eq] at h
+  obtain ⟨_,e,b,hb,bits,hp,_,l,h⟩ := h
+  have checked : ∀ (c : Prop) [Decidable c] v, (guard c : Option Unit) = some v → c := by
+    intro c _ v ok
+    by_cases hc : c
+    · exact hc
+    · simp [guard,hc] at ok
+  have eq := checked _ _ e
+  subst k
+  exact ⟨j,xs,b,bits,rfl,hb,hp,checked _ _ l,(Option.some.inj h).symm⟩
+
 theorem headRed {t u} (h : step t = some u) : Red t u := by
   cases t <;> try contradiction
   case app f x => cases f <;> try contradiction
                   cases h; exact .beta
   case split x m t => cases x <;> try contradiction
                       cases h; exact .pair
-  case elim key p m bs x =>
-    cases x <;> try contradiction
-    case intro k j xs =>
-      by_cases e : key = k
-      · subst k
-        cases a : bs[j]? with
-        | none => simp [step,guard,a] at h
-        | some b =>
-          cases r : p[j]? with
-          | none => simp [step,guard,a,r] at h
-          | some bits =>
-            by_cases len : bits.length = xs.length
-            · rw [dispatch a r len] at h
-              cases h; exact .iota a r len
-            · simp [step,guard,a,r,len] at h; contradiction
-      · simp [step,guard,e] at h; contradiction
+  case elim =>
+    obtain ⟨_,_,_,_,rfl,arm,route,len,rfl⟩ := stepElim h
+    exact .iota arm route len
+
+theorem headPar {t u} (h : step t = some u) : Par t u := (headRed h).par
 
 def Halts (t : Expr) := ∃ b u, computeAt b t = .ok u
 

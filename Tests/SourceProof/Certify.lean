@@ -6,7 +6,7 @@ namespace Surface.Reread
 open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
 open _root_.Yuta.Typing (Sig Declared Decl Types TypeOf)
 open Yuta.Admission.Moves (Even El Ty Vals Shut Ev First Front SameTypes indicesFrom indicesAt fieldsAt resultAt)
-open Yuta.Admission.Many (erase eraseJoin Each)
+open Yuta.Admission.Many (erase eraseJoin)
 open Meaning (evalAt)
 local macro "Sure" p:term:max : term => `(Option (Shown $p))
 

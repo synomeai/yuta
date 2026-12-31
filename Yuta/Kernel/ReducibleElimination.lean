@@ -64,9 +64,7 @@ theorem Candidate.elim {P : Pred} (c : Candidate P) {key : String} {p : Routes} 
           rename_i l w
           refine iw _ (.fam r) (.intro _ ht) (fun j ys v bits x y z len => ?_) rfl
           have q := Pars.at r.par l w
-          obtain ⟨v₀,y₀⟩ := q.source y
-          obtain ⟨_,y₁,z₁⟩ := q.get y₀
-          cases y.symm.trans y₁
+          obtain ⟨_,y₀,z₁⟩ := q.source y
           exact c.many (h j ys _ bits x y₀ z len)
             (z₁.spine (Pars.args (.same _) q (.same _) _ _ _)).reds
 
@@ -222,7 +220,7 @@ theorem eliminate {N key f p m bs P l} (F : FamilyOK M key f N)
   rw [List.append_nil,branchResult scope closed p j bs ys fields.length] at q'
   have e : Join (apps m (ix ++ [x])) (apps m (row.result.map (Yuta.Term.subst ys.reverse) ++ [.intro key j ys])) := by
     unfold apps; rw [List.foldl_append,List.foldl_append]
-    exact (Join.fam lands m).app r.star.join
+    exact ((Yuta.Typing.Meet.of lands).2.apps m).app r.star.join
   cases q.agree good q' e
   exact n
 end

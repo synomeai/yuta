@@ -92,8 +92,7 @@ theorem routesOfElimination {d g k ps motive arms f params}
   have lt := (List.getElem?_eq_some_iff.mp tag).choose
   have pick := List.getElem?_eq_getElem (l := ps) (i := j) (by rw [e.routes]; exact lt)
   have arm := List.getElem?_eq_getElem (l := arms) (i := j) (by rw [e.arms]; exact lt)
-  have row : f.shape.rows.zipIdx[j]? = some (r,j) := by simp [tag]
-  obtain ⟨_,scope,_⟩ := Yuta.Typing.selected e.methods (List.mem_of_getElem? (zipAt row (zipAt pick arm)))
+  obtain ⟨_,scope,_⟩ := Yuta.Typing.selected e.methods (caseMember tag arm pick)
   obtain ⟨pref,len,grow⟩ := Yuta.Typing.scopeOK scope
   refine ⟨_,pick,len,?_⟩
   intro i hit

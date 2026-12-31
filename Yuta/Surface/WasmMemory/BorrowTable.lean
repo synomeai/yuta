@@ -8,19 +8,6 @@ variable {D : Schema} {h u : Heap} {ns bs : Bank} {k : IR.Kind} {Γ Δ : List Fa
   {v : Value} {s t : State} {d r i : Nat} {c : Context}
   {ks : List IR.Kind} {vs : List Value} {ds : List Nat} {args : List Operand}
 
-theorem assign_source (ne : r ∉ ds) :
-    eval (assign s ds vs) (.var r) = eval s (.var r) := by
-  induction ds generalizing s vs with
-  | nil => rfl
-  | cons d ds ih =>
-    simp at ne
-    cases vs with
-    | nil => rfl
-    | cons x xs =>
-      change eval (assign (Path.bind s d x.1 x.2) ds xs) _ = _
-      rw [ih ne.2]
-      simp [eval,Path.bind,put_ne ne.1]
-
 theorem install {f : Body} {sig : IR.Sig} (checked : Checked D sig f) (w : World h ns)
     (small : Small D h.start) (typed : Values D h.start ns sig.args vs)
     (capture : sig.role = .closure → ∃ v rest, vs = v::rest ∧ Payload D h.start ns v sig.captures) :
@@ -39,17 +26,12 @@ theorem install {f : Body} {sig : IR.Sig} (checked : Checked D sig f) (w : World
     rcases List.mem_cons.mp m with rfl | m
     · have heap : (start f h (v::rest)).heap = h := (assign_eq _ _ _).1
       have val : eval (start f h (v::rest)) (.var 0) = v := by
-        unfold start
-        generalize f.params = n at bind ⊢
-        cases n with
-        | zero =>
-          generalize sig.args = ks at bind typed
-          cases bind; cases typed
-        | succ n =>
-          rw [List.range_succ_eq_map]
-          change eval (assign (Path.bind {heap := h} 0 v.1 v.2) _ rest) _ = _
-          rw [assign_source (by simp)]
-          simp [eval,Path.bind]
+        apply assign_param (n := f.params) (vs := v::rest) (s := {heap := h}) _ rfl
+        apply Nat.pos_of_ne_zero
+        intro zero
+        simp only [zero,List.range_zero] at bind
+        generalize sig.args = ks at bind typed
+        cases bind; cases typed
       simp only [Fact.holds,heap,val]; exact payload
     · exact b.regs fact m
 

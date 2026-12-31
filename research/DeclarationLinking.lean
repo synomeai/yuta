@@ -310,8 +310,8 @@ variable {d e : Column} {θ : SigMap} {abs : String → Bool}
 
 theorem Links.typedOfAvoids {d e : Sig} {η : SigMap} (w : Links abs d e η) (sig : Tidy e) {g t a} (ok : avoids abs t = true)
     (j : Types d g t a) : Types e (g.map η.binder) (η.act t) (η.act a) := by
-  have m : Maps e Expr.var (g.map η.binder) (g.map η.binder) := by
-    intro i b f; rw [idRun]; exact .var f
+  have m : Maps e Expr.var (g.map η.binder) (g.map η.binder) :=
+    Yuta.Metatheory.ContextMap.refl (fun e => .var e)
   simpa only [idRun,id_eq] using w.at sig j ok m
 
 section
@@ -643,7 +643,7 @@ theorem Linked.bodyOK (L : Linked d e θ abs) (D : Built d) (E : Built e) {m a t
       refine ⟨fun i b e => by simp at e,lin,lin.capture reu,fun i b e => by simp at e,fun a i mem _ => ?_⟩
       obtain ⟨j,b,x,y,z⟩ := im i a (List.mem_zipIdx_iff_getElem?.mp mem)
       rw [y,runGlobal,List.length_nil,Nat.zero_add,z]
-      simpa using Spends.global (g := []) x rfl
+      simpa using SpendsFor.global (d := e) (act := e.view.act) (frame := resources e) (J := Types e.sig) (g := []) x rfl
     have sp := c.spends R.toMoves R.closed (Yuta.Typing.spends p) pure Live.all
     rw [idRun,id_eq] at sp
     obtain ⟨w,q,le⟩ := pr.2 sp

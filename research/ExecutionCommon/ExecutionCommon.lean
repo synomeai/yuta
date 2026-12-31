@@ -146,32 +146,29 @@ def Projects (D : Fams) (h : Heap) (terms : Names) (l : Nat) :=
 theorem fields {l ms fs xs} (ih : Projects D h terms l)
     (live : ∀ i, Yuta.Memory.Value.ptr i ∈ edges h → ∃ box, cell h i = some box)
     (c : Contents terms ms fs xs) (sub : ∀ v ∈ vals fs, v ∈ edges h)
-    {ys out} (len : ys.length = xs.length)
-    (parts : ∀ (i : Nat) x y, xs[i]? = some x → ys[i]? = some y → Star x y)
+    {ys out} (parts : Compute.Stars xs ys)
     (ok : (retained (ms.zip ys)).mapM (payload (families D.sig) l) = .ok out) :
     ViewArgs D.sig ms xs (out.map dataOf) := by
   induction c generalizing ys out with
   | nil =>
-    cases List.length_eq_zero_iff.mp len
+    cases parts
     cases ok
     exact .nil
   | skip off _ rec =>
-    cases ys with
-    | nil => simp at len
-    | cons y ys =>
+    cases parts with
+    | cons head tail =>
       apply ViewArgs.skip off
       simp [retained,visible,off] at ok
-      exact rec sub (Nat.succ.inj len) (fun i => parts (i+1)) ok
+      exact rec sub tail ok
   | keep on say _ rec =>
-    cases ys with
-    | nil => simp at len
-    | cons y ys =>
+    cases parts with
+    | cons head tail =>
       simp only [List.zip_cons_cons, retained,List.flatMap_cons,visible,on,ite_true,
         List.singleton_append,List.mapM_cons,bindOK,pureOK] at ok
       obtain ⟨b,hb,bs,rest,rfl⟩ := ok
       exact .keep on (ih say (fun i e => live i (sub _ (by rw [← e]; exact .head _)))
-        (parts 0 _ y rfl rfl) hb)
-        (rec (fun v m => sub v (.tail _ m)) (Nat.succ.inj len) (fun i => parts (i+1)) rest)
+        head hb)
+        (rec (fun v m => sub v (.tail _ m)) tail rest)
 
 theorem projects {ty} (typed : HeapTyped D.sig p h terms ty)
     (live : ∀ i, Yuta.Memory.Value.ptr i ∈ edges h → ∃ box, cell h i = some box)
@@ -194,25 +191,21 @@ theorem projects {ty} (typed : HeapTyped D.sig p h terms ty)
         obtain ⟨_,_,rfl⟩ := lamHead path
         exact False.elim (noView (.inr ⟨_,_,_,_,rfl⟩) ok)
       | pair join c =>
-        obtain ⟨s,x,y,rfl,ps,px,py⟩ := packParts path
+        obtain ⟨s,x,y,rfl,ps,px,py⟩ := path.packParts
         cases s <;> try contradiction
         obtain ⟨rfl,rfl,_⟩ := (join.symm.trans ps.join).sigma
         simp only [Yuta.Observation.payload,bindOK,pureOK] at ok
         obtain ⟨out,q,rfl⟩ := ok
         rw [dataOf]
         apply Yuta.Memory.View.pair join
-        apply fields ih live c sub (ys := [x,y]) rfl _ (out := out)
-        · simpa [retained] using q
-        · rintro (_|(_|i)) a b ha hb <;> simp at ha hb <;> subst a b
-          · exact px
-          · exact py
+        exact fields ih live c sub (.cons px (.cons py .nil)) (out := out) (by simpa [retained] using q)
       | node key row c =>
-        obtain ⟨ys,rfl,len,parts⟩ := introParts path
+        obtain ⟨ys,rfl,parts⟩ := path.introFields
         simp only [Yuta.Observation.payload,bindOK,findFamily key,Except.ok.injEq,exists_eq_left',row] at ok
         split at ok <;> simp only [bindOK,pureOK] at ok
         obtain ⟨out,q,rfl⟩ := ok
         rw [dataOf]
-        exact .node key row (fields ih live c sub len parts (by rw [List.map_map,List.zip_map_left]; exact q))
+        exact .node key row (fields ih live c sub parts (by rw [List.map_map,List.zip_map_left]; exact q))
         · obtain ⟨_,bad,_⟩ := ok; contradiction
     | _ => exact False.elim (noView (.inl (formerStar path rfl)) ok)
 end Common

@@ -16,11 +16,11 @@ inductive Path (rs : Yuta.Metatheory.Routes) (bs : List Expr) : Value → Root �
       (route : rs[j]? = some (rows.map Prod.snd)) (tag : bs[j]? = some t)
       (children : ∀ v r, (v,r,true) ∈ vs.zip rows → Path rs bs v r) :
       Path rs bs (.node key j vs)
-        (substitute id rows (under (Root.arity (rows.map Prod.snd)) t))
+        (substitute id rows (Root.under (Root.arity (rows.map Prod.snd)) t))
 
 theorem Path.forward {key j vs t} (before after : List (Root × Bool))
     (route : rs[j]? = some ((before ++ (r,true)::after).map Prod.snd)) (tag : bs[j]? = some t)
-    (pick : under (Root.arity ((before ++ (r,true)::after).map Prod.snd)) t =
+    (pick : Root.under (Root.arity ((before ++ (r,true)::after).map Prod.snd)) t =
       .slot (Root.arity (after.map Prod.snd)))
     (children : ∀ v s, (v,s,true) ∈ vs.zip (before ++ (r,true)::after) → Path rs bs v s) :
     Path rs bs (.node key j vs) r := by
@@ -32,7 +32,7 @@ theorem Path.forward {key j vs t} (before after : List (Root × Bool))
 the input counts fields, while the de Bruijn index counts all later arguments. -/
 theorem Path.choose {key j vs t child} (before after : List Bool)
     (route : rs[j]? = some (before ++ true::after)) (tag : bs[j]? = some t)
-    (pick : under (Root.arity (before ++ true::after)) t = .slot (Root.arity after))
+    (pick : Root.under (Root.arity (before ++ true::after)) t = .slot (Root.arity after))
     (atChild : vs[before.length]? = some child) (ih : Path rs bs child r) :
     Path rs bs (.node key j vs) r := by
   let erase := fun b : Bool => (Root.unknown,b)
@@ -120,7 +120,7 @@ theorem Chosen.path {key j vs bits t}
     (route : rs[j]? = some bits) (tag : bs[j]? = some t)
     (sel : Chosen rs bs vs (Relay.of bits t) r) : Path rs bs (.node key j vs) r := by
   unfold Relay.of at sel
-  cases eq : bits.foldr Relay.add (.exit (under (Root.arity bits) t)) with
+  cases eq : bits.foldr Relay.add (.exit (Root.under (Root.arity bits) t)) with
   | child i =>
     rw [eq] at sel
     rcases sel with rfl | ⟨x,hit,ih⟩
@@ -143,7 +143,7 @@ theorem Chosen.path {key j vs bits t}
         exact .skip)
     rw [uniform,← Direct.relay_eq false] at h
     change Path rs bs _ (Direct.relayRoot false (bits.foldr Relay.add
-      (.exit (under (Root.arity ((bits.map (fun b => (Root.unknown,b))).map Prod.snd)) t)))) at h
+      (.exit (Root.under (Root.arity ((bits.map (fun b => (Root.unknown,b))).map Prod.snd)) t)))) at h
     rw [mapped,eq] at h
     exact h
 
@@ -267,7 +267,7 @@ example (r : Root) : substitute id [(r,true)] (.slot 1) = .unknown := rfl
 -- Three recursive children and two ordinary fields. The middle IH
 -- lies under an ordinary field and the last field/result pair.
 example {arm : Expr} {a b c u w : Value}
-    (body : under 8 arm = .slot 3)
+    (body : Root.under 8 arm = .slot 3)
     (ih : Path [[true,false,true,false,true]] [arm] b r) :
     Path [[true,false,true,false,true]] [arm] (.node "T" 0 [a,u,b,w,c]) r :=
   Path.choose (j := 0) [true,false] [false,true] rfl rfl body rfl ih
@@ -279,12 +279,12 @@ private abbrev routes := [[],[],[true,true]]
 private abbrev leaves (t : Expr) : List Expr :=
   [.var 0,.intro "T" 0 [],t]
 
-example {t : Expr} (pick : under 4 t = .slot 2) (other : Value) :
+example {t : Expr} (pick : Root.under 4 t = .slot 2) (other : Value) :
     Path routes (leaves t) (.node "T" 2 [.node "T" 0 [],other]) (.slot 0) := by
   refine Path.choose (j := 2) [] [true] rfl rfl pick rfl ?_
   exact Path.arm (j := 0) (t := .var 0) [] rfl rfl (by simp)
 
-example {t : Expr} (pick : under 4 t = .slot 0) (other : Value) :
+example {t : Expr} (pick : Root.under 4 t = .slot 0) (other : Value) :
     Path routes (leaves t) (.node "T" 2 [other,.node "T" 1 []]) .fresh := by
   refine Path.choose (j := 2) [true] [] rfl rfl pick rfl ?_
   exact Path.arm (j := 1) (t := .intro "T" 0 []) [] rfl rfl (by simp)

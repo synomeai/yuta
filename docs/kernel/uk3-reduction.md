@@ -21,7 +21,7 @@ $$
 
 [Inversion.lean](../../Yuta/Kernel/Inversion.lean) で、型変換を挟んだ関数、依存対、構築子の導出から導入時の情報を復元する。[TypedReduction.lean](../../research/TypedReduction.lean) の `parallelType` は型付け、引数列、分岐列を同時帰納法で扱う。束縛子の型が簡約されたときは恒等置換で文脈を移す。動機が変化したときは同じ経路で分岐の配置を復元する。各構文の他の部分を固定すれば一箇所だけでも簡約できる。
 
-型族の簡約では、`Star.famIndices` が族名の保存と、各添字が対応する添字へ簡約されること（`Stars`）を同時に示す。[FamilyMeaning.lean](../../Yuta/Kernel/FamilyMeaning.lean) の `Meet` は、対応する各項が共通の簡約先を持つという関係 `Each Join` の略記である。`Meet.ofStars` を通すと、簡約の向きが不要な証明でもこの結果を使える。
+型族の簡約では、`Star.famIndices` が族名の保存と、各添字が対応する添字へ簡約されること（`Stars`）を同時に示す。[Inversion.lean](../../Yuta/Kernel/Inversion.lean) の `Meet` は、対応する各項が共通の簡約先を持つという関係 `Paired Join` の略記である。`Paired.mono` と `StepsOf.join` を使うと、簡約の向きが不要な証明でもこの結果を使える。
 
 `checkedMulti` は入力の検査成功と有限列 Star から元の型を導く。大域名を保ったままでも適用できる。実装の正規化に対する系が `checkedNorm` である。
 

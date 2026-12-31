@@ -125,11 +125,11 @@ theorem arm_roots {count : Nat} {w : Operand} (e : Pool.arm ts a w count j = .ok
     · cases e; rfl
   · cases e; rfl
 
-theorem actual_arm {α : Type} {cs : List α} {rows : List Row} {row : Row}
-    (size : cs.length = rows.length) (hit : rows[s.val v]? = some row) :
-    branch cs.length (eval s (.var v)).1 = s.val v := by
+theorem actual_arm {α : Type} {rows : List α} {row : α} {n j : Nat}
+    (size : n = rows.length) (hit : rows[j]? = some row) :
+    branch n j = j := by
   have h := (List.getElem?_eq_some_iff.mp hit).choose
-  change min (s.val v) (cs.length-1) = s.val v
+  unfold branch
   omega
 
 end Surface.Wasm.Memory.Path.LinearIR.Rows

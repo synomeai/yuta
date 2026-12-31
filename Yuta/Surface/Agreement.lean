@@ -1,5 +1,5 @@
 import Yuta.Surface.Reader
-import Yuta.Surface.Image
+import Yuta.Surface.Values
 
 /-! What a yes of the second reading says. A case of `Reread` has unknown
 constants and equations about them. Give every constant a closed term, `θ`, so
@@ -13,24 +13,24 @@ show one value (`Agree.value`), and so does every closed program of data around
 them, whether the terms are functions or not (`Agree.inside`). -/
 namespace Surface.Reread
 open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
-open Yuta.Admission.Many (erase eraseJoin eraseRun eraseLift Under)
-open Yuta.Admission.Moves (Even Drop Drops)
+open Yuta.Admission.Many (erase eraseRun eraseLift Under)
+open Yuta.Admission.Moves (Ev Even Drop Drops)
 
 variable {θ : SigMap}
 
 /-- Equal by computation and the rule for moves, when `θ` gives the constants
 their values. The types written in the terms may differ. -/
-def Agree (θ : SigMap) (a b : Expr) : Prop := Even (erase (θ.act a)) (erase (θ.act b))
-theorem Agree.refl (a) : Agree θ a a := Even.refl _
-theorem Agree.symm {a b} (h : Agree θ a b) : Agree θ b a := Even.symm h
-theorem Agree.trans {a b c} (h : Agree θ a b) (k : Agree θ b c) : Agree θ a c := Even.trans h k
-theorem Agree.of {a b} (h : Join (θ.act a) (θ.act b)) : Agree θ a b := Even.of (eraseJoin h)
+def Agree (θ : SigMap) (a b : Expr) : Prop := Ev (θ.act a) (θ.act b)
+theorem Agree.refl (a) : Agree θ a a := Ev.refl _
+theorem Agree.symm {a b} (h : Agree θ a b) : Agree θ b a := Ev.symm h
+theorem Agree.trans {a b c} (h : Agree θ a b) (k : Agree θ b c) : Agree θ a c := Ev.trans h k
+theorem Agree.of {a b} (h : Join (θ.act a) (θ.act b)) : Agree θ a b := Ev.ofJoin h
 
 theorem Agree.two {a a' b b'} (f : Expr → Expr → Expr) (h : Agree θ a a') (k : Agree θ b b')
     (e : ∀ x y, erase (θ.act (f x y)) = f (erase (θ.act x)) (erase (θ.act y)))
     (l : ∀ {u v x y}, Par u v → Par x y → Par (f u x) (f v y)) (r : ∀ {u v x y}, Drop u v → Drop x y → Drop (f u x) (f v y)) :
     Agree θ (f a b) (f a' b') := by
-  unfold Agree at *
+  unfold Agree Ev at *
   rw [e,e]
   exact (h.map (f · _) (l · (.same _)) (r · (.same _))).trans (k.map (f _ ·) (l (.same _) ·) (r (.same _) ·))
 
@@ -55,60 +55,56 @@ theorem parSkip {c n t u} (h : Par t u) : Par (skip c n t) (skip c n u) := by
   induction n with | zero => exact h | succ n ih => exact .lam (.same _) (ih.shifted 1)
 theorem dropSkip {c n t u} (h : Drop t u) : Drop (skip c n t) (skip c n u) := by
   induction n with | zero => exact h | succ n ih => exact .lam (.same _) (ih.shifted 1)
-theorem parsSkip {c n} : ∀ {xs ys}, Pars xs ys → Pars (xs.map (skip c n)) (ys.map (skip c n))
-  | [],_,.nil => .nil
-  | _::_,_,.cons a b => .cons (parSkip a) (parsSkip b)
-theorem dropsSkip {c n} : ∀ {xs ys}, Drops xs ys → Drops (xs.map (skip c n)) (ys.map (skip c n))
-  | [],_,.nil => .nil
-  | _::_,_,.cons a b => .cons (dropSkip a) (dropsSkip b)
-theorem parsFront (as : List Expr) {xs ys} (h : Pars xs ys) : Pars (as ++ xs) (as ++ ys) := by
-  induction as with | nil => exact h | cons a _ ih => exact .cons (.same a) ih
-theorem dropsFront (as : List Expr) {xs ys} (h : Drops xs ys) : Drops (as ++ xs) (as ++ ys) := by
-  induction as with | nil => exact h | cons a _ ih => exact .cons (.same a) ih
 theorem underSkip {c m b t} (h : Under m b t) : ∀ n, Under (n+m) (skip c n b) t
   | 0 => by rw [Nat.zero_add]; exact h
   | n+1 => by rw [Nat.add_right_comm]; exact .under (underSkip h n)
 
-open Names (Alike)
+open _root_.Yuta (Paired)
 
-theorem Agree.all : ∀ xs, Alike (Agree θ) xs xs
-  | [] => .nil
-  | _::xs => .cons (.refl _) (Agree.all xs)
-theorem Agree.joinList {xs ys} (h : Alike (Agree θ) xs ys) (f : List Expr → Expr) (k : ∀ {us vs}, Pars us vs → Par (f us) (f vs))
+theorem Agree.all : ∀ xs, Paired (Agree θ) xs xs := Paired.refl Agree.refl
+theorem Agree.joinList {xs ys} (h : Paired (Agree θ) xs ys) (f : List Expr → Expr) (k : ∀ {us vs}, Pars us vs → Par (f us) (f vs))
     (r : ∀ {us vs}, Drops us vs → Drop (f us) (f vs)) : Even (f (xs.map fun t => erase (θ.act t))) (f (ys.map fun t => erase (θ.act t))) := by
-  induction h generalizing f with
-  | nil => exact .refl _
-  | @cons x y xs ys a _ ih =>
-    exact (Even.map a (fun w => f (w::xs.map fun t => erase (θ.act t))) (fun p => k (.cons p (.same _))) (fun p => r (.cons p (.same _)))).trans
-      (ih (fun ws => f (erase (θ.act y)::ws)) (fun p => k (.cons (.same _) p)) (fun p => r (.cons (.same _) p)))
+  exact Even.along (h.mapBoth (fun t => erase (θ.act t)) (fun p => p)) f k r
 
 theorem Agree.pi {k b a a' t t'} (h : Agree θ a a') (w : Agree θ t t') : Agree θ (.pi k b a t) (.pi k b a' t') :=
   .two (.pi k b) h w (fun _ _ => by simp [SigMap.act,erase]) .pi .pi
 theorem Agree.lam {k b a a' t t'} (w : Agree θ t t') : Agree θ (.lam k b a t) (.lam k b a' t') := by
-  unfold Agree at *; simp only [SigMap.act,erase]
+  unfold Agree Ev at *; simp only [SigMap.act,erase]
   exact w.map (.lam k b _) (.lam (.same _) ·) (.lam (.same _) ·)
 theorem Agree.sigma {k b a a' t t'} (h : Agree θ a a') (w : Agree θ t t') : Agree θ (.sigma k b a t) (.sigma k b a' t') :=
   .two (.sigma k b) h w (fun _ _ => by simp [SigMap.act,erase]) .sigma .sigma
-theorem Agree.app {a a' t t'} (h : Agree θ a a') (w : Agree θ t t') : Agree θ (.app a t) (.app a' t') :=
-  .two .app h w (fun _ _ => by simp [SigMap.act,erase]) .app .app
+theorem Agree.app {a a' t t'} (h : Agree θ a a') (w : Agree θ t t') : Agree θ (.app a t) (.app a' t') := by
+  unfold Agree; rw [SigMap.act,SigMap.act]; exact Ev.app h w
 theorem Agree.pack {a a' b b' c c'} (w : Agree θ b b') (z : Agree θ c c') : Agree θ (.pack a b c) (.pack a' b' c') := by
-  unfold Agree at *; simp only [SigMap.act,erase]
+  unfold Agree Ev at *; simp only [SigMap.act,erase]
   exact (w.map (.pack _ · _) (.pack (.same _) · (.same _)) (.pack (.same _) · (.same _))).trans
     (z.map (.pack _ _ ·) (.pack (.same _) (.same _) ·) (.pack (.same _) (.same _) ·))
 theorem Agree.split {a a' b b' c c'} (w : Agree θ a a') (z : Agree θ c c') : Agree θ (.split a b c) (.split a' b' c') := by
-  unfold Agree at *; simp only [SigMap.act,erase]
+  unfold Agree Ev at *; simp only [SigMap.act,erase]
   exact (w.map (.split · _ _) (.split · (.same _) (.same _)) (.split · (.same _) (.same _))).trans
     (z.map (.split _ _ ·) (.split (.same _) (.same _) ·) (.split (.same _) (.same _) ·))
-theorem Agree.fam {k xs ys} (h : Alike (Agree θ) xs ys) : Agree θ (.fam k xs) (.fam k ys) := by
-  unfold Agree; simp only [SigMap.act,erase,List.map_append,List.map_map]
-  exact Agree.joinList h (fun ws => .fam _ (_ ++ ws)) (fun p => .fam (parsFront _ p)) fun p => .fam (dropsFront _ p)
-theorem Agree.intro {k j xs ys} (h : Alike (Agree θ) xs ys) : Agree θ (.intro k j xs) (.intro k j ys) := by
-  unfold Agree; simp only [SigMap.act,erase,List.map_append,List.map_map]
-  exact Agree.joinList h (fun ws => .intro _ _ (_ ++ ws)) (fun p => .intro (parsFront _ p)) fun p => .intro (dropsFront _ p)
-theorem Agree.elim {k p m m' bs bs' x x'} (w : Alike (Agree θ) bs bs') (z : Agree θ x x') :
+theorem Agree.fam {k xs ys} (h : Paired (Agree θ) xs ys) : Agree θ (.fam k xs) (.fam k ys) := by
+  unfold Agree Ev; simp only [SigMap.act,erase,List.map_append,List.map_map]
+  exact Agree.joinList h (fun ws => .fam _ (_ ++ ws)) (fun p => .fam ((Paired.same _).append p)) fun p => .fam ((Paired.same _).append p)
+theorem Agree.intro {k j xs ys} (h : Paired (Agree θ) xs ys) : Agree θ (.intro k j xs) (.intro k j ys) := by
+  unfold Agree Ev; simp only [SigMap.act,erase,List.map_append,List.map_map]
+  exact Agree.joinList h (fun ws => .intro _ _ (_ ++ ws)) (fun p => .intro ((Paired.same _).append p)) fun p => .intro ((Paired.same _).append p)
+/-- Equal constructors have the same tag and related fields after removing
+the leading family arguments supplied by the signature map. -/
+theorem Agree.ofIntro (cl : θ.Closed) {k l i j xs ys}
+    (e : Agree θ (.intro k i xs) (.intro l j ys)) : i = j ∧ Paired (Agree θ) xs ys := by
+  simp only [Agree,SigMap.act] at e
+  obtain ⟨same,tag,all⟩ := Ev.ofIntro e
+  have fields := all.drop (θ.fam k).args.length
+  rw [List.drop_left,cl.alike _ _ same,List.drop_left] at fields
+  exact ⟨tag,(Paired.map_iff (F := Ev) (f := θ.act)).mp fields⟩
+
+theorem Agree.elim {k p m m' bs bs' x x'} (w : Paired (Agree θ) bs bs') (z : Agree θ x x') :
     Agree θ (.elim k p m bs x) (.elim k p m' bs' x') := by
-  unfold Agree at *; simp only [SigMap.act,erase,erasesIdle]
-  exact (Agree.joinList w (fun ws => .elim _ _ _ (ws.map (skip .once (θ.fam k).types.length)) _) (fun p => .elim (.same _) (parsSkip p) (.same _)) (fun p => .elim (.same _) (dropsSkip p) (.same _))).trans
+  unfold Agree Ev at *; simp only [SigMap.act,erase,erasesIdle]
+  exact (Agree.joinList w (fun ws => .elim _ _ _ (ws.map (skip .once (θ.fam k).types.length)) _)
+    (fun p => .elim (.same _) (p.mapBoth _ parSkip) (.same _))
+    (fun p => .elim (.same _) (p.mapBoth _ dropSkip) (.same _))).trans
     (z.map (.elim _ _ _ _ ·) (.elim (.same _) (.same _) ·) (.elim (.same _) (.same _) ·))
 
 theorem actErase (t : Expr) : ∀ {u}, erase t = erase u → erase (θ.act t) = erase (θ.act u) := by
@@ -136,7 +132,7 @@ theorem ignoresUnder (cl : θ.Steady) : ∀ {n b t}, ignores n b = some t → Un
 
 /-- **A move along an equation may be dropped**, also under a binder. -/
 theorem unmovedAgree (cl : θ.Steady) (t : Expr) : Agree θ t (unmoved t) := by
-  induction t using Expr.rec (motive_2 := fun xs => Alike (Agree θ) xs (xs.map unmoved)) with
+  induction t using Expr.rec (motive_2 := fun xs => Paired (Agree θ) xs (xs.map unmoved)) with
   | nil => exact .nil
   | cons _ _ a b => exact .cons a b
   | var | univ | global => unfold unmoved; exact .refl _
@@ -159,7 +155,7 @@ theorem unmovedAgree (cl : θ.Steady) (t : Expr) : Agree θ t (unmoved t) := by
         · rename_i f
           simp only [Bool.and_eq_true] at f
           refine (Agree.elim (m' := m) b (.refl x)).trans ?_
-          unfold Agree
+          unfold Agree Ev
           simp only [SigMap.act,erase,List.map_cons,List.map_nil,eraseIdle]
           refine ⟨_,.drop (.drop (by simpa using f.2) ?_ (.same _)) .refl,.refl⟩
           rw [List.length_append,List.length_replicate,← cl.even]
@@ -176,11 +172,11 @@ theorem replaceSame (cl : θ.Steady) {x y} (h : Agree θ x y) (e : Expr) : ∀ d
     split
     · rename_i q
       rw [eq_of_beq (Bool.and_eq_true_iff.mp q).2]
-      unfold Agree
+      unfold Agree Ev
       rw [SigMap.actLift cl,SigMap.actLift cl,eraseLift,eraseLift]
       exact Even.map h _ (·.shifted _) (·.shifted _)
     · exact k
-  induction e using Expr.rec (motive_2 := fun es => ∀ d, Alike (Agree θ) es (replaceAll x y d es)) with
+  induction e using Expr.rec (motive_2 := fun es => ∀ d, Paired (Agree θ) es (replaceAll x y d es)) with
   | nil => exact .nil
   | cons _ _ a b => rename_i d; rw [replaceAll]; exact .cons (a d) (b d)
   | var | univ | global => intro d; rw [replace.eq_def]; exact here (.refl _)
@@ -200,7 +196,7 @@ def Holds (θ : SigMap) (facts : List (Expr × Expr)) : Prop := ∀ f ∈ facts,
 def Defines (θ : SigMap) (defs : List (String × Expr)) : Prop := ∀ k t, defs.lookup k = some t → Agree θ (.global k) t
 
 theorem expandSame {defs} (h : Defines θ defs) (e : Expr) : Agree θ e (expand defs e) := by
-  induction e using Expr.rec (motive_2 := fun es => Alike (Agree θ) es (es.map (expand defs))) with
+  induction e using Expr.rec (motive_2 := fun es => Paired (Agree θ) es (es.map (expand defs))) with
   | nil => exact .nil
   | cons _ _ a b => exact .cons a b
   | global k =>
@@ -234,7 +230,7 @@ theorem targetRel {rel : Expr → Expr → Prop} (refl : ∀ t, rel t t)
   | some u => exact h _ (lookupEdge p)
 
 theorem layerSame {f : Expr → Expr} (h : ∀ t, Agree θ t (f t)) (t) : Agree θ t (layer f t) := by
-  have many : ∀ ts, Alike (Agree θ) ts (ts.map f) := by
+  have many : ∀ ts, Paired (Agree θ) ts (ts.map f) := by
     intro ts
     induction ts with
     | nil => exact .nil
@@ -254,7 +250,7 @@ theorem layerSame {f : Expr → Expr} (h : ∀ t, Agree θ t (f t)) (t) : Agree 
   · exact .elim (many _) (h _)
 
 theorem canonSame {fs} (h : Holds θ fs) (t) : Agree θ t (canon fs t) := by
-  induction t using Expr.rec (motive_2 := fun ts => Alike (Agree θ) ts (ts.map (canon fs))) with
+  induction t using Expr.rec (motive_2 := fun ts => Paired (Agree θ) ts (ts.map (canon fs))) with
   | nil => exact .nil
   | cons _ _ a b => exact .cons a b
   | _ =>

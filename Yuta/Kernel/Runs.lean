@@ -296,7 +296,7 @@ theorem FrameFor.push {on live g S r P v x b} (f : FrameFor R D on live g S r P)
     (l : on = true → P' 0 → b.mode.live = true) {bit} (hb : b.mode.live = true → bit = true) :
     FrameFor R D on (bit::live) (v::g) (S.bind b) (Yuta.Metatheory.Sub.put r x) P' := by
   have at_ : ∀ i, run (Yuta.Metatheory.Sub.put r x) ((S.bind b).sub i) = Yuta.Metatheory.Sub.put (run r ∘ S.sub) x i := fun i => congrFun (bindPut r S.sub x) i
-  refine ⟨?_,Yuta.Typing.Maps.snoc f.typed ty,?_,?_⟩
+  refine ⟨?_,Yuta.Metatheory.ContextMap.snoc f.typed ty,?_,?_⟩
   · intro i w e
     rw [at_]
     cases i with
@@ -617,7 +617,6 @@ theorem foldsAt (sig : Yuta.Typing.Tidy D.sig) {T} (ih : ∀ t, Under t T → Ev
     generalize bs[j']'(by omega) = b at bj
     have arm : (bs.map (place (run r ∘ S.sub)))[j']? = some (place (run r ∘ S.sub) b) := by simp [bj]
     obtain ⟨c,cj,gc⟩ := gen _ b bj
-    have z : f.shape.rows.zipIdx[j']? = some (row,j') := by simp [tag]
     obtain ⟨row2,sc1,tag2,scope,fn,le,width,_,near,front,reach⟩ := Yuta.Typing.armParts sig el subj (.refl _) rfl arm pj
     cases tag.symm.trans tag2
     obtain ⟨b1,b2,growOK⟩ := Yuta.Typing.scopeOK scope
@@ -634,7 +633,7 @@ theorem foldsAt (sig : Yuta.Typing.Tidy D.sig) {T} (ih : ∀ t, Under t T → Ev
     obtain ⟨ua,ad,ub⟩ : ∃ ua, Admit D S on b ua ∧ ∀ i, used ua i → used k i := by
       obtain ⟨f3,ps,found3,br,bl⟩ := bill
       cases found.symm.trans found3
-      exact armAt br (fun q m => bl.pays m) (List.mem_of_getElem? (zipAt z (zipAt pj bj)))
+      exact armAt br (fun q m => bl.pays m) (caseMember tag bj pj)
     refine (ih _ (.single (.inr (.elimB (List.mem_of_getElem? arm)))) on live g S r ua b c _ rfl gc fn ad
       (fr.use id fun _ i h => ⟨ub i h.1,⟨b,bmem,h.2.1⟩,h.2.2⟩)).bind fun vf hf => ?_
     have cut : xs.length = f.params + (xs.length - f.params) := by omega
@@ -961,33 +960,6 @@ theorem allFor (sig : Yuta.Typing.Tidy D.sig) {T} (acc : Acc Under T) : EvalsFor
 
 /-! ### What is shown -/
 
-theorem introParts {k j xs t} (p : Star (.intro k j xs) t) :
-    ∃ ys, t = .intro k j ys ∧ ys.length = xs.length ∧
-      ∀ (i : Nat) x y, xs[i]? = some x → ys[i]? = some y → Star x y := by
-  generalize e : Expr.intro k j xs = z at p
-  induction p generalizing xs with
-  | refl => exact ⟨_,e.symm,rfl,fun _ _ _ h l => by cases h.symm.trans l; exact .refl⟩
-  | cons h _ ih =>
-    cases e
-    cases h with
-    | intro r =>
-      obtain ⟨_,eq,len,k⟩ := ih rfl
-      refine ⟨_,eq,len.trans r.size.symm,fun i x y h l => ?_⟩
-      obtain ⟨_,m,q⟩ := r.get h
-      exact .cons q (k i _ _ m l)
-
-theorem packParts {s x y t} (p : Star (.pack s x y) t) :
-    ∃ s' x' y', t = .pack s' x' y' ∧ Star s s' ∧ Star x x' ∧ Star y y' := by
-  generalize e : Expr.pack s x y = z at p
-  induction p generalizing s x y with
-  | refl => exact ⟨_,_,_,e.symm,.refl,.refl,.refl⟩
-  | cons h _ ih =>
-    cases e
-    cases h with
-    | pack a b c =>
-      obtain ⟨_,_,_,eq,p,q,r⟩ := ih rfl
-      exact ⟨_,_,_,eq,.cons a p,.cons b q,.cons c r⟩
-
 theorem lamHead {k b a e t} (p : Star (.lam k b a e) t) : ∃ a' e', t = .lam k b a' e' := by
   generalize q : Expr.lam k b a e = z at p
   induction p generalizing a e with
@@ -1028,50 +1000,49 @@ theorem shows (l : Nat) : ∀ {v t u b}, HoldsFor R D true v t → Star t u → 
       obtain ⟨_,_,e⟩ := lamHead (meets q p n)
       exact ⟨nofun,fun h => (noView (.inr ⟨_,_,_,_,e⟩) h).elim⟩
     | @node _ k j xs vs _ f row q found tag flen vlen has =>
-      obtain ⟨us,rfl,ulen,parts⟩ := introParts (meets q p n)
+      obtain ⟨us,rfl,parts⟩ := (meets q p n).introFields
       simp only [Compute.settled] at n
       simp only [viewAt,viewNode,payload,bindOK,pureOK,findFamily found,Except.ok.injEq,exists_eq_left',tag,
-        show row.fields.length = us.length by omega,beq_self_eq_true,ite_true]
-      have list : ∀ (fs : List Field) (xs us : List Expr) (vs : List (WithBody Body)) out, us.length = xs.length → vs.length = xs.length →
+        show row.fields.length = us.length by rw [← parts.size]; omega,beq_self_eq_true,ite_true]
+      have list : ∀ (fs : List Field) (xs us : List Expr) (vs : List (WithBody Body)) out, vs.length = xs.length →
           (∀ (i : Nat) (b : Field) x v, fs[i]? = some b → xs[i]? = some x → vs[i]? = some v →
             HoldsFor R D (true && (b.binding k).mode.live) v x) →
-          (∀ (i : Nat) x y, xs[i]? = some x → us[i]? = some y → Star x y) → (us.map Compute.settled).all id = true →
+          Compute.Stars xs us → (us.map Compute.settled).all id = true →
           (((fs.zip vs).filter fun (f,_) => (f.binding k).mode.live).mapM (fun (_,x) => viewAt (families D.sig) l x) = .ok out ↔
            (retained ((fs.zip us).map fun (b,x) => ((b.binding k).mode,x))).mapM (payload (families D.sig) l) = .ok out) := by
         intro fs
         induction fs with
         | nil => intros; simp [retained]
         | cons f fs rec =>
-          intro xs us vs out ul vl has parts n
+          intro xs us vs out vl has parts n
           cases xs with
           | nil =>
-            cases List.length_eq_zero_iff.mp ul
+            cases parts
             cases List.length_eq_zero_iff.mp vl
             simp [retained]
           | cons x xs =>
-            cases us with
-            | nil => simp at ul
-            | cons u us =>
+            cases parts with
+            | @cons _ u _ us one rest =>
             cases vs with
             | nil => simp at vl
             | cons v vs =>
               simp only [List.map_cons,List.all_cons,id_eq,Bool.and_eq_true] at n
-              have next := fun out => rec xs us vs out (by simpa using ul) (by simpa using vl)
-                (fun i b x v a b c => has (i+1) _ x v a b c) (fun i x y a b => parts (i+1) x y a b) n.2
+              have next := fun out => rec xs us vs out (by simpa using vl)
+                (fun i b x v a b c => has (i+1) _ x v a b c) rest n.2
               have hv := has 0 f x v rfl rfl rfl
               simp only [List.zip_cons_cons,List.filter_cons,List.map_cons,retained,List.flatMap_cons,visible]
               cases lv : (f.binding k).mode.live with
               | false => simpa [lv,retained,visible] using next out
               | true =>
                 rw [lv] at hv
-                have one := fun b => ih (b := b) hv (parts 0 x u rfl rfl) n.1
+                have one := fun b => ih (b := b) hv one n.1
                 have next : ∀ out, _ ↔ (List.flatMap (fun (m,x) => if Grant.live m then [x] else []) _).mapM (payload (families D.sig) l) = .ok out := next
                 simp only [ite_true,List.mapM_cons,List.singleton_append,bindOK,pureOK,one,next]
       constructor
-      · rintro ⟨out,h,rfl⟩; exact ⟨out,(list _ xs us vs out ulen vlen has parts n).mp h,rfl⟩
-      · rintro ⟨out,h,rfl⟩; exact ⟨out,(list _ xs us vs out ulen vlen has parts n).mpr h,rfl⟩
+      · rintro ⟨out,h,rfl⟩; exact ⟨out,(list _ xs us vs out vlen has parts n).mp h,rfl⟩
+      · rintro ⟨out,h,rfl⟩; exact ⟨out,(list _ xs us vs out vlen has parts n).mpr h,rfl⟩
     | @pair _ _ _ x y _ vx vy B C q hx hy =>
-      obtain ⟨_,_,_,rfl,ps,px,py⟩ := packParts (meets q p n)
+      obtain ⟨_,_,_,rfl,ps,px,py⟩ := (meets q p n).packParts
       obtain ⟨_,_,rfl,_⟩ := ps.sigma
       simp only [Compute.settled,Bool.and_eq_true] at n
       have one := fun (b : View) (h : B.live = true) => ih (b := b) (v := vx) (t := x) (by simpa [h] using hx) px n.1.2

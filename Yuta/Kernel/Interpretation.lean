@@ -30,7 +30,7 @@ variable {T : Table} {H K : Hole} {S S' : Nat → Pred} {ok ok' : Nat → Prop} 
 theorem Interp.hole {xs} (v : H.valid xs) : Interp T H S ok (.fam self xs) (H.data xs) :=
   .read _ (.hole v) fun _ _ e => e.elim
 
-theorem Interp.fam {key f xs} (I : Rel) (a : T.find key = some f) (b : key ≠ self) (c : Tame I)
+theorem Interp.fam {key f xs} (I : ReadingOf Expr) (a : T.find key = some f) (b : key ≠ self) (c : Tame I)
     (d : ∀ A P, I A P → Interp T H S ok A P) (s : Shape f.params I key f.shape xs) :
     Interp T H S ok (.fam key xs) (Data f.params I key f.shape xs) :=
   .read I (.declared a b c s) d

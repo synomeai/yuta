@@ -68,7 +68,7 @@ the new cell, never the address, generation or ownership proof. -/
   | none => (none,s)
 
 def executeAt (g : List Ptr) (f : Fn) (s : Heap) : Action Result :=
-  ⟨Worker.Ready (.term g f s),executeIn g f s⟩
+  ⟨Driver.Ready (Driver.bounded layer) (.term g f s),executeIn g f s⟩
 
 structure Entry where
   origin : Root
@@ -107,8 +107,8 @@ theorem ordinary {n g c h p out} (e : Joint.run n g c h = .ok (p,out)) :
     cases e
     have ok := term_eq n g c h
     rw [hit] at ok
-    have live : Worker.Ready (.term g (Closure.compile c) (h.map pack)) := ⟨n,_,ok⟩
-    have eq := Except.ok.inj (((Worker.direct _ _ _ live).property n ⟨_,ok⟩).symm.trans ok)
+    have live : Driver.Ready (Driver.bounded layer) (.term g (Closure.compile c) (h.map pack)) := ⟨n,_,ok⟩
+    have eq := (Worker.direct _ _ _ live).agrees n ok
     refine ⟨live,?_⟩
     simp only [executeAt,executeIn,eq,liftResult,Array.size_map,trim]
     congr 1

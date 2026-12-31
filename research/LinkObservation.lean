@@ -33,13 +33,9 @@ def sys : System Kernel Test View := History.model read applyTest
 abbrev Key := Small sys
 abbrev key := save sys
 
-theorem single {x y : Kernel} (e : key x = key y) (a : Test) :
-    (applyTest x a).map key = (applyTest y a).map key :=
-  History.single read applyTest e a
-
 theorem both (r : Request) {x y u v : Kernel} (l : key x = key u) (h : key y = key v) :
     (joinK r x y).map key = (joinK r u v).map key :=
-  (single l (.left r y)).trans (single h (.right r u))
+  (History.single read applyTest l (.left r y)).trans (History.single read applyTest h (.right r u))
 
 def compose (r : Request) : Key → Key → Option Key :=
   Quotient.lift₂ (fun x y => (joinK r x y).map key)

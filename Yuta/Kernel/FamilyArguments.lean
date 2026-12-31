@@ -202,7 +202,7 @@ theorem Data.intro (T : Tame I) {j row xs} (tag : f.rows[j]? = some row)
       cases p with
       | intro p =>
         obtain ⟨a,b,c⟩ := ih _ rfl i ys e' (h.pars T .nil p)
-        exact ⟨a,(Par.fam (p.reverse.mapSubst _)).join.trans b,c⟩
+        exact ⟨a,(Par.fam (Pars.mapSubst p.reverse _)).join.trans b,c⟩
   obtain ⟨rfl,a,b⟩ := walk r _ rfl _ _ rfl h
   exact ⟨row,tag,a,b⟩
 end

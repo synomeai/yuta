@@ -150,7 +150,7 @@ theorem Links.applyTwo {m n a b t u x y} (j : TypesWith R d (⟨n,b⟩::⟨m,a�
     TypesWith R d g (Yuta.Term.subst [y,x] t) (Yuta.Term.subst [y,x] u) := by
   rw [← runPlug,← plugSnoc]
   exact w.substitutionOn sig j (On.ofAll
-    (Maps.snoc (Maps.single (b := ⟨m,a⟩) h) (by simpa only [runPlug] using k)))
+    (Yuta.Metatheory.ContextMap.snoc (Maps.single (b := ⟨m,a⟩) h) (by simpa only [runPlug] using k)))
 end
 
 theorem applyOne (sig : Tidy d) {m a t u x} (j : Types d (⟨m,a⟩::g) t u) (h : Types d g x a) :
@@ -324,8 +324,7 @@ theorem armParts (sig : Tidy d) {key p m bs f ps j xs ty ix arm bits} (E : Elimi
   rw [E.found] at found; cases found
   have lands := lands.trans v
   have mem := List.mem_of_getElem? tag
-  have z : f.shape.rows.zipIdx[j]? = some (row,j) := by simp [tag]
-  obtain ⟨s,scope,body⟩ := selected E.methods (List.mem_of_getElem? (zipAt z (zipAt r a)))
+  obtain ⟨s,scope,body⟩ := selected E.methods (caseMember tag a r)
   obtain ⟨tele,closed,le⟩ := sig.neat E.found mem
   have un := (sig.fams _ _ E.found).1
   have kept := uniformRow un mem
@@ -373,7 +372,7 @@ theorem armType (sig : Tidy d) {key p m bs f ps j xs ty ix arm bits} (E : Elimin
     have := near.append (.refl (xs.drop f.params))
     rwa [List.take_append_drop] at this
   refine typed.conv (Meet.apps ?_ m).symm
-  exact ((lands.symm.trans (near'.reverse.insts row.result)).append (.cons (near'.map (Expr.intro key j) fun p => .intro p) .nil))
+  exact ((lands.symm.trans (near'.reverse.insts row.result)).append (.cons (Join.ofArgs near' (Expr.intro key j) fun p => .intro p) .nil))
 end
 
 /-! ## The type of a branch follows the motive and the parameters -/
@@ -458,7 +457,7 @@ theorem Links.parallelType (sig : Tidy d) {g t a} (j : TypesWith R d g t a) {u} 
       apply Derivation.conv (.intro f tag (ih xs .nil))
       exact ((Pars.meet xs).reverse.insts _).symm.fam _
   | elim f routes arms _ v len i _ _ hx hm hs =>
-    have neat := neatZip (fun _ => sig.neat f)
+    have neat := rowsZip (P := Neat _ _) (fun _ => sig.neat f)
     cases p with
     | elim a b x =>
       apply Derivation.conv (.elim f routes (b.size.symm.trans arms) (hx x) v len (i.par a) (hm a) (hs a (zipPar b _ _) len (neat _ _)))

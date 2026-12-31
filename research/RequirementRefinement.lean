@@ -9,6 +9,7 @@ import research.ResourceReduction
    and operations that take functions. -/
 namespace Yuta.Decision.Refinement
 open PolicyRefinement
+open Yuta.Relational (seq)
 variable {S T U A B C O P Q : Type}
 
 -- The states the right-hand side may be in, given what has been observed.

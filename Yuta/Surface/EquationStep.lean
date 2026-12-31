@@ -1,12 +1,11 @@
 import Yuta.Surface.Agreement
-import Yuta.Surface.Values
 
 /-! Local semantic step for a constructor row, including the row of refl.
 θ already interprets the private fields of this row. The extension of θ
 from a typed scrutinee belongs to the separate coverage argument. -/
 namespace Surface.Reread.EquationStep
 open Yuta.Term Yuta.Metatheory
-open Yuta.Admission.Many (erase)
+open _root_.Yuta (Paired)
 
 variable {θ : SigMap} {v : View} {c d : Case} {x y : Expr}
 
@@ -37,15 +36,8 @@ theorem settled (h : Fits θ v c) (t : Expr) :
 open Ground
 
 theorem fieldsHold (cl : θ.Closed) {k l i j xs ys}
-    (e : Agree θ (.intro k i xs) (.intro l j ys)) : Holds θ (xs.zip ys) := by
-  simp only [Agree,SigMap.act,erase] at e
-  obtain ⟨same,_,w⟩ := Yuta.Admission.Moves.Even.ofIntro e
-  have w := w.drop (θ.fam k).args.length
-  rw [← List.map_drop,← List.map_drop,List.drop_left,cl.alike _ _ same,List.drop_left] at w
-  intro p m
-  obtain ⟨i,q⟩ := List.mem_iff_getElem?.mp m
-  obtain ⟨p1,p2⟩ := List.getElem?_zip_eq_some.mp q
-  exact w.get (i := i) (by simp [p1]) (by simp [p2])
+    (e : Agree θ (.intro k i xs) (.intro l j ys)) : Holds θ (xs.zip ys) :=
+  (Paired.iff_zip.mp (e.ofIntro cl).2).2
 
 /-- The table algorithm uses only congruence and projection of constructor fields. -/
 structure Rules where
@@ -143,9 +135,9 @@ theorem compilation {fs} (h : Pairs R fs) :
   dsimp only
   have k := closeHolds (initialHolds (r := []) h (fun _ m => nomatch m)) (pool fs) (pool fs)
   by_cases clashFound : (Ground.close (pool fs) (fs.foldl Ground.join []) (pool fs)).any clash = true
-  · rw [if_pos clashFound]
+  · rw [ite_eq_left clashFound]
     exact ⟨_,k,clashFound⟩
-  · rw [if_neg clashFound]
+  · rw [ite_eq_right clashFound]
     exact fun p m => edgesHold k (pool fs) p (List.mem_filter.mp m).1
 
 theorem solved {fs table} (h : Pairs R fs) (q : solve fs = .ok table) : Pairs R table := by
@@ -172,8 +164,8 @@ theorem consistent {fs} (h : Holds θ fs) : fs.any clash = false := by
   rintro ⟨a,b⟩ m
   have e : Agree θ a b := h _ m
   cases a <;> cases b <;> simp [clash]
-  simp only [Agree,SigMap.act,erase] at e
-  simp [(Yuta.Admission.Moves.Even.ofIntro e).2.1]
+  simp only [Agree,SigMap.act] at e
+  simp [(Yuta.Admission.Moves.Ev.ofIntro e).2.1]
 
 theorem compileHolds (cl : θ.Closed) {fs} (h : Holds θ fs) :
     ∃ table, Ground.compile fs = some table ∧ Holds θ table := by
@@ -258,19 +250,10 @@ theorem agrees (n : Nat) (h : Fits θ v c) (e : Agree θ x y) :
     · exact .inr ⟨_,_,rfl,rfl,h⟩
     split
     · rename_i k i xs l j ys _
-      simp only [Agree,SigMap.act,erase] at ab
-      obtain ⟨same,rfl,w⟩ := Yuta.Admission.Moves.Even.ofIntro ab
-      have w := w.drop (θ.fam k).args.length
-      rw [← List.map_drop,← List.map_drop,List.drop_left,
-        h.names.closed.alike _ _ same,List.drop_left] at w
-      have len := w.size
-      simp only [List.length_map] at len
+      obtain ⟨rfl,fields⟩ := ab.ofIntro h.names.closed
+      obtain ⟨len,holds⟩ := Paired.iff_zip.mp fields
       rw [ite_eq_right (by simp [len])]
-      apply each h
-      intro p m d hd
-      obtain ⟨i,q⟩ := List.mem_iff_getElem?.mp m
-      obtain ⟨p1,p2⟩ := List.getElem?_zip_eq_some.mp q
-      exact ih hd (w.get (i := i) (by simp [p1]) (by simp [p2]))
+      exact each h fun p m d hd => ih hd (holds p m)
     · exact (learned h ab.symm).next fun _ _ k => .inr ⟨_,_,rfl,rfl,k⟩
     · exact (learned h ab).next fun _ _ k => .inr ⟨_,_,rfl,rfl,k⟩
 

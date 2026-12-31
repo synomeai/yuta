@@ -125,7 +125,7 @@ theorem retireIff (valid : Valid M a f)
   constructor
   · intro after i member
     obtain ⟨k,hk⟩ := occupied i member
-    have clear := after.comm.absent (p := i) (by simp [active,retire,member,free,put])
+    have clear := ((after.vacant_iff (p := i)).mp (by simp [retire,member,free,put])).2
     exact ⟨k,(valid.comm.remaining clear).trans hk⟩
   · intro mine i
     by_cases yes : B i

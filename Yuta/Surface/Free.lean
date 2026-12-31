@@ -313,8 +313,7 @@ theorem noRepeat {D : Fams} {S : Scope} {i l : Nat} {a b x : Expr} {u : Uses}
   intro ⟨w,h⟩
   have two := chargeMove bound p (chargeMove bound p j)
   have e := (sharedWalk ok n _).usage_unique ⟨_,h.typed⟩ h.admit two
-  have one : (w i).get 1 = .once := by rw [(h.budget i _ linear).exact rfl]; rfl
-  have rest := (lastOfOnce one).residual e
+  have rest := (lastOfOnce ((h.budget i _ linear).runtimeExact rfl)).residual e
   exact YutaUsage.Q.nonzero (YutaUsage.Q.le_add ((delta i i).get 1) ((u i).get 1))
     (by simp [delta]) rest
 

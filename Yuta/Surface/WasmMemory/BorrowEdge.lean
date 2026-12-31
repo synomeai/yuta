@@ -1,4 +1,6 @@
 import Yuta.Surface.WasmMemory.Composition
+
+open Yuta (Paired)
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Borrow
 open Pool
 variable {ts : Types} {j : Nat} {args : List Operand} {sig : Signature} {entry : Option Nat}

@@ -88,55 +88,33 @@ theorem canStart (s : State) (c : Cmd) :
       · intro e; simp only [e,↓reduceIte] at a; split at a <;> omega
 
 variable {s : State} {f : Rights} {c : Cmd}
-private theorem heldValue (v : Valid s.h s.a f) {p} (h : own s p) :
-    (s.h p).value ≠ none := by
-  obtain ⟨_,g⟩ := Option.ne_none_iff_exists'.mp h
-  exact Option.ne_none_iff_exists'.mpr (current v g).2
+
+/-- A non-frame address contributes one resource, either a vacancy or a ticket. -/
+theorem splitStock (v : Valid s.h s.a f) (p : Addr) :
+    stock s p vacant + stock s p held = if f p = none then 1 else 0 := by
+  simp only [stock,v.vacant_iff]
+  rcases v p with ⟨z,_⟩|⟨z,_⟩ <;> simp [z] <;> split <;> rfl
 
 theorem balance (v : Valid s.h s.a f) (h : enabled s c) (p : Addr) (k : Port) :
     (cost p k c).rel (stock s p k) (stock (after s c) p k) := by
   refine ⟨(canStart _ _).mp h p k,?_⟩
-  cases c with
-  | issue q w =>
-    change (s.h q).value = none at h
-    have z : s.a q = none := v.absent (by simp [active,h])
-    cases k <;> by_cases e : p = q <;> simp [stock,cost,unitAt,after,put,e,h,z]
-  | dispose q =>
-    have a := heldValue v h
-    change s.a q ≠ none at h
-    cases k <;> by_cases e : p = q <;> simp [stock,cost,unitAt,after,free,put,e,a,h]
-  | store q w =>
-    have a := heldValue v h
-    cases k <;> by_cases e : p = q <;> simp [stock,cost,unitAt,after,write,put,e,a] <;> rfl
-  | swap i j =>
-    have a := heldValue v h.1
-    have b := heldValue v h.2.1
-    by_cases e : p = j
-    · cases k <;> simp [stock,cost,after,exchange,put,e,a,b]
-    by_cases d : p = i
-    · subst p; cases k <;> simp [stock,cost,after,exchange,put,e,a,b] <;> rfl
-    · cases k <;> simp [stock,cost,after,exchange,put,d,e] <;> rfl
-
-/-- The lower bound enforces every intermediate payment. No execution
-or heap appears on the right except for the initial stock. -/
-theorem safety (v : Valid s.h s.a f) (cs : List Cmd) :
-    safe s cs ↔ ∀ p k, (summary p k cs).need ≤ stock s p k := by
-  induction cs generalizing s with
-  | nil => simp [safe,summary]
-  | cons c cs ih =>
-    have rest (e : enabled s c) := ih (preserves (actual s c e) v).1
-    constructor
-    · rintro ⟨e,h⟩ p k
-      have b := balance v e p k
-      have r := (rest e).mp h p k
-      unfold Flow.rel at b; simp only [summary,Flow.seq]; omega
-    · intro h
-      have e := (canStart s c).mpr fun p k => by
-        have r := h p k; simp only [summary,Flow.seq] at r; omega
-      refine ⟨e,(rest e).mpr ?_⟩
-      intro p k
-      have b := (balance v e p k).2
-      have r := h p k; simp only [summary,Flow.seq] at r; omega
+  have tickets : stock s p held + (cost p held c).give =
+      stock (after s c) p held + (cost p held c).need := by
+    cases c with
+    | issue q _ =>
+      have z := (v.vacant_iff (p := q)).mp h
+      by_cases e : p = q <;> simp [stock,cost,unitAt,after,put,e,z.1]
+    | dispose q =>
+      change s.a q ≠ none at h
+      by_cases e : p = q <;> simp [stock,cost,unitAt,after,put,e,h]
+    | store | swap => rfl
+  cases k with
+  | held => exact tickets
+  | vacant =>
+    have total := (splitStock v p).trans (splitStock (preserves (actual s c h) v).1 p).symm
+    have net : (cost p held c).need + (cost p vacant c).need =
+        (cost p held c).give + (cost p vacant c).give := by cases c <;> simp [cost]
+    omega
 
 theorem conservation (v : Valid s.h s.a f) {cs : List Cmd} (ok : safe s cs) (p k) :
     (summary p k cs).rel (stock s p k) (stock (finish s cs) p k) := by
@@ -145,6 +123,23 @@ theorem conservation (v : Valid s.h s.a f) {cs : List Cmd} (ok : safe s cs) (p k
   | cons c cs ih =>
     rw [summary,Flow.compose]
     exact ⟨_,balance v ok.1 p k,ih (preserves (actual s c ok.1) v).1 ok.2⟩
+
+/-- The lower bound enforces every intermediate payment. No execution
+or heap appears on the right except for the initial stock. -/
+theorem safety (v : Valid s.h s.a f) (cs : List Cmd) :
+    safe s cs ↔ ∀ p k, (summary p k cs).need ≤ stock s p k := by
+  refine ⟨fun ok p k => (conservation v ok p k).1,?_⟩
+  induction cs generalizing s with
+  | nil => exact fun _ => trivial
+  | cons c cs ih =>
+    intro h
+    have e := (canStart s c).mpr fun p k => by
+      have r := h p k; simp only [summary,Flow.seq] at r; omega
+    refine ⟨e,ih (preserves (actual s c e) v).1 ?_⟩
+    intro p k
+    have b := (balance v e p k).2
+    have r := h p k; simp only [summary,Flow.seq] at r; omega
+
 theorem summary_append (p k) (xs ys : List Cmd) :
     summary p k (xs ++ ys) = (summary p k xs).seq (summary p k ys) := by
   induction xs with
@@ -159,13 +154,6 @@ theorem repeat_iff (v : Valid s.h s.a f) {cs : List Cmd} (ok : safe s cs) :
   rw [safe_append,and_iff_right ok,safety final]
   have upper (w : State) (p k) : stock w p k ≤ 1 := by
     cases k <;> simp only [stock] <;> split <;> decide
-  have conserved (p) : stock (finish s cs) p vacant + stock (finish s cs) p held =
-      stock s p vacant + stock s p held := by
-    have splitStock {w : State} (valid : Valid w.h w.a f) :
-        stock w p vacant + stock w p held = if f p = none then 1 else 0 := by
-      rcases valid p with ⟨l,r⟩|⟨l,r⟩ <;>
-        cases e : (w.h p).value <;> simp [stock,l,r,active,e]
-    exact (splitStock final).trans (splitStock v).symm
   constructor
   · intro h p k
     have le (i) : stock s p i ≤ stock (finish s cs) p i := by
@@ -173,7 +161,7 @@ theorem repeat_iff (v : Valid s.h s.a f) {cs : List Cmd} (ok : safe s cs) :
       have a := h p i
       have u := upper s p i
       omega
-    have q := conserved p
+    have q := (splitStock final p).trans (splitStock v p).symm
     have g := le held
     have z := le vacant
     cases k <;> omega
@@ -208,26 +196,18 @@ def uses (refund : Nat) : Nat → Flow
 
 def settles (a : Account) (n : Nat) := (uses a.final n).rel a.initial a.final
 
+theorem uses_eq (a : Account) (n : Nat) :
+    uses a.final n = if a.final = 1 then ⟨min 1 n,min 1 n⟩ else ⟨n,0⟩ := by
+  have h := Nat.le_trans a.noMint a.bounded
+  rcases (show a.final = 0 ∨ a.final = 1 by omega) with e|e <;>
+    rw [e] <;> induction n <;> simp_all [uses,Flow.seq,Flow.mk.injEq] <;> omega
+
 theorem accountLaw (a : Account) (n : Nat) :
     settles a n ↔ a.final = 1 ∨ n = a.initial := by
-  have spent (j : Nat) : uses 0 j = ⟨j,0⟩ := by
-    induction j with
-    | zero => rfl
-    | succ j ih => simp [uses,ih,Flow.seq,Nat.add_comm]
-  have lent (j : Nat) : uses 1 (j+1) = ⟨1,1⟩ := by
-    induction j with
-    | zero => rfl
-    | succ j ih => rw [uses,ih]; rfl
-  obtain ⟨i,r,h,k⟩ := a
-  change (uses r n).rel i r ↔ r = 1 ∨ n = i
-  by_cases e : r = 0
-  · rw [e,spent]; simp [Flow.rel]; omega
-  have a : i = 1 := by omega
-  have b : r = 1 := by omega
-  rw [a,b]
-  cases n with
-  | zero => simp [uses,Flow.rel]
-  | succ j => rw [lent]; simp [Flow.rel]
+  have h := a.bounded
+  have k := a.noMint
+  rw [settles,uses_eq]
+  split <;> simp only [Flow.rel] <;> omega
 
 open YutaUsage Yuta.Origin Yuta.Metatheory
 def mode (a : Account) : Q :=
@@ -284,29 +264,33 @@ theorem performCost (a : Account) (p n : Nat) :
     unfold perform at *
     rw [List.replicate_succ,summary,ih,e,uses]
 
+/-- The only possible up-front cost of this program is the ticket at p. -/
+theorem perform_safe (v : Valid s.h s.a f) (a : Account) (p n : Nat) :
+    safe s (perform a p n) ↔ (uses a.final n).need ≤ stock s p held := by
+  rw [safety v]
+  refine ⟨fun h => by simpa only [performCost] using h p held,?_⟩
+  intro limit i k
+  by_cases hit : i = p ∧ k = held
+  · obtain ⟨rfl,rfl⟩ := hit; rwa [performCost]
+  have noCost : (cost i k (if a.final = 1 then Cmd.store p 0 else Cmd.dispose p)).need = 0 := by
+    cases k <;> split <;> simp_all [cost,unitAt]
+  clear limit
+  unfold perform
+  induction n with
+  | zero => exact Nat.zero_le _
+  | succ n ih =>
+    simp only [List.replicate_succ,summary,Flow.seq,noCost,Nat.zero_add]
+    exact Nat.le_trans (Nat.sub_le ..) ih
+
 theorem realize (v : Valid s.h s.a f) (a : Account) (p n : Nat)
     (start : stock s p held = a.initial) :
     settles a n ↔ safe s (perform a p n) ∧ stock (finish s (perform a p n)) p held = a.final := by
-  have safeOf (h : settles a n) : safe s (perform a p n) := by
-    rw [accountLaw] at h
-    have b := a.bounded
-    have k := a.noMint
-    have title (i : a.initial = 1) : own s p := by
-      intro e; simp [stock,e,i] at start
-    unfold perform
-    by_cases j : a.final = 1
-    · simp only [j,↓reduceIte]
-      exact repeatWrite _ _ _ _ (title (by omega))
-    · simp only [j,↓reduceIte]
-      rcases (show n = 0 ∨ n = 1 by omega) with rfl|rfl
-      · exact trivial
-      · exact ⟨title (by omega),trivial⟩
   have eqn (e : safe s (perform a p n)) :
       (uses a.final n).rel a.initial (stock (finish s (perform a p n)) p held) := by
     simpa only [performCost,start] using conservation v e p held
   constructor
   · intro h
-    have e := safeOf h
+    have e := (perform_safe v a p n).mpr (start.symm ▸ h.1)
     have q := (eqn e).2
     have r := h.2
     exact ⟨e, by omega⟩

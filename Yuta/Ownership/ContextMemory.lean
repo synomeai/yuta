@@ -280,22 +280,17 @@ theorem Fits.external {i p} (w : Fits S env loc u h m a f)
     simp [active,w.stored p n load]
   exact ⟨outside,(w.valid.remaining outside).trans now⟩
 
--- A moved argument leaves an unused linear name in the original
--- environment. Last, unlike an exact top-level budget, is hereditary.
-private theorem bodyLast {b : Grant} {i : Nat}
-    (last : ∀ j, S.names[j]? = some lin → Last (plus (times b.weight (delta i)) (tail v)) j)
-    (head : YutaUsage.Fits b (v 0)) :
-    ∀ j, (S.put b (S.at_ (.var i))).names[j]? = some lin → Last v j := by
-  rintro (_|j) l
-  · change some b = some lin at l
-    cases Option.some.inj l
-    apply lastOfOnce
-    rw [head.exact rfl]; rfl
-  · rintro before after eq d
-    have later : used (tail v) j := by
-      rw [eq]; exact used.left d
-    have one := (last j l (tail v) _ (plusComm _ _) later).1
-    exact lastOfOnce (u := v) (i := j+1) one before after eq d
+/-- Binding a result preserves the last-use condition. An old name may
+already be spent. A new linear name needs an exact budget at the head. -/
+theorem bindLast {b mode : Grant}
+    (last : ∀ j, S.names[j]? = some lin → Last (plus u (tail v)) j)
+    (head : YutaUsage.Fits b (v 0)) (linear : mode = lin → b = lin) :
+    ∀ j, (mode :: S.names)[j]? = some lin → Last v j := by
+  rintro (_|i) l
+  · exact lastOfOnce (head.runtimeExact (by rw [linear (Option.some.inj l)]; rfl))
+  · intro before after eq paid
+    exact partLast last (plusComm u (tail v)) i l
+      (tail before) (tail after) (congrArg tail eq) paid
 
 -- One and the same environment substitution for owned and borrowed
 -- arguments. No allocation premise, no new ticket and no change to m.
@@ -313,7 +308,7 @@ theorem beta {P : Scope} {k b A body i}
   | useApp no => cases no
   | useRedex _ _ _ _ _ var body fit =>
     cases var
-    exact ⟨_,body,bodyLast last (fit rfl),perm.next b i,
+    exact ⟨_,body,bindLast last (fit rfl) id,perm.next b i,
       w.beta (fun j l => last j (perm j l)) (fun l => separate (perm i l)) (fit rfl)⟩
 
 /-- A single visible transfer alone does not imply linearity. The logical

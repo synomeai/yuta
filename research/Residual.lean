@@ -20,13 +20,15 @@ theorem kernel (key : A → B) (query : S → B)
     obtain ⟨q,h⟩ := onto x
     exact h.symm.trans ((same q).mp h.symm).symm
 
-theorem necessary {T : Type} {ask : A → B → Prop} {index : A → S}
-    (minimal : Exact ask index) (enc : A → T) (out : T → B → Prop)
-    (ok : ∀ x q, out (enc x) q ↔ ask x q) {x y} (h : enc x = enc y) :
-    index x = index y := by
-  apply (minimal x y).mpr
-  intro q
-  exact (ok x q).symm.trans ((iff_of_eq (congrArg (fun m => out m q) h)).trans (ok y q))
+/-- An exact index captures precisely the distinctions needed to answer
+each query, even when an encoder leaves some messages unreachable. -/
+theorem Exact.answers_iff {T : Type} {ask : A → B → Prop} {index : A → S}
+    (exactIndex : Exact ask index) (enc : A → T) :
+    (∀ q, ∃ test : T → Prop, ∀ x, test (enc x) ↔ ask x q) ↔
+      Yuta.Information.Keeps enc index :=
+  (Yuta.Information.factorFamily enc (fun q x => ask x q)).trans
+    ⟨fun h x y e => (exactIndex x y).mpr (h x y e),
+     fun h x y e => (exactIndex x y).mp (h x y e)⟩
 
 theorem thresholds (height : A → Nat) :
     Exact (fun x k => height x ≤ k) height := by

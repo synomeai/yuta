@@ -3,7 +3,7 @@ namespace Z2
 
 theorem collision {W V : Type} {ok : W → Prop} {see : W → V}
     (x y : W) (e : see x = see y) (yes : ok x) (no : ¬ ok y) : ¬ Checks ok see :=
-  fun h => no (((checkIff ..).mp h x y e).mp yes)
+  fun h => no (((Yuta.Information.factor see ok).mp h x y e).mp yes)
 
 -- E1. A carry must survive when the specified result is an unbounded sum.
 theorem carry : ¬ Executes (fun _ => True) (fun p : Nat × Nat => (p.1+p.2)%2)

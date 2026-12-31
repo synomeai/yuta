@@ -46,19 +46,48 @@ def Base (l : Kernel) (qs : List Site) (q : Site) :=
 def views (l : Kernel) (qs : List Site) : Views₀ := fun θ c m v =>
   ∃ q ∈ qs, Base l qs q ∧ actualViews q.mods q.w q.map θ c m v
 
+def SoundBody (θ : SigMap) (k : String) (t : Expr) :=
+  Plain k ∧ In Plain 0 t ∧ Agree θ (.global k) t
+
+private def body? (θ : SigMap) (k : String) (t : Expr)
+    (early : Thunk (Option (Shown (Agree θ (.global k) t))) := .mk fun _ => none) :
+    Option (Shown (SoundBody θ k t)) := do
+  let ⟨a⟩ ← sure (plainB k = true)
+  let ⟨b⟩ ← sure (inB 0 t = true)
+  let ⟨j⟩ ← early.get <|> (do
+    let ⟨h⟩ ← even? (θ.glob k) (θ.act t)
+    some ⟨by unfold Agree; rw [SigMap.act]; exact h⟩)
+  some ⟨plainOf a,inOf _ b,j⟩
+
+/-- A comparison before filling is optional. Otherwise check the placed body. -/
+def bodies? (θ : SigMap) (bs : Std.HashMap String (Thunk (Option (Nat × Expr))))
+    (early : ∀ k t, Option (Shown (Agree θ (.global k) t)) := fun _ _ => none) :
+    Option (Shown (∀ k i t, bs[k]?.bind (·.get) = some (i,t) → SoundBody θ k t)) := do
+  let ⟨names⟩ ← every (P := fun pair : String × Thunk (Option (Nat × Expr)) =>
+      ∀ i t, pair.2.get = some (i,t) → SoundBody θ pair.1 t) bs.toList fun (key,value) _ => do
+    match e : value.get with
+    | none => some ⟨fun _ _ q => by dsimp only at q; rw [e] at q; cases q⟩
+    | some (_,t) =>
+      let ⟨h⟩ ← body? θ key t (.mk fun _ => early key t)
+      some ⟨fun _ _ q => by dsimp only at q; rw [e] at q; cases q; exact h⟩
+  some ⟨by
+    intro k i t q
+    obtain ⟨_,found,ok⟩ := Option.bind_eq_some_iff.mp q
+    exact names _ (Std.HashMap.mem_toList_iff_getElem?_eq_some.mpr found) _ _ ok⟩
+
 /-- Bodies are compared before expansion. Each entry only expands names
 already justified by its declaration suffix. Transfer the comparison and
 scope proofs along this expansion instead of normalizing the expanded DAG. -/
 private def SoundDefs (θ : SigMap) (ds : List (String × Expr)) :=
-  ∀ k t, ds.lookup k = some t → Plain k ∧ In Plain 0 t ∧ Agree θ (.global k) t
+  ∀ k t, ds.lookup k = some t → SoundBody θ k t
 
 private def definitions? (θ : SigMap) (body : Yuta.Metatheory.Names.Bodies)
-    (checked : ∀ k i t, body k = some (i,t) → Plain k ∧ In Plain 0 t ∧ Agree θ (.global k) t) :
+    (checked : ∀ k i t, body k = some (i,t) → SoundBody θ k t) :
     (ds : List (String × Expr)) → Option (Shown (SoundDefs θ ds))
   | [] => some ⟨fun _ _ h => by cases h⟩
   | (k,t)::ds => do
     let ⟨tail⟩ ← definitions? θ body checked ds
-    let head : Option (Shown (Plain k ∧ In Plain 0 t ∧ Agree θ (.global k) t)) := do
+    let head : Option (Shown (SoundBody θ k t)) := do
       match e : body k with
       | none => none
       | some (i,u) =>
@@ -69,11 +98,7 @@ private def definitions? (θ : SigMap) (body : Yuta.Metatheory.Names.Bodies)
           exact ⟨h.1,expandIn (fun j v q => (tail j v q).2.1) h.2.1,
             h.2.2.trans (expandSame (fun j v q => (tail j v q).2.2) u)⟩⟩
     -- A law made visible by running need not follow the declaration order.
-    let ⟨one⟩ ← head <|> (do
-      let ⟨a⟩ ← sure (plainB k = true)
-      let ⟨b⟩ ← sure (inB 0 t = true)
-      let ⟨j⟩ ← even? (θ.glob k) (θ.act t)
-      some ⟨plainOf a,inOf _ b,by unfold Agree; rw [SigMap.act]; exact j⟩)
+    let ⟨one⟩ ← head <|> body? θ k t
     some ⟨by
       intro x v e
       rw [List.lookup_cons] at e
@@ -113,31 +138,28 @@ private def members? (l d : Kernel) (p : Placing) {σ}
     let ⟨id⟩ ← identity? p.fill
     some ⟨List.isEmpty_iff.mp z,id⟩
   have log := l.log.tabled.table
-  let ⟨all⟩ ← every (P := fun q : String × FnEntry => ∀ f, q.2.state = .done f →
+  let ⟨all⟩ ← everyDone (P := fun _ f =>
       (Plain f.key ∧ In Plain 0 f.ty) ∧
       Yuta.Admission.Moves.El l.fams.sig.fams (p.filling.act (p.ground.glob f.key))
-        (p.filling.act (p.ground.act f.ty))) p.world.fns fun q _ => do
-    match st : q.2.state with
-    | .pending | .busy => some ⟨fun _ h => by cases st.symm.trans h⟩
-    | .done f =>
-      let ⟨key⟩ ← sure (plainB f.key = true)
-      let ⟨ty⟩ ← sure (inB 0 f.ty = true)
-      let ⟨valid⟩ ← (show Option (Shown (Yuta.Admission.Moves.El l.fams.sig.fams
-          (p.filling.act (p.ground.glob f.key)) (p.filling.act (p.ground.act f.ty)))) from do
-        match trivial? with
-        | some ⟨z,id⟩ =>
-          let ⟨pair,typed,_⟩ ← cell? d f.key
-          let ⟨term⟩ ← even? pair.1 (p.ground.glob f.key)
-          let ⟨type⟩ ← even? pair.2 (p.ground.act f.ty)
-          some ⟨by
-            have h := gn.grow typed
-            rw [z] at h
-            rw [id,SigMap.actId,SigMap.actId]
-            exact ((Yuta.Admission.Moves.El.of log.1 log.2.closed h).conv type).even term⟩
-        | none =>
-          let ⟨h⟩ ← placedMember? d p table f <|> member? d p.holes f.key (p.ground.glob f.key) (p.ground.act f.ty)
-          some ⟨h.given gn log.1 log.2.closed⟩)
-      some ⟨fun _ e => by cases st.symm.trans e; exact ⟨⟨plainOf key,inOf _ ty⟩,valid⟩⟩
+        (p.filling.act (p.ground.act f.ty))) p.world.fns fun _ _ _ f _ => do
+    let ⟨key⟩ ← sure (plainB f.key = true)
+    let ⟨ty⟩ ← sure (inB 0 f.ty = true)
+    let ⟨valid⟩ ← (show Option (Shown (Yuta.Admission.Moves.El l.fams.sig.fams
+        (p.filling.act (p.ground.glob f.key)) (p.filling.act (p.ground.act f.ty)))) from do
+      match trivial? with
+      | some ⟨z,id⟩ =>
+        let ⟨pair,typed,_⟩ ← cell? d f.key
+        let ⟨term⟩ ← even? pair.1 (p.ground.glob f.key)
+        let ⟨type⟩ ← even? pair.2 (p.ground.act f.ty)
+        some ⟨by
+          have h := gn.grow typed
+          rw [z] at h
+          rw [id,SigMap.actId,SigMap.actId]
+          exact ((Yuta.Admission.Moves.El.of log.1 log.2.closed h).conv type).even term⟩
+      | none =>
+        let ⟨h⟩ ← placedMember? d p table f <|> member? d p.holes f.key (p.ground.glob f.key) (p.ground.act f.ty)
+        some ⟨h.given gn log.1 log.2.closed⟩)
+    some ⟨⟨plainOf key,inOf _ ty⟩,valid⟩
   some ⟨fun _ _ f i h => all _ i f h⟩
 
 def base? (l : Kernel) (qs : List Site) (q : Site) (mem : q ∈ qs) :
@@ -155,34 +177,14 @@ def base? (l : Kernel) (qs : List Site) (q : Site) (mem : q ∈ qs) :
   let ⟨members⟩ ← members? l w.env.kernel p G.table F.given
   let ⟨M⟩ ← marked? (pieces qs) p.piece (List.mem_map_of_mem mem) v rfl
   let bs := bodiesOf (comparedWorld w)
-  let ⟨names⟩ ← every (P := fun pair : String × Thunk (Option (Nat × Expr)) =>
-      ∀ i t, pair.2.get = some (i,t) → Plain pair.1 ∧ In Plain 0 t ∧ Agree θ (.global pair.1) t)
-    bs.toList fun (key,value) _ => do
-      match e : value.get with
-      | none => some ⟨fun _ _ q => by dsimp only at q; rw [e] at q; cases q⟩
-      | some (_,t) =>
-        let ⟨a⟩ ← sure (plainB key = true)
-        let ⟨b⟩ ← sure (inB 0 t = true)
-        -- A comparison already true before filling the holes stays true.
-        -- Only a comparison that needs a filler has to expand it.
-        let ⟨j⟩ ← (show Option (Shown (Agree θ (.global key) t)) from do
-          match level? (p.ground.glob key) (p.ground.act t) with
-          | some ⟨pre⟩ =>
-            some ⟨by
-              change Agree (after p.filling p.ground) _ _
-              unfold Agree
-              rw [actAfter (θ := p.ground) F.given.fills G.bare,actAfter (θ := p.ground) F.given.fills G.bare]
-              exact (by rw [SigMap.act]; exact pre : Level (p.ground.act (.global key))
-                (p.ground.act t)).act F.given.fills.steady⟩
-          | none =>
-            let ⟨post⟩ ← even? (θ.glob key) (θ.act t)
-            some ⟨by unfold Agree; rw [SigMap.act]; exact post⟩)
-        some ⟨fun _ _ q => by dsimp only at q; rw [e] at q; cases q; exact ⟨plainOf a,inOf _ b,j⟩⟩
-  have fact : ∀ k i t, (actualView ms w default [] false "").bodies k = some (i,t) →
-        Plain k ∧ In Plain 0 t ∧ Agree θ (.global k) t := by
-      intro k i t q
-      obtain ⟨r,found,ok⟩ := Option.bind_eq_some_iff.mp q
-      exact names _ (Std.HashMap.mem_toList_iff_getElem?_eq_some.mpr found) _ _ ok
+  let ⟨fact⟩ ← bodies? θ bs fun key t => do
+    let ⟨pre⟩ ← level? (p.ground.glob key) (p.ground.act t)
+    some ⟨by
+      change Agree (after p.filling p.ground) _ _
+      unfold Agree
+      rw [actAfter (θ := p.ground) F.given.fills G.bare,actAfter (θ := p.ground) F.given.fills G.bare]
+      exact (by rw [SigMap.act]; exact pre : Level (p.ground.act (.global key))
+        (p.ground.act t)).act F.given.fills.steady⟩
   let ⟨defs⟩ ← definitions? θ (fun k => bs[k]?.bind (·.get)) fact q.defs
   some ⟨by
     rw [q.correct] at defs
@@ -277,13 +279,6 @@ theorem Valid.program (h : Valid l qs src) (ran : ∀ q ∈ qs, q.ran) :
 private abbrev Destination (l : Kernel) (qs : List Site) :=
   (q : {q // q ∈ qs}) × Thunk (Option (Shown (Base l qs q.val)))
 
-private def first? {α : Type} {P : Prop} : (xs : List α) →
-    (∀ a ∈ xs, Option (Shown P)) → Option (Shown P)
-  | [],_ => none
-  | x::xs,test => match test x (.head _) with
-    | some h => some h
-    | none => first? xs fun a i => test a (.tail _ i)
-
 /-- The identity filling still handles unknown *families* using `after`.
 Only its action on an already placed global is free. -/
 private def mapped (p : Site) : {θ : SigMap // θ = p.map} :=
@@ -306,10 +301,10 @@ private def locate? (l : Kernel) (qs : List Site) (dest : List (Destination l qs
         proofAt (eqsOf (pieces qs)) p.map g.params.length f.ty = true then
       return ⟨.inl ⟨pos,by simp [zb,z.1.1,List.isEmpty_iff.mp z.1.2],z.2.1,endsOf eqsMark ((proofAt_eq ..).symm.trans z.2.2)⟩⟩
   | _ => pure ()
-  first? dest fun ⟨⟨q,iq⟩,initial⟩ _ => first? q.mods fun m im => do
+  dest.findSome? fun ⟨⟨q,iq⟩,initial⟩ => q.mods.attach.findSome? fun ⟨m,im⟩ => do
     let ⟨homeEq⟩ ← same? m.name home
     let ⟨allow⟩ ← sure (q.rules.of.any (!·.contains m.name) = false)
-    first? m.items fun it i => do
+    m.items.attach.findSome? fun ⟨it,i⟩ => do
       match ie : it with
       | .data .. | .use .. => none
       | .fn d =>
@@ -320,7 +315,7 @@ private def locate? (l : Kernel) (qs : List Site) (dest : List (Destination l qs
         | some t =>
           let ⟨eq⟩ ← sure (SourceEq.syn t b = true)
           let base := m.name ++ "." ++ d.name
-          first? q.w.fns fun (k,e) entry => do
+          q.w.fns.attach.findSome? fun ⟨(k,e),entry⟩ => do
             let ⟨key⟩ ← sure ((k == base || k.startsWith (base ++ "[")) = true)
             let ⟨skip⟩ ← sure (q.rules.done.contains k = false)
             match st : e.state with
@@ -350,10 +345,10 @@ private def localEntry? (l : Kernel) (qs : List Site) (p : Site) (ip : p ∈ qs)
   match df : p.defs.lookup f.key with
   | none => none
   | some whole =>
-    first? p.mods fun m im => do
+    p.mods.attach.findSome? fun ⟨m,im⟩ => do
       let ⟨homeEq⟩ ← same? m.name home
       let ⟨allow⟩ ← sure (p.rules.of.any (!·.contains m.name) = false)
-      first? m.items fun it i => do
+      m.items.attach.findSome? fun ⟨it,i⟩ => do
         match ie : it with
         | .data .. | .use .. => none
         | .fn d =>
@@ -427,27 +422,23 @@ private def resolves? (l : Kernel) (qs : List Site) (dest : List (Destination l 
       ∀ m' g b, Meaning.body src mod.name x = some (m',g) → g.body = some b →
         Located l qs p f m' g b)) := do
   let needs := requests src p
-  let ⟨all⟩ ← every (P := fun q : String × FnEntry => ∀ f, q.2.state = .done f →
-      ∀ n ∈ needs.filter (·.selects q.1), n.ok l qs p f) p.w.fns fun (k,e) i => do
-    match st : e.state with
-    | .pending | .busy => some ⟨fun _ h => by cases st.symm.trans h⟩
-    | .done f =>
-      let checkOne : (n : Need) → Option (Shown (n.ok l qs p f)) := fun n =>
-        localEntry? l qs p ip initial k e i f st n.home n.decl n.body <|>
-        locate? l qs dest p f n.home n.decl n.body
-      match eq : needs.filter (·.selects k) with
-      | [] => some ⟨fun _ _ n h => by rw [eq] at h; cases h⟩
-      | n::ns =>
-        let ⟨first⟩ ← checkOne n
-        let ⟨more⟩ ← every (P := Need.ok l qs p f) ns fun u _ =>
-          reuse? n u first <|> checkOne u
-        some ⟨by
-          intro g hg u hu
-          cases st.symm.trans hg
-          rw [eq] at hu
-          rcases List.mem_cons.mp hu with rfl | mem
-          · exact first
-          · exact more _ mem⟩
+  let ⟨all⟩ ← everyDone (P := fun k f => ∀ n ∈ needs.filter (·.selects k), n.ok l qs p f)
+      p.w.fns fun k e i f st => do
+    let checkOne : (n : Need) → Option (Shown (n.ok l qs p f)) := fun n =>
+      localEntry? l qs p ip initial k e i f st n.home n.decl n.body <|>
+      locate? l qs dest p f n.home n.decl n.body
+    match eq : needs.filter (·.selects k) with
+    | [] => some ⟨fun n h => by rw [eq] at h; cases h⟩
+    | n::ns =>
+      let ⟨first⟩ ← checkOne n
+      let ⟨more⟩ ← every (P := Need.ok l qs p f) ns fun u _ =>
+        reuse? n u first <|> checkOne u
+      some ⟨by
+        intro u hu
+        rw [eq] at hu
+        rcases List.mem_cons.mp hu with rfl | mem
+        · exact first
+        · exact more _ mem⟩
   some ⟨by
     intro m im x ix q iq f st h home g b mb db
     obtain ⟨n,i,j,rfl,rfl,rfl⟩ := requested im ix h mb db

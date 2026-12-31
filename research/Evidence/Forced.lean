@@ -33,12 +33,12 @@ theorem forcedAdds (xs : List Expr) (r i : Expr) (a : Facts)
       · exact .inl hm
   | case2 a k j rs l z ys diff =>
     simp only [subst, mapVars] at h
-    obtain ⟨_,e,_⟩ := Machine.introParts h
+    obtain ⟨_,e,_⟩ := h.introFields
     cases e
     simp at diff
   | case3 a k j rs l z ys same ih =>
     simp only [subst, mapVars] at h
-    obtain ⟨_,e,_,parts⟩ := Machine.introParts h
+    obtain ⟨_,e,parts⟩ := h.introFields
     cases e
     rw [forced, ite_eq_right same]
     apply steps
@@ -46,7 +46,7 @@ theorem forcedAdds (xs : List Expr) (r i : Expr) (a : Facts)
     obtain ⟨n,hn,rfl⟩ := List.mem_iff_getElem.mp m
     simp only [List.getElem_zip, List.getElem_attach]
     apply ih b _ (List.getElem_mem ..)
-    apply parts n
+    apply parts.get (i := n)
     · rw [List.getElem?_map, List.getElem?_eq_getElem (by simp at hn; omega)]
       rfl
     · exact List.getElem?_eq_getElem _

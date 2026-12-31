@@ -20,13 +20,7 @@ section
 variable {T : Table} {H : Hole} (good : H.Good)
 include good
 
-theorem Level.open {l a P} (h : Level T l a) (p : Means T H a P) :
-    SN a ∧ Candidate P ∧ ∀ m, l ≤ m → Interp T {} (Level T) (· < m) a P := by
-  obtain ⟨s,Q,q,z⟩ := h.means (H := H)
-  cases p.unique good q
-  exact ⟨s,q.candidate good,z⟩
-
-theorem Args.lower {I : Rel} (h : ∀ {A P}, I A P → Means T H A P)
+theorem Args.lower {I : ReadingOf Expr} (h : ∀ {A P}, I A P → Means T H A P)
     {seen bs xs} (a : Args (Means T H) seen bs xs) (t : TelOK I seen bs) : Args I seen bs xs :=
   Telescope.Args.lower a t (fun p q => Interp.unique good p (h q))
 
@@ -84,109 +78,10 @@ theorem fundamentalMany {ι : Type} {d g t a} (ad : Adequate d T) (j : Types d g
     intro s v
     rw [runUniv,runSigma]
     exact ⟨_,.univ trivial,(Logical.formation (Level.means (T := T) (H := H)) (Means.candidate good) l r v).2 _⟩
-  | lam _ _ l r =>
-    rename_i e u _ _ _
-    intro s v
-    simp only [runPi,runLam]
-    have m := Logical.Member.universe (l s v)
-    obtain ⟨sa,P,hP,_⟩ := m.means
-    have body : ∀ x, P x → ∃ Q, Means T H (Yuta.Term.subst [x] (run (up s) u)) Q ∧
-        Q (Yuta.Term.subst [x] (run (up s) e)) := by
-      intro x hx
-      obtain ⟨Q,q,m⟩ := r (Yuta.Metatheory.Sub.put s x) (v.snoc hP hx)
-      rw [Compute.beta,Compute.beta]; exact ⟨Q,q,m⟩
-    refine ⟨_,.pi (fun x Q => P x ∧ Means T H (Yuta.Term.subst [x] (run (up s) u)) Q) hP
-      (fun x hx => (body x hx).imp fun _ h => ⟨hx,h.1⟩) fun _ _ h => h.2,?_⟩
-    rintro x hx Q ⟨_,q⟩
-    obtain ⟨Q',q',n⟩ := body x hx
-    cases q.unique good q'
-    obtain ⟨_,q₀,n₀⟩ := body _ ((hP.candidate good).var 0)
-    exact (q.candidate good).beta sa (reflectPlug ((q₀.candidate good).strong n₀))
-      ((hP.candidate good).strong hx) n
-  | app _ w _ l r =>
-    intro s v
-    obtain ⟨P,p,m⟩ := l s v
-    have p' := p.join good (w.runBoth s)
-    rw [runPi] at p'
-    obtain ⟨P',R,a,t,q,rfl⟩ := p'.ofPi
-    cases r s v with
-    | cons x n _ =>
-      simp only [List.map_nil,runEmpty,id_eq,onBinder,raises,List.length_nil] at x
-      cases Interp.unique good a x
-      obtain ⟨Q,hQ⟩ := t _ n
-      refine ⟨Q,?_,by rw [runApp]; exact m _ n _ hQ⟩
-      rw [runSub]
-      exact q _ _ hQ
-  | pack _ w _ l r =>
-    rename_i body _ _ _ _
-    intro s v
-    have m := Logical.Member.universe (l s v)
-    obtain ⟨ss,P,hP,_⟩ := m.means
-    refine ⟨P,hP,?_⟩
-    have j := w.runBoth s
-    have p' := hP.join good j
-    rw [runSigma] at p' j
-    obtain ⟨P',R,a,t,q,rfl⟩ := p'.ofSigma
-    cases r s v with
-    | cons x n rest =>
-      cases rest with
-      | cons y k _ =>
-        simp only [List.map_nil,runEmpty,id_eq,onBinder,raises,List.length_nil] at x y
-        cases Interp.unique good a x
-        rw [runPack]
-        refine ⟨ss.triple ((x.candidate good).strong n) ((y.candidate good).strong k),?_⟩
-        intro s' x' y' red
-        obtain ⟨rs,rx,ry⟩ := red.packParts
-        refine ⟨rs.star.join.symm.trans j,(x.candidate good).many n rx,fun Q hQ => ?_⟩
-        have e : Join (Yuta.Term.subst [_] (run (up s) body)) (Yuta.Term.subst [x'] (run (up s) body)) :=
-          rx.star.join.map (fun z => Yuta.Term.subst [z] (run (up s) body)) (fun h => (Par.same _).inst (.cons h .nil))
-        cases y.agree good (q _ _ hQ) e
-        exact (y.candidate good).many k ry
-  | split _ w _ _ l r z =>
-    rename_i x ty b c a u m lv e _ _ _
-    intro s v
-    obtain ⟨P,p,hx⟩ := l s v
-    have motive : ∀ y, P y → Level T lv (Yuta.Term.subst [y] (run (up s) m)) := by
-      intro y hy
-      rw [Compute.beta]
-      exact Logical.Member.universe (r _ (v.snoc p hy))
-    obtain ⟨_,Q,hQ,_⟩ := (motive _ hx).means
-    refine ⟨Q,by rw [runSub]; exact hQ,?_⟩
-    have p' := p.join good (w.runBoth s)
-    rw [runSigma] at p'
-    obtain ⟨P',R,ha,t,q,rfl⟩ := p'.ofSigma
-    replace ha : Means T H _ P' := ha
-    replace q : ∀ y Q, R y Q → Means T H _ Q := q
-    have body : ∀ y z' Q, P' y → R y Q → Q z' → ∃ B,
-        Means T H (Yuta.Term.subst [.pack (run s ty) y z'] (run (up s) m)) B ∧
-          B (Yuta.Term.subst [z',y] (run (up (up s)) e)) := by
-      intro y z' Q hy hQ hz
-      have second := q _ _ hQ
-      rw [Compute.beta] at second
-      obtain ⟨B,hB,n⟩ := z (Yuta.Metatheory.Sub.put (Yuta.Metatheory.Sub.put s y) z') ((v.snoc ha hy).snoc second hz)
-      rw [← Compute.two] at hB n
-      rw [runExpose,unpack_expose] at hB
-      exact ⟨B,hB,n⟩
-    have cx := p.candidate good
-    have v0 := (ha.candidate good).var 0
-    obtain ⟨Q0,hQ0⟩ := t _ v0
-    obtain ⟨B0,hB0,n0⟩ := body _ _ _ v0 hQ0 (((q _ _ hQ0).candidate good).var 0)
-    rw [runSplit]
-    refine (hQ.candidate good).split (cx.strong hx) (reflectPlug (levelIff.mp (motive _ (cx.var 0))).1)
-      (reflectPlug ((hB0.candidate good).strong n0)) ?_
-    intro s' y z' red
-    obtain ⟨js,hy,hz⟩ := hx.2 _ _ _ red
-    obtain ⟨Q1,hQ1⟩ := t _ hy
-    obtain ⟨B,hB,n⟩ := body y z' Q1 hy hQ1 (hz _ hQ1)
-    have jt : Join (run s ty) s' := by
-      have := w.runBoth s
-      rw [runSigma] at this
-      exact this.trans js.symm
-    have e1 : Join (.pack (run s ty) y z') (run s x) :=
-      (jt.map (fun w => .pack w y z') (fun h => .pack h (.same _) (.same _))).trans red.star.join.symm
-    have e2 := e1.map (fun w => Yuta.Term.subst [w] (run (up s) m)) (fun h => (Par.same _).inst (.cons h .nil))
-    cases hB.agree good hQ e2
-    exact n
+  | lam _ _ l r => exact Logical.abstraction (Level.means (T := T) (H := H)) (meansTame good) l r
+  | app _ w _ l r => exact Logical.application (meansTame good) w l r
+  | pack _ w _ l r => exact Logical.pair (Level.means (T := T) (H := H)) (meansTame good) w l r
+  | split _ w _ _ l r z => exact Logical.unpack (Level.means (T := T) (H := H)) (meansTame good) w l r z
   | fam found _ ih =>
     rename_i key f _ xs _
     intro s v
@@ -267,9 +162,6 @@ theorem fundamentalMany {ι : Type} {d g t a} (ad : Adequate d T) (j : Types d g
     have cs := z len lps (fun z hz => by
       have hr := List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp (List.of_mem_zip hz).1)
       exact ⟨(sc'.2 _ hr).2,(sc'.2 _ hr).1,(uniformRow un hr).length le⟩) s v
-    have pick : ∀ j row b bits, f.shape.rows[j]? = some row → bs[j]? = some b → p[j]? = some bits →
-        ((row,j),bits,b) ∈ f.shape.rows.zipIdx.zip (p.zip bs) := fun j row b bits h k n =>
-      List.mem_of_getElem? (zipAt (i := j) (by simp [h]) (zipAt n k))
     obtain ⟨Q,q⟩ := mot _ _ fine hx'
     have q' : Means T H (apps (run s m) (ix.map (run s) ++ [run s x])) Q :=
       q.join good ((near.symm.append (.refl _)).apps _)
@@ -279,16 +171,14 @@ theorem fundamentalMany {ι : Type} {d g t a} (ad : Adequate d T) (j : Types d g
       (fun row m => uniformRow un m) ?_ hx' fine.1 Q q
     · intro b hb
       obtain ⟨b,inside,rfl⟩ := List.mem_map.mp hb
-      obtain ⟨j,lt,e⟩ := List.getElem_of_mem inside
-      have hj : j < f.shape.rows.length := by omega
-      obtain ⟨_,_,_,_,q,n,w⟩ := cs _ (pick j _ b _ (List.getElem?_eq_getElem hj)
-        (by rw [List.getElem?_eq_getElem lt,e]) (List.getElem?_eq_getElem (by omega : j < p.length)))
+      obtain ⟨c,hc,rfl⟩ := caseOfArm routes arms inside
+      obtain ⟨_,_,_,_,q,n,w⟩ := cs c hc
       exact w.strong ((q.candidate good).strong n)
     · intro j row b bits h k n
       rw [List.getElem?_map] at k
       obtain ⟨b,found,rfl⟩ := Option.map_eq_some_iff.mp k
       rw [← List.map_take]
-      exact cs _ (pick j row b bits h found n)
+      exact cs _ (caseMember h found n)
     · intro row mem
       have := scopedDrop f.params 0 (sc'.2 row mem).2 (by simpa using (uniformRow un mem).length le)
       rw [Nat.zero_add,← List.map_drop] at this

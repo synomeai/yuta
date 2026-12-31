@@ -1,4 +1,6 @@
 import Yuta.Surface.WasmMemory.MixedEval
+
+open Yuta (Paired)
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Mixed
 open Borrow
 variable {D : Schema} {h t u : Heap} {ns bs : Bank} {ks : List IR.Kind} {vs : List Value}
@@ -25,28 +27,17 @@ def Peek (D : Schema) (ns : Bank) (h : Heap) (k : IR.Kind) (p : Nat) :=
 
 theorem peek_old {p} (w : World h ns) (g : Graph D h.start ns k p) : Peek D ns h k p := by
   rintro key rows row rfl sh hit
-  cases g with
-  | @imm _ _ n _ sm shape atTag =>
-    rw [sh] at shape; cases shape
-    have lt := (List.getElem?_eq_some_iff.mp atTag).choose
-    simp only [headerAt,sm,↓reduceIte] at hit
-    rw [show branch rows.length p = p by unfold branch; omega,atTag] at hit
-    cases hit; simp [SharedRow]
-  | @node _ x j ws kinds mem data head len edges =>
-    cases head with
-    | data shape atTag ne =>
-      rw [sh] at shape; cases shape
-      have lt := (List.getElem?_eq_some_iff.mp atTag).choose
-      have live := w.back.valid x mem
-      have tag := live.words 0 j (by rw [data]; rfl)
-      simp only [headerAt,Nat.not_lt_of_ge (lower w.good w.back mem),↓reduceIte,tag] at hit
-      rw [show branch rows.length j.val = j.val by unfold branch; omega,atTag] at hit
-      cases hit
-      intro i k atKind _
-      have lt : i < ws.length := by rw [len]; exact (List.getElem?_eq_some_iff.mp atKind).choose
-      have get := List.getElem?_eq_getElem lt
-      rw [live.words (i+1) ws[i] (by rw [data]; exact get)]
-      exact edges _ _ _ atKind get
+  obtain ⟨n,_,_,read,arm,atTag,payload⟩ :=
+    g.inspect (gen := h.epoch p) (fun x m eq => (w.back.valid _ m).gen.trans (congrArg h.epoch eq))
+      w.good w.back sh
+  have tag : n = headerAt h p := (tag_inv read).1
+  rw [← tag,arm,atTag] at hit
+  cases hit
+  intro i k atKind _
+  obtain ⟨x,m,ws,eq,data,edges⟩ := payload (by intro e; simp [e] at atKind)
+  obtain ⟨_,rd,typed,_⟩ := edges.read w.good w.back m data atKind
+  rw [show p = x.ptr from congrArg Prod.fst eq,← (load_inv rd).2.2.1]
+  exact typed.1
 
 def Painted (D : Schema) (ns : Bank) (h : Heap) (k : IR.Kind) (v : Value) :=
   v.1 < modulus ∧ ∀ t bs, ExtendsLive h t → World t bs → ns ⊆ bs →
@@ -175,9 +166,8 @@ theorem constructed {key xs row g p} (b0 : World h ns) (small : n < modulus)
       have top : u.start ≤ p := Nat.le_trans world.good.table
         (world.good.fit _ (Nat.lt_of_lt_of_eq live.live.1 live.live.2.1.symm)).1
       have tag : u.mem (addr p 0) = word n := live.words 0 _ rfl
-      have lt := (List.getElem?_eq_some_iff.mp atRow).choose
       simp only [headerAt,Nat.not_lt_of_ge top,↓reduceIte,tag,word,Nat.mod_eq_of_lt small] at hit
-      rw [show branch rows.length n = n by unfold branch; omega,atRow] at hit
+      rw [actual_arm rfl atRow,atRow] at hit
       cases hit
       intro i k atKind root
       obtain ⟨_,get,gaps⟩ := encoded ps ⟨rfl,fun _ a => a⟩ b0 (List.Subset.refl _) atKind
@@ -262,74 +252,5 @@ theorem tag_words {p gen ws j} (g : Good h) (ok : tag h p gen ws = .ok t j) :
   rcases effect with ⟨rfl,_⟩ | ⟨_,_,_,_,parked⟩
   · rfl
   · exact park_payload g parked (Nat.succ_pos i)
-
-theorem tag_same {p gen j ws}
-    (plain : tag h p gen [] = .ok h j)
-    (ok : tag h p gen ws = .ok t n)
-    (safe : p < h.entry ∨ ∃ k, Live t p k) : t = h ∧ n = j := by
-  obtain ⟨header,_,effect⟩ := tag_inv ok
-  refine ⟨?_,header.trans (tag_inv plain).1.symm⟩
-  rcases effect with ⟨same,_⟩ | ⟨ge,w,_,_,parked⟩
-  · exact same
-  obtain ⟨k,live⟩ := safe.resolve_left (Nat.not_lt_of_ge ge)
-  obtain ⟨owned,_,rfl,_⟩ := park_inv parked
-  have eq : k = w := live.2.1.symm.trans owned.1.2.1
-  subst k
-  exact False.elim (live.2.2 (by simp [push]))
-
-theorem simple_step {c : Context} {e} (b : Borrow.Valid D s ns Γ)
-    (fresh : Borrow.Fresh Γ d) (rule : Borrow.Set D Γ d e Δ)
-    (plain : ∀ xs key, e ≠ .make xs key)
-    (step : setExp c s d e = .ok z) (after : Backed z.heap ns) :
-    z.heap = s.heap ∧ Borrow.Valid D z ns Δ := by
-  cases rule with
-  | make => exact False.elim (plain _ _ rfl)
-  | @bin op x y k num =>
-    simp only [setExp] at step
-    split at step <;> try contradiction
-    next p run =>
-      cases step
-      have lt : (eval s x).1 < modulus := by
-        cases x with
-        | var => exact b.bounds _
-        | const n => exact (word n).isLt
-      have val : Borrow.Typed D s.heap.start ns k (p,0) := by
-        rcases num with rfl|rfl
-        · exact ⟨.num,op_bound lt run,by intros; contradiction⟩
-        · exact ⟨.byte,op_bound lt run,by intros; contradiction⟩
-      exact ⟨rfl,b.bind fresh val⟩
-  | @load r row idx k mem field =>
-    obtain ⟨x,mx,j,ws,eq,data,edges⟩ := b.regs _ mem
-    obtain ⟨p,rd,typ,_⟩ := edges.read b.world.good b.world.back mx data field
-    simp only [eval,Cell.ref,Prod.mk.injEq] at eq
-    simp [setExp,read,eq.1,eq.2,rd,next] at step
-    cases step; exact ⟨rfl,b.bind fresh typ⟩
-  | @tag r key own rows arg ne look =>
-    have val := arg.typed b
-    obtain ⟨j,row,bound,read,branchEq,hit,payload⟩ := Borrow.inspect val b.world.good b.world.back look
-    simp only [setExp,openTag,next] at step
-    split at step <;> try contradiction
-    next u p made =>
-      cases step
-      have safe : s.val r < s.heap.entry ∨ ∃ k, Live u (s.val r) k := by
-        have g := val.1
-        change Graph _ _ _ _ (s.val r) at g
-        generalize eq : s.val r = q at g ⊢
-        cases g with
-        | imm small => exact .inl (Nat.lt_of_lt_of_le small (Nat.le_trans b.world.good.table b.world.good.entry))
-        | node m => exact .inr ⟨_,(after.valid _ m).live⟩
-      obtain ⟨rfl,rfl⟩ := tag_same read made safe
-      have typ : Borrow.Typed D s.heap.start ns .num (p,0) := ⟨.num,bound,by intros; contradiction⟩
-      have a := b.bind fresh typ
-      refine ⟨rfl,a.world,a.small,a.bounds,?_⟩
-      intro f m
-      rcases List.mem_cons.mp m with rfl|m
-      · simp only [Fact.holds,afterTag,Path.bind,put_at,put_ne ne,eval,branchEq]
-        intro i row' eq h nonempty
-        subst i; rw [hit] at h; cases h
-        obtain ⟨x,m,ws,e,data,edges⟩ := payload nonempty
-        exact ⟨x,m,_,ws,e,data,edges⟩
-      · have regs := a.regs f m
-        cases f <;> exact regs
 
 end Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Mixed

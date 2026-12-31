@@ -151,11 +151,7 @@ def Opened.env (o : Opened d name t a) :=
 
 theorem Opened.instantiate (o : Opened d name t a) (s : Sub) :
     o.project.instantiate s = (run s (o.env.at_ (d.entry t)),run s (o.env.at_ (d.entry a))) := by
-  obtain ⟨⟨_,ty⟩,_,_,body⟩ := o.proof.2
-  let mask := o.env.roots (d.entry t) (d.entry a)
-  exact Prod.ext (body.typed.factor (m := mask) s (fun i bit => by
-    simp [mask,env,Scope.roots,Nat.testBit_or,bit]))
-    (ty.factor (m := mask) s (fun i bit => by simp [mask,env,Scope.roots,Nat.testBit_or,bit]))
+  exact o.proof.2.instantiate s
 
 theorem Opened.typed (o : Opened d name t a) :
     Yuta.Typing.Formed d.fams.sig o.project.context ∧

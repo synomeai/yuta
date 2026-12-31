@@ -1,3 +1,4 @@
+import research.Relations
 import research.Information
 
 /-! The relational core of research/foundations/lean/YutaB6.lean
@@ -5,21 +6,21 @@ import research.Information
 Failure here means absence of a successful outcome. -/
 namespace Yuta.B6.Policy
 variable {S O P : Type}
-abbrev Relation (S O : Type) := S → O → Prop
-def enabledAt (r : Relation S O) (s : S) := ∃ o, r s o
-def wp (r : Relation S O) (q : O → Prop) (s : S) :=
-  enabledAt r s ∧ ∀ o, r s o → q o
+open Yuta.Relational
+def enabledAt (r : Rel S O) (s : S) := ∃ o, r s o
+def wp (r : Rel S O) (q : O → Prop) (s : S) :=
+  enabledAt r s ∧ box r q s
 
-theorem top (r : Relation S O) (s : S) :
+theorem top (r : Rel S O) (s : S) :
     wp r (fun _ => True) s ↔ enabledAt r s :=
   ⟨And.left,fun h => ⟨h,fun _ _ => trivial⟩⟩
-theorem recover (r : Relation S O) (s : S) (o : O) :
+theorem recover (r : Rel S O) (s : S) (o : O) :
     r s o ↔ enabledAt r s ∧ ∀ q, wp r q s → q o := by
   exact ⟨fun h => ⟨⟨o,h⟩,fun _ k => k.2 o h⟩,
     fun ⟨e,h⟩ => h (r s) ⟨e,fun _ x => x⟩⟩
 /-- Recover the set of outcomes from all postconditions. The two
 computations need not start in the same state or use the same state type. -/
-theorem separates {T : Type} (r : Relation S O) (d : Relation T O) (s : S) (t : T) :
+theorem separates {T : Type} (r : Rel S O) (d : Rel T O) (s : S) (t : T) :
     (∀ q, wp r q s ↔ wp d q t) ↔ ∀ o, r s o ↔ d t o := by
   constructor
   · intro h o
@@ -30,10 +31,8 @@ theorem separates {T : Type} (r : Relation S O) (d : Relation T O) (s : S) (t : 
     exact ⟨fun ⟨⟨o,e⟩,all⟩ => ⟨⟨o,(h o).mp e⟩,fun y a => all y ((h y).mpr a)⟩,
       fun ⟨⟨o,e⟩,all⟩ => ⟨⟨o,(h o).mpr e⟩,fun y a => all y ((h y).mp a)⟩⟩
 
-def chain (r : Relation S O) (d : Relation O P) : Relation S P :=
-  fun s p => ∃ o, r s o ∧ d o p
-theorem guardNeeded (r : Relation S O) (d : Relation O P) (s : S) (q : P → Prop) :
-    wp r (wp d q) s ↔ wp (chain r d) q s ∧ ∀ o, r s o → enabledAt d o := by
+theorem guardNeeded (r : Rel S O) (d : Rel O P) (s : S) (q : P → Prop) :
+    wp r (wp d q) s ↔ wp (seq r d) q s ∧ ∀ o, r s o → enabledAt d o := by
   constructor
   · rintro ⟨⟨o,h⟩,k⟩
     obtain ⟨p,t⟩ := (k o h).1
@@ -41,9 +40,9 @@ theorem guardNeeded (r : Relation S O) (d : Relation O P) (s : S) (q : P → Pro
   · rintro ⟨⟨⟨_,o,h,_⟩,k⟩,l⟩
     exact ⟨⟨o,h⟩,fun b u => ⟨l b u,fun a v => k a ⟨b,u,v⟩⟩⟩
 theorem hiddenBlock :
-    let r : Relation Unit Bool := fun _ _ => True
-    let d : Relation Bool Unit := fun b _ => b = true
-    wp (chain r d) (fun _ => True) () ∧ ¬ wp r (wp d (fun _ => True)) () := by
+    let r : Rel Unit Bool := fun _ _ => True
+    let d : Rel Bool Unit := fun b _ => b = true
+    wp (seq r d) (fun _ => True) () ∧ ¬ wp r (wp d (fun _ => True)) () := by
   intro r d
   refine ⟨⟨⟨(),true,trivial,rfl⟩,fun _ _ => trivial⟩,?_⟩
   intro h
@@ -70,7 +69,7 @@ theorem relational (f : X → Option Y) (Q : Y → Prop) (x : X) :
 theorem weakest (f : X → Option Y) (Q : Y → Prop) (P : X → Prop) :
     (∀ x, P x → (f x).isSome = true ∧ ∀ y, f x = some y → Q y) ↔
     ∀ x, P x → pre f Q x := by
-  simp only [relational,wp,enabledAt,Option.isSome_iff_exists]
+  simp only [relational,wp,Yuta.Relational.box,enabledAt,Option.isSome_iff_exists]
 
 /-- Sequential composition, including state threaded through the result in Z5Type.State.wpSeq. -/
 theorem bind (f : X → Option Y) (k : Y → Option Z) (Q : Z → Prop) (x : X) :

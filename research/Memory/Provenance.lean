@@ -3,11 +3,7 @@ namespace Yuta.Memory
 open Yuta.Term Yuta.Metatheory Yuta.Admission
 open YutaUsage (Fits)
 
-inductive FieldsAt (b : Book) : List YutaUsage.Grant → Stack → List Expr → Prop where
-  | nil : FieldsAt b [] [] []
-  | skip : m.live = false → FieldsAt b ms fs xs → FieldsAt b (m::ms) fs (x::xs)
-  | keep : m.live = true → Points b v x → FieldsAt b ms fs xs →
-      FieldsAt b (m::ms) (⟨m,v⟩::fs) (x::xs)
+abbrev FieldsAt (b : Book) := FieldsFor (Points b)
 
 inductive Source (s : Yuta.Typing.Sig) (b : Book) : Object → Expr → Prop where
   | fn {σ : Sub} {g : Ctx} {u : Uses} {caps : Rho} :
@@ -29,18 +25,12 @@ def SoundBook (s : Yuta.Typing.Sig) (b : Book) :=
 variable {s : Yuta.Typing.Sig} {b c : Book} {o : Object} {t A : Expr} {v : Value}
   {ms : List YutaUsage.Grant} {fs : Stack} {ts : List Expr} {names ty : Names}
 
-theorem FieldsAt.ext (q : FieldsAt b ms fs ts) (e : Ext b c) : FieldsAt c ms fs ts := by
-  induction q with
-  | nil => exact .nil
-  | skip off _ ih => exact .skip off ih
-  | keep on p _ ih => exact .keep on (p.ext e) ih
+theorem FieldsAt.ext (q : FieldsAt b ms fs ts) (e : Ext b c) : FieldsAt c ms fs ts :=
+  q.mono fun p => p.ext e
 
 theorem FieldsAt.contents (q : FieldsAt b ms fs ts) (eq : Agrees b names ty) :
-    Contents names ms fs ts := by
-  induction q with
-  | nil => exact .nil
-  | skip off _ ih => exact .skip off ih
-  | keep on p _ ih => exact .keep on (p.says eq) ih
+    Contents names ms fs ts :=
+  q.mono fun p => p.says eq
 
 theorem Source.ext (q : Source s b o t) (e : Ext b c) : Source s c o t := by
   cases q with

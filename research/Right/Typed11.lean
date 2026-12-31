@@ -21,35 +21,21 @@ theorem preserved {d : Kernel} {t a u} (j : HasType d t a)
     _root_.Yuta.Typing.Types d.fams.sig d.module.scope.ctx u (d.module.scope.at_ (d.entry a)) :=
   _root_.Yuta.Typing.multiType d.log.tabled.table.1.tidy j p
 
-def TypedEntries (w : World) (xs : List (String × Expr)) : Prop :=
-  ∀ entry ∈ xs, ∃ g ∈ w.env.globals, g.name = entry.1 ∧
-    HasType w.env.kernel entry.2 g.binding.ty
+def TypedEntry (w : World) (entry : String × Expr) : Prop :=
+  ∃ g ∈ w.env.globals, g.name = entry.1 ∧ HasType w.env.kernel entry.2 g.binding.ty
 
-theorem TypedEntries.cons {w xs k t g} (tail : TypedEntries w xs)
-    (mem : g ∈ w.env.globals) (name : g.name = k) (typed : HasType w.env.kernel t g.binding.ty) :
-    TypedEntries w ((k,t)::xs) := by
-  intro e h
-  rcases List.mem_cons.mp h with rfl|m
-  · exact ⟨g,mem,name,typed⟩
-  · exact tail e m
-
+def TypedEntries (w : World) (xs : List (String × Expr)) := ∀ e ∈ xs, TypedEntry w e
 def AllTyped (w : World) := TypedEntries w (running w)
 
 def checkAll (w : World) : Option (Shown (AllTyped w)) :=
-  let rec loop (xs : List (String × Expr)) : Option (Shown (TypedEntries w xs)) :=
-    match xs with
-    | [] => some ⟨by simp [TypedEntries]⟩
-    | x::xs => do
-      match hfind : w.env.globals.find? (·.name == x.1) with
-      | none => none
-      | some g => do
-        let j := checkEntry w.env.kernel x.2 g.binding.ty
-        if valid : j.val then do
-          let tail ← loop xs
-          have found := List.find?_some hfind
-          return ⟨tail.proof.cons (List.mem_of_find?_eq_some hfind) (eq_of_beq found) (j.property valid)⟩
-        else none
-  loop (running w)
+  every (P := TypedEntry w) (running w) fun (k,t) _ => do
+    match found : w.env.globals.find? (·.name == k) with
+    | none => none
+    | some g =>
+      let j := checkEntry w.env.kernel t g.binding.ty
+      let ⟨valid⟩ ← sure (j.val = true)
+      have name := List.find?_some found
+      some ⟨g,List.mem_of_find?_eq_some found,eq_of_beq name,j.property valid⟩
 
 theorem certified {w : World} (h : (checkAll w).isSome = true) : AllTyped w :=
   ((checkAll w).get h).proof

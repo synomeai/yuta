@@ -4,10 +4,11 @@ import Yuta.Kernel.ComputeSoundness
 namespace Yuta.Metatheory
 open Yuta.Term
 
--- A route in the target list was already present in the source.
+/-- Recover the source argument of a parallel reduct at the same position. -/
 theorem Pars.source {xs ys} (p : Pars xs ys) {j : Nat} {y} (h : ys[j]? = some y) :
-    ∃ x, xs[j]? = some x := by
-  simpa [← Option.isSome_iff_exists,p.size] using (show ∃ x, ys[j]? = some x from ⟨_,h⟩)
+    ∃ x, xs[j]? = some x ∧ Par x y := by
+  have lt : j < xs.length := by rw [p.size]; exact (List.getElem?_eq_some_iff.mp h).choose
+  exact ⟨_,List.getElem?_eq_getElem lt,p.get (List.getElem?_eq_getElem lt) h⟩
 
 /-- A settled term is a closed normal form with respect to global names
 exactly when no choice of definitions can change it. Local indices are allowed. -/

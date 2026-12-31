@@ -6,18 +6,17 @@ def capture (h : Heap) (w : Word) : Value := (w.val,h.epoch w.val)
 variable {c : Context} {s : State} {i : Nat} {code : List Ins} {ys : List Operand}
   {x : Cell} {env : List Nat} {limit : Nat}
 
+-- A prefix can read fewer words than the complete capture list.
 theorem projections_run (d : Projections i code ys)
     (scope : Deep.Check.code limit env code = true) (zero : 0 ∈ env)
     (good : Good s.heap) (live : Resides s.heap x) (ref : Ref (view s) 0 x)
-    (size : i + code.length + 1 = x.width) (out : List Operand) :
+    (size : i + code.length < x.width) (out : List Operand) :
     ∃ t, Steps c s (tasks (code,.give out)) t [.last (.give out)] ∧
       (∀ r ∈ env, eval t (.var r) = eval s (.var r)) ∧
-      ys.map (eval t) = (x.data.drop (i+1)).map (capture s.heap) := by
+      ys.map (eval t) = ((x.data.drop (i+1)).take code.length).map (capture s.heap) := by
   induction d generalizing s env with
   | @nil i =>
-    refine ⟨s,.nil,fun _ _ => rfl,?_⟩
-    simp [Cell.width] at size
-    simp [List.drop_eq_nil_of_le (show x.data.length ≤ i+1 by omega)]
+    exact ⟨s,.nil,fun _ _ => rfl,rfl⟩
   | @cons i v code ys tail ih =>
     simp only [projection,Deep.Check.code,Deep.Check.dest,Deep.Check.newNames,
       Bool.and_eq_true,List.all_cons,List.contains_eq_mem] at scope
@@ -55,7 +54,10 @@ theorem unpack_run {f : Body} {sig : IR.Sig}
   obtain ⟨t,steps,_,vals⟩ := projections_run (c := c) d scope.1.1.2 (by simp [params])
     good live ref (by omega) ys
   refine ⟨t,⟨.give ys,by rw [eq]; exact steps,?_⟩,projections_heap d steps⟩
-  simp only [Nat.zero_add,List.drop_one] at vals
+  have all : x.data.tail.length ≤ f.code.length := by
+    simp only [Cell.width] at size
+    rw [List.length_tail]; omega
+  simp only [Nat.zero_add,List.drop_one,List.take_of_length_le all] at vals
   rw [← vals]
   exact .give
 

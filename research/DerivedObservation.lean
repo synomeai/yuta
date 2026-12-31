@@ -29,44 +29,6 @@ def observe (s : State d) (n l : Nat) : E Observation.View :=
   d.directAt whole s.2 n >>= viewAt d.families l
 
 abbrev system := History.model (observe whole) applyArg
-abbrev Key := Small (system whole)
-abbrev key := save (system whole)
-
-/-- One query runs the existing closure. No quantification over depths at runtime. -/
-def read (k : Key whole) := (reduced (system whole)).view k
-
-def advance := History.advance (observe whole) applyArg
-
-theorem exactRun : Exact (system whole) (key whole) (History.model (read whole) (advance whole)) :=
-  History.exactAdvance _ _
-
-/-- Equality here is equality of the answers at *all* finite typed probes,
-including failure on an intermediate application. -/
-theorem key_iff (x y : State d) :
-    key whole x = key whole y ↔ ∀ ps,
-      History.ask (observe whole) applyArg x ps = History.ask (observe whole) applyArg y ps :=
-  History.test _ _
-
-/-- A competing implementation can choose any carrier, even a non-quotient. -/
-theorem minimal {C : Type} (code : State d → C) (r : System C Probe (Nat → Nat → E Observation.View))
-    (h : Exact (system whole) code r) : Information.Keeps code (key whole) :=
-  fun _ _ e => lower _ h e
-
-/-- The quotient also preserves repeated application, not just one step. -/
-theorem replay (s : State d) (ps : List Probe) :
-    History.ask (read whole) (advance whole) (key whole s) ps =
-    History.ask (observe whole) applyArg s ps :=
-  History.replay _ _ s ps
-
-/-- A quotient answers all finite experiments iff its relation refines
-the behavioural equivalence. -/
-theorem decode_iff (e : Setoid (State d)) :
-    Information.Factors (History.ask (observe whole) applyArg) (Quotient.mk e) ↔
-    ∀ x y, e.r x y → key whole x = key whole y :=
-  (Information.lift_iff e _).trans
-    ⟨fun h x y r => (key_iff whole x y).mpr (congrFun (h x y r)),
-     fun h x y r => funext ((key_iff whole x y).mp (h x y r))⟩
-
 /-- Every forced distinction has a finite witness. No bound on the length
 or decision procedure for finding it is claimed. -/
 theorem required_iff (x y : State d) :
@@ -75,8 +37,8 @@ theorem required_iff (x y : State d) :
       (fun e (p : State d × State d) => Quotient.mk e p.1 ≠ Quotient.mk e p.2) (x,y) ↔
     ∃ ps, History.ask (observe whole) applyArg x ps ≠ History.ask (observe whole) applyArg y ps := by
   rw [← (Minimality.exactQuotients (system whole)).1.iff_required]
-  change key whole x ≠ key whole y ↔ _
-  rw [Ne, key_iff, Classical.not_forall]
+  change save (system whole) x ≠ save (system whole) y ↔ _
+  rw [Ne, History.test (observe whole) applyArg, Classical.not_forall]
 
 variable {t a : Expr} {u : Uses}
 
@@ -102,7 +64,7 @@ theorem fromTerm
       (∀ i, c.roots.getD i false = true ↔ used u i) ∧
       Minimality.Least (Minimality.supports d.fams d.module.scope true (d.entry t))
         (Minimality.holdsRight (S := d.module.scope)) (Minimality.rights d.module.scope u) ∧
-      (∀ n l, read whole (key whole ⟨t,c⟩) n l =
+      (∀ n l, (reduced (system whole)).view (save (system whole) ⟨t,c⟩) n l =
         (d.executeAt whole c n >>= viewAt d.families l)) ∧
       (∀ n v, d.directAt whole c n = .ok v →
         ∃ w, Holds d.fams true w (d.module.scope.at_ (d.entry t)) ∧ Native.pack w = v) := by
@@ -117,7 +79,7 @@ theorem fromTerm
 end Yuta.TypedExecution
 
 namespace Yuta.TypedExecution.Tests
-open Admission Term Surface
+open Foundation Admission Term Surface
 
 -- Same function diagnostic, different constructor after a successful probe.
 private def probe (tag : Nat) : Option Nat := do
@@ -128,13 +90,15 @@ private def probe (tag : Nat) : Option Nat := do
     let bit := Expr.fam "Bit" []
     let f := Expr.lam .once .index bit (.intro "Bit" tag [])
     let c ← d.compileCall f (.pi .once .index bit bit)
-    let k := key whole ⟨f,c⟩
-    let .error "the result is a function" := read whole k 32 32 | none
+    let k := save (system whole) ⟨f,c⟩
+    let read := (reduced (system whole)).view
+    let advance := History.advance (observe whole) applyArg
+    let .error "the result is a function" := read k 32 32 | none
     let arg := Expr.intro "Bit" 0 []
-    guard (advance whole k (arg,.univ 0)).isNone
-    let y ← advance whole k (arg,bit)
-    let .ok (.node _ j []) := read whole y 32 32 | none
-    guard (advance whole y (arg,bit)).isNone
+    guard (advance k (arg,.univ 0)).isNone
+    let y ← advance k (arg,bit)
+    let .ok (.node _ j []) := read y 32 32 | none
+    guard (advance y (arg,bit)).isNone
     return j
   else none
 
@@ -144,11 +108,6 @@ private def probe (tag : Nat) : Option Nat := do
 #print axioms enabled
 #print axioms independent
 #print axioms fromTerm
-#print axioms exactRun
-#print axioms replay
-#print axioms key_iff
-#print axioms minimal
-#print axioms decode_iff
 #print axioms required_iff
 end Yuta.TypedExecution.Tests
 
@@ -158,21 +117,18 @@ consume a term according to the function's binder. Explicit elimination and
 split have the same premises as the kernel. Constructor numbers index the
 module's declaration rows. No source tree is exposed by a successful view. -/
 namespace Yuta.DerivedObservation
-open Term Admission Surface Surface.Machine Foundation FamilyStates
-abbrev Entry := TypedExecution.State
+open Term Admission Surface Surface.Machine Foundation
+open FamilyStates hiding State
+open TypedExecution (State)
 variable {d : Kernel}
 
 /-- Inference has no external type annotation. Both judgments concern the
 same written entry, with placement on the typing side only. -/
 def Derives (d : Kernel) (t : Expr) :=
-  let S := d.module.scope
-  let D := d.fams
-  let x := d.entry t
-  fixedAt 0 t = true ∧ ∃ a u,
-    Typing.Types D.sig S.ctx (S.at_ x) a ∧
-    Admit D S true x u ∧ Typing.Budget S.frame u
+  fixedAt 0 t = true ∧ Judgment d.fams d.module.scope (d.entry t) fun ty use =>
+    ∃ a u, ty a ∧ use true u ∧ Typing.Budget d.module.scope.frame u
 
-def infer (d : Kernel) (t : Expr) : Option (Entry d) := do
+def infer (d : Kernel) (t : Expr) : Option (State d) := do
   guard (fixedAt 0 t)
   let q ← (Direct.issue d.log.tabled.table.2.ready d.module.known (d.entry t)).toOption
   return ⟨t,⟨_,rfl,q,Direct.demand q.cost,rfl⟩⟩
@@ -182,7 +138,6 @@ theorem infer_iff (d : Kernel) (t : Expr) :
   let ok := d.log.tabled.table.2.ready
   let ctx := d.module.known
   unfold Derives infer
-  dsimp only
   cases fixedAt 0 t with
   | false => simp [guard]
   | true =>
@@ -209,9 +164,9 @@ def Use.atTerm (t : Expr) : Use → Expr
   | .split m b => .split t m b
   | .elim k p m bs => .elim k p m bs t
 
-def applyUse (x : Entry d) (a : Use) := infer d (a.atTerm x.1)
+def applyUse (x : State d) (a : Use) := infer d (a.atTerm x.1)
 
-theorem enabled (x : Entry d) (a : Use) :
+theorem enabled (x : State d) (a : Use) :
     (applyUse x a).isSome = true ↔ Derives d (a.atTerm x.1) := infer_iff ..
 
 def rows (d : Kernel) := d.fams.sig.fams.flatMap fun decl =>
@@ -222,13 +177,13 @@ def makeRaw (d : Kernel) (index : Nat) (xs : Args Expr) : Option Expr := do
   guard (Iota.bits r == xs.map (·.isRight))
   return .intro k j (xs.map (Sum.elim id id))
 
-def makeTerm (d : Kernel) (index : Nat) (xs : Args (Entry d)) :=
+def makeTerm (d : Kernel) (index : Nat) (xs : Args (State d)) :=
   makeRaw d index (send (fun s => s.1) xs)
 
-def construct (d : Kernel) (index : Nat) (xs : Args (Entry d)) :=
+def construct (d : Kernel) (index : Nat) (xs : Args (State d)) :=
   (makeTerm d index xs).bind (infer d)
 
-theorem builds (index : Nat) (xs : Args (Entry d)) :
+theorem builds (index : Nat) (xs : Args (State d)) :
     (construct d index xs).isSome = true ↔
     ∃ t, makeTerm d index xs = some t ∧ Derives d t := by
   unfold construct
@@ -238,15 +193,15 @@ variable (whole : Whole d.module.items)
 
 /-- The observations are successful public data views. Depth is
 existential, so the first depth of success is not an observation. -/
-def Visible (x : Entry d) (v : Observation.View) :=
+def Visible (x : State d) (v : Observation.View) :=
   ∃ n l, TypedExecution.observe whole x n l = .ok v
 
-theorem visible_iff (x : Entry d) (v : Observation.View) :
+theorem visible_iff (x : State d) (v : Observation.View) :
     Visible whole x v ↔
     ∃ n l, (d.executeAt whole x.2 n >>= viewAt d.families l) = .ok v := by
   simp only [Visible,TypedExecution.observe,d.direct_view]
 
-theorem realized (x : Entry d) (v : Observation.View) (h : Visible whole x v) :
+theorem realized (x : State d) (v : Observation.View) (h : Visible whole x v) :
     ∃ w l, Holds d.fams true w (d.module.scope.at_ (d.entry x.1)) ∧
       viewAt d.families l (Native.pack w) = .ok v := by
   obtain ⟨n,l,e⟩ := h
@@ -258,33 +213,25 @@ theorem realized (x : Entry d) (v : Observation.View) (h : Visible whole x v) :
     rw [hit] at e
     exact ⟨w,l,hw,e⟩
 
-def language : Algebra (Entry d) Use (Observation.View → Prop) :=
+def language : Algebra (State d) Use (Observation.View → Prop) :=
   ⟨Visible whole,construct d,applyUse⟩
 abbrev Key := FamilyStates.State (language whole)
 abbrev key := encode (language whole)
-abbrev machine := compile (language whole)
 
-theorem permitted (x : Entry d) (a : Use) :
-    ((machine whole).act (key whole x) a).isSome = true ↔ Derives d (a.atTerm x.1) := by
+theorem permitted (x : State d) (a : Use) :
+    ((compile (language whole)).act (key whole x) a).isSome = true ↔ Derives d (a.atTerm x.1) := by
   rw [(correct (language whole)).act,Option.isSome_map]
   exact enabled x a
 
-theorem preserved (x : Entry d) (v : Observation.View) :
-    (machine whole).see (key whole x) v ↔ Visible whole x v := Iff.rfl
-
-theorem least {C : Type} (code : Entry d → C) (t : Algebra C Use (Observation.View → Prop))
-    (h : Preserves (language whole) code t) : Information.Keeps code (key whole) :=
-  necessary _ h
-
-abbrev Experiment (d : Kernel) := List (Action (Entry d) Use)
-def trace (x : Entry d) := History.ask (Visible whole) (next (language whole)) x
+abbrev Experiment (d : Kernel) := List (Action (State d) Use)
+def trace (x : State d) := History.ask (Visible whole) (next (language whole)) x
 
 /-- None is a rejected use. Some of the empty predicate is an accepted
 term with no observable data, e.g. a function. -/
-theorem distinction (x y : Entry d) :
+theorem distinction (x y : State d) :
     key whole x ≠ key whole y ↔ ∃ steps : Experiment d, trace whole x steps ≠ trace whole y steps := by
-  rw [Ne,FamilyStates.history,Classical.not_forall]
-  rfl
+  exact (not_congr (History.test (Visible whole) (next (language whole)) (x := x) (y := y))).trans
+    Classical.not_forall
 
 open Metatheory
 
@@ -294,7 +241,7 @@ def payloadAt (d : Kernel) (t : Expr) (v : Observation.View) :=
 
 def Data (d : Kernel) (t : Expr) := payloadAt d (d.module.scope.at_ (d.entry t))
 
-theorem data_iff (x : Entry d) (v : Observation.View) :
+theorem data_iff (x : State d) (v : Observation.View) :
     Visible whole x v ↔ Data d x.1 v := by
   have sn : SN (d.module.scope.at_ (d.entry x.1)) := by
     rw [← x.2.eq]
@@ -315,11 +262,11 @@ theorem data_iff (x : Entry d) (v : Observation.View) :
     subst w'
     exact ⟨n,l,by rw [ran n (Nat.le_refl _)]; exact (project l v).mpr h⟩
 
-def request (d : Kernel) (t : Expr) : Action (Entry d) Use → Option Expr
+def request (d : Kernel) (t : Expr) : Action (State d) Use → Option Expr
   | .other a => some (a.atTerm t)
   | .hole j l r => makeRaw d j (send (fun x => x.1) l ++ .inr t :: send (fun x => x.1) r)
 
-theorem next_eq (x : Entry d) (a : Action (Entry d) Use) :
+theorem next_eq (x : State d) (a : Action (State d) Use) :
     next (language whole) x a = (request d x.1 a).bind (infer d) := by
   cases a with
   | other => rfl
@@ -342,10 +289,10 @@ theorem inferred (d : Kernel) (t : Expr) :
   | true =>
     cases (Direct.issue d.log.tabled.table.2.ready d.module.known (d.entry t)).toOption <;> simp [guard]
 
-noncomputable def sourceNext (d : Kernel) (t : Expr) (a : Action (Entry d) Use) :=
+noncomputable def sourceNext (d : Kernel) (t : Expr) (a : Action (State d) Use) :=
   (request d t a).bind (admit d)
 
-theorem projectStep (x : Entry d) (a : Action (Entry d) Use) :
+theorem projectStep (x : State d) (a : Action (State d) Use) :
     (next (language whole) x a).map (fun s => s.1) = sourceNext d x.1 a := by
   rw [next_eq, sourceNext]
   cases request d x.1 a with
@@ -354,26 +301,26 @@ theorem projectStep (x : Entry d) (a : Action (Entry d) Use) :
 
 noncomputable def experiment (d : Kernel) := History.ask (Data d) (sourceNext d)
 
-theorem exactTrace (x : Entry d) (steps : Experiment d) :
+theorem exactTrace (x : State d) (steps : Experiment d) :
     trace whole x steps = experiment d x.1 steps := by
   exact History.mapAsk (Visible whole) (next (language whole)) (Data d) (sourceNext d)
     Sigma.fst (fun y => funext fun v => propext (data_iff whole y v))
     (projectStep whole) x steps
 
-theorem derived_iff (x y : Entry d) :
+theorem derived_iff (x y : State d) :
     key whole x = key whole y ↔ ∀ steps, experiment d x.1 steps = experiment d y.1 steps := by
-  rw [FamilyStates.history]
+  refine (History.test (Visible whole) (next (language whole)) (x := x) (y := y)).trans ?_
   change (∀ steps, trace whole x steps = trace whole y steps) ↔ _
   simp only [exactTrace]
 
 /-- The minimum is among all exact implementations of these operations
 on quotients. Every necessary distinction has a finite source witness. -/
-def exactOn (e : Setoid (Entry d)) :=
+def exactOn (e : Setoid (State d)) :=
   ∃ t, Preserves (language whole) (Quotient.mk e) t
 
-theorem required_iff (x y : Entry d) :
+theorem required_iff (x y : State d) :
     Minimality.required (exactOn whole)
-      (fun e (p : Entry d × Entry d) => Quotient.mk e p.1 ≠ Quotient.mk e p.2) (x,y) ↔
+      (fun e (p : State d × State d) => Quotient.mk e p.1 ≠ Quotient.mk e p.2) (x,y) ↔
     ∃ steps, experiment d x.1 steps ≠ experiment d y.1 steps := by
   rw [← Classical.not_forall,← derived_iff whole]
   constructor
@@ -386,13 +333,13 @@ theorem independent {t : Expr} (a b : d.Call t) :
     key whole ⟨t,a⟩ = key whole ⟨t,b⟩ :=
   (derived_iff whole _ _).mpr fun _ => rfl
 
-theorem step_iff (x : Entry d) (a : Action (Entry d) Use) :
+theorem step_iff (x : State d) (a : Action (State d) Use) :
     (next (language whole) x a).isSome = true ↔
       ∃ t, request d x.1 a = some t ∧ Derives d t := by
   rw [next_eq]
   cases request d x.1 a <;> simp [infer_iff]
 
-theorem start_iff {t a u} (h : TermOK d.fams d.module.scope (d.entry t) a u) (y : Entry d) :
+theorem start_iff {t a u} (h : TermOK d.fams d.module.scope (d.entry t) a u) (y : State d) :
     key whole ⟨t,TypedExecution.start (d := d) h⟩ = key whole y ↔
       ∀ steps, experiment d t steps = experiment d y.1 steps :=
   derived_iff whole _ _
@@ -440,7 +387,7 @@ def test {T A : Expr} (e : Hole d T A) : Experiment d :=
 /-- A typed body can still reject a particular input (type or budget).
 On success, the answer is exactly that of the placed body, including
 dependent uses of the argument under binders. -/
-theorem plug {T A : Expr} (e : Hole d T A) (x : Entry d)
+theorem plug {T A : Expr} (e : Hole d T A) (x : State d)
     (ok : Derives d (.app (client T e.val) x.1)) :
     trace whole x (test e) = some (fun v =>
       let S := d.module.scope
@@ -456,7 +403,7 @@ theorem plug {T A : Expr} (e : Hole d T A) (x : Entry d)
 
 /-- Reduction preserves the observed answer on admitted inputs. It need
 not preserve the separate usage check, so require admission on both sides. -/
-theorem plug_congr {T A : Expr} (e : Hole d T A) (x y : Entry d)
+theorem plug_congr {T A : Expr} (e : Hole d T A) (x y : State d)
     (p : Join (d.module.scope.at_ (d.entry x.1)) (d.module.scope.at_ (d.entry y.1)))
     (hx : Derives d (.app (client T e.val) x.1))
     (hy : Derives d (.app (client T e.val) y.1)) :
@@ -475,7 +422,7 @@ theorem plug_congr {T A : Expr} (e : Hole d T A) (x y : Entry d)
   exact ⟨fun ⟨w,l,r,s,t⟩ => ⟨w,l,Typing.starOf (j.symm.trans r.join) s,s,t⟩,
          fun ⟨w,l,r,s,t⟩ => ⟨w,l,Typing.starOf (j.trans r.join) s,s,t⟩⟩
 
-noncomputable def profile (T A : Expr) (x : Entry d) :=
+noncomputable def profile (T A : Expr) (x : State d) :=
   fun e : Hole d T A => experiment d x.1 (test e)
 
 /-- No extra state is needed to run every linear client. -/
@@ -487,7 +434,7 @@ theorem onKey (T A : Expr) :
 /-- Local criterion for these single-client tests to replace *all*
 finite histories, including failed operations and constructor contexts. -/
 theorem complete_iff (T A : Expr) :
-    (∀ x y : Entry d, profile T A x = profile T A y ↔ key whole x = key whole y) ↔
+    (∀ x y : State d, profile T A x = profile T A y ↔ key whole x = key whole y) ↔
     Stable (system (language whole)) (Information.indist (profile (d := d) T A)).r := by
   have known : Information.Keeps (key whole) (profile T A) :=
     Information.Factors.keeps (onKey whole T A)
@@ -496,9 +443,9 @@ theorem complete_iff (T A : Expr) :
 
 theorem required_client {T A : Expr}
     (s : Stable (system (language whole)) (Information.indist (profile (d := d) T A)).r)
-    (x y : Entry d) :
+    (x y : State d) :
     Minimality.required (exactOn whole)
-      (fun e (p : Entry d × Entry d) => Quotient.mk e p.1 ≠ Quotient.mk e p.2) (x,y) ↔
+      (fun e (p : State d × State d) => Quotient.mk e p.1 ≠ Quotient.mk e p.2) (x,y) ↔
     ∃ e : Hole d T A, trace whole x (test e) ≠ trace whole y (test e) := by
   rw [required_iff,← Classical.not_forall,← derived_iff whole,
     ← (complete_iff whole T A).mpr s x y,funext_iff,← Classical.not_forall]
@@ -536,7 +483,7 @@ private def sample : Option (List Bool) := do
     let tag := fun s => match TypedExecution.observe w s 64 64 with
       | .ok (.node _ j []) => some j
       | _ => none
-    let act := fun s a => (machine w).act (key w s) a
+    let act := fun s a => (compile (language w)).act (key w s) a
     let xf ← applyUse f (.argument z)
     let xg ← applyUse g (.argument z)
     let neg := Use.elim "Bit" [[],[]] (.lam .many .index bit bit) [o,z]
@@ -559,7 +506,7 @@ private def sample : Option (List Bool) := do
       tag y == some 1, (act x neg).isSome,
       (act x (.elim "Bit" [[],[]] (.lam .many .index bit bit) [o])).isNone,
       (construct d row [.inr x]).isNone,(construct d row [.inl a.1]).isNone,
-      ((machine w).build row [.inr (key w a)]).isSome,
+      ((compile (language w)).build row [.inr (key w a)]).isSome,
       (match TypedExecution.observe w b 64 64 with
         | .ok (.node k 1 [.node l 0 []]) => k == name && l == name
         | _ => false),tag unpacked == some 1,

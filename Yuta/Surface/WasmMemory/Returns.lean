@@ -30,17 +30,8 @@ theorem tag_return (g : Good s.heap) (d : openTag s v r ws = .ok t)
     rintro rfl; cases width
 
 theorem assign_other {ds : List Nat} {ys : List Value} (ne : r ∉ ds) :
-    (assign s ds ys).val r = s.val r := by
-  induction ds generalizing s ys with
-  | nil => rfl
-  | cons v vs ih =>
-    simp at ne
-    cases ys with
-    | nil => rfl
-    | cons x xs =>
-      change (assign (bind s v x.1 x.2) vs xs).val r = _
-      rw [ih ne.2]
-      exact put_ne ne.1 _ _
+    (assign s ds ys).val r = s.val r :=
+  congrArg Prod.fst (assign_source (s := s) (vs := ys) ne)
 
 theorem ptr_return (unpack : Unpack c.invoke) {req : Request} {xs : List Operand}
     {ds : List Nat} (ne : r ∉ ds) (get : request s r xs = .ok req)

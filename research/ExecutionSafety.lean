@@ -9,17 +9,6 @@ namespace Yuta.Metatheory.Execution
 open Yuta.Term
 variable {d : Env} {a t u : Expr} {n k m : Nat} {v : Yuta.Observation.View}
 
-private theorem fieldsMore {i j}
-    (ih : ∀ {x y}, Yuta.Observation.payload d i x = .ok y → Yuta.Observation.payload d j x = .ok y)
-    {xs ys} (h : List.mapM (Yuta.Observation.payload d i) xs = .ok ys) :
-    List.mapM (Yuta.Observation.payload d j) xs = .ok ys := by
-  induction xs generalizing ys with
-  | nil => exact h
-  | cons x xs rec =>
-    simp only [List.mapM_cons,bindOK,pureOK] at h ⊢
-    obtain ⟨_,p,_,q,rfl⟩ := h
-    exact ⟨_,ih p,_,rec q,rfl⟩
-
 theorem payloadMore (h : Yuta.Observation.payload d k t = .ok v) (le : k ≤ n) :
     Yuta.Observation.payload d n t = .ok v := by
   induction k generalizing t v n with
@@ -35,7 +24,7 @@ theorem payloadMore (h : Yuta.Observation.payload d k t = .ok v) (le : k ≤ n) 
         cases s <;> try contradiction
         simp only [Yuta.Observation.payload,bindOK,pureOK] at h ⊢
         obtain ⟨_,p,rfl⟩ := h
-        exact ⟨_,fieldsMore go p,rfl⟩
+        exact ⟨_,mapMore go p,rfl⟩
       case intro key tag xs =>
         rw [Yuta.Observation.payload,bindOK] at h ⊢
         obtain ⟨f,e,p⟩ := h
@@ -46,7 +35,7 @@ theorem payloadMore (h : Yuta.Observation.payload d k t = .ok v) (le : k ≤ n) 
           · rename_i len
             simp only [len,ite_true,bindOK,pureOK] at p ⊢
             obtain ⟨_,b,rfl⟩ := p
-            exact ⟨_,fieldsMore go b,rfl⟩
+            exact ⟨_,mapMore go b,rfl⟩
           · contradiction
         · contradiction
 

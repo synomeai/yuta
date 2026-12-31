@@ -14,9 +14,7 @@ open YutaUsage (Grant)
 theorem marksCons (b : Binder) (g : Ctx) : marks (b::g) = under b.mode (marks g) := by
   funext i; cases i <;> simp [marks,under]
 
-inductive Given (d : Sig) (g : Ctx) : List Grant → List Expr → Prop where
-  | nil : Given d g [] []
-  | cons : Gives d g m x → Given d g ms xs → Given d g (m::ms) (x::xs)
+abbrev Given (d : Sig) (g : Ctx) := Paired (Gives d g)
 
 inductive Shown (D : Fams) : Ctx → Expr → Prop where
   | univ : Shown D g (.univ l)
@@ -54,10 +52,8 @@ theorem Gives.sub {s} (w : Moved D s g h) {m x} (a : Gives D.sig g m x) :
     Gives D.sig h m (run s x) := fun on => (a on).sub w.images
 
 theorem Given.sub {s} (w : Moved D s g h) {ms xs} (a : Given D.sig g ms xs) :
-    Given D.sig h ms (xs.map (run s)) := by
-  induction a with
-  | nil => exact .nil
-  | cons x _ ih => exact .cons (x.sub w) ih
+    Given D.sig h ms (xs.map (run s)) :=
+  a.mapRight (run s) (Gives.sub w)
 
 theorem Filled.sub {s} (w : Moved D s g h) {ns xs} (a : Filled D.sig g ns xs) :
     Filled D.sig h ns (xs.map (run s)) := by
@@ -223,26 +219,9 @@ theorem Shown.change {t} (ok : Ready D.sig) (a : Shown D g t) (j : Has D.sig g t
 
 /-! ## Reduction -/
 
-theorem Given.append {ms ns xs ys} (a : Given D.sig g ms xs) (b : Given D.sig g ns ys) : Given D.sig g (ms++ns) (xs++ys) := by
-  induction a with
-  | nil => exact b
-  | cons x _ ih => exact .cons x ih
-
-theorem Given.drop {ms xs} (a : Given D.sig g ms xs) : ∀ n, Given D.sig g (ms.drop n) (xs.drop n) := by
-  induction a with
-  | nil => intro n; simp; exact .nil
-  | cons x r ih => intro n; cases n with
-    | zero => exact .cons x r
-    | succ n => simpa using ih n
-
 theorem Given.free {ms xs} (a : ∀ m ∈ ms, m ≠ .copied) (len : xs.length = ms.length) : Given D.sig g ms xs := by
-  induction ms generalizing xs with
-  | nil => cases xs <;> first | exact .nil | simp at len
-  | cons m ms ih =>
-    cases xs with
-    | nil => simp at len
-    | cons x xs =>
-      exact .cons (fun e => absurd e (a m (List.mem_cons_self ..))) (ih (fun m h => a m (List.mem_cons_of_mem _ h)) (by simpa using len))
+  refine Paired.iff_zip.mpr ⟨len.symm,fun p hp e => ?_⟩
+  exact absurd e (a _ (List.of_mem_zip hp).1)
 
 theorem Gives.step {m x y} (a : Gives D.sig g m x) (p : Par x y) : Gives D.sig g m y := fun e => (a e).step (.cons p .refl)
 
@@ -253,10 +232,8 @@ theorem Given.step {ms xs ys} (a : Given D.sig g ms xs) (p : Pars xs ys) : Given
 
 theorem Filled.step {ns xs ys} (a : Filled D.sig g ns xs) (p : Pars xs ys) : Filled D.sig g ns ys := by
   intro i m y e
-  have l : i < xs.length := by rw [p.size]; exact (List.getElem?_eq_some_iff.mp e).choose
-  obtain ⟨z,e',q⟩ := p.get (List.getElem?_eq_getElem l)
-  rw [e] at e'; cases e'
-  exact (a i m _ (List.getElem?_eq_getElem l)).step (.cons q .refl)
+  obtain ⟨_,src,q⟩ := p.source e
+  exact (a i m _ src).step (.cons q .refl)
 
 theorem plugTyped {d : Sig} {b : Binder} {x} (ty : Types d g x b.ty) : Maps d (plug [x]) (b::g) g := by
   exact Maps.single ty
@@ -388,11 +365,9 @@ theorem formedOn (w : Formed D.sig g) {b : Binder} (ty : TypeOf D.sig g b.ty) : 
 
 theorem parsAll {xs ys : List Expr} {Q : Expr → Prop} (p : Pars xs ys) (h : ∀ x ∈ xs, ∀ y, Par x y → Q y) : ∀ y ∈ ys, Q y := by
   intro y mem
-  obtain ⟨i,l,rfl⟩ := List.getElem_of_mem mem
-  have l' : i < xs.length := by rw [p.size]; exact l
-  obtain ⟨z,e,q⟩ := p.get (List.getElem?_eq_getElem l')
-  rw [List.getElem?_eq_getElem l] at e; cases e
-  exact h _ (List.getElem_mem l') _ q
+  obtain ⟨_,hit⟩ := List.mem_iff_getElem?.mp mem
+  obtain ⟨_,src,q⟩ := p.source hit
+  exact h _ (List.mem_of_getElem? src) _ q
 
 /-- One parallel step keeps the evidence. -/
 theorem parallelShown (ok : Ready D.sig) (plain : Plain D.sig) {t} (a : Shown D g t) :

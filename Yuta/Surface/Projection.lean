@@ -16,11 +16,7 @@ theorem project_instantiate (hit : d.project? t a = some z) (s : Sub) :
       (run s (d.module.scope.at_ (d.entry t)),run s (d.module.scope.at_ (d.entry a))) := by
   obtain ⟨_,j,e⟩ := (d.withChecked_iff t a _).mp hit
   cases e
-  obtain ⟨⟨_,ty⟩,_,_,body⟩ := j
-  let m := d.module.scope.roots (d.entry t) (d.entry a)
-  exact Prod.ext (body.typed.factor (m := m) s (fun i bit => by
-    simp [m,Scope.roots,Nat.testBit_or,bit]))
-    (ty.factor (m := m) s (fun i bit => by simp [m,Scope.roots,Nat.testBit_or,bit]))
+  exact j.instantiate s
 
 theorem project_compute (hit : d.project? t a = some z) (s : Sub) (fuel : Nat) :
     computeAt fuel (z.instantiate s).1 =

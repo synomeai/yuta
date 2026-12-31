@@ -3,8 +3,7 @@ import Yuta.Surface.Here
 namespace Surface.Reread
 open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
 open _root_.Yuta.Typing (Sig Declared Decl)
-open Yuta.Admission.Many (erase)
-open Yuta.Admission.Moves (Even El Ty Vals Shut Ev Tells)
+open Yuta.Admission.Moves (El Ty Vals Shut Ev Tells)
 
 variable {hs : Hints} {s : Sig} {M : Marks} {all : List Spec} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
 variable (D : Declared s) (full : s.holes = []) {n : Nat}
@@ -32,16 +31,8 @@ theorem tagInfo {k k' ix i xs inst b f} (H : Here s M L θ v c) (j : Is s (One �
   refine ⟨key,?_⟩
   obtain ⟨row,tag,_,re⟩ := S.row shown tag
   have land := Ev.back re land
-  cases b' : inst.ctors.any (·.2 == i) with
-  | true =>
-    obtain ⟨⟨x,t⟩,m,e⟩ := List.any_eq_true.mp b'
-    cases eq_of_beq e; exact ⟨x,m⟩
-  | false =>
-    exfalso
-    obtain ⟨p,l,a,l',b,h1,h2,ne⟩ := H.made.known.sorted k b f ix inst i row at_ hi tag b'
-    have := land.get (i := p) (by simp [h1]; rfl) (by simp [h2]; rfl)
-    simp only [Yuta.Admission.Moves.Ev,SigMap.act,List.map_nil,Yuta.Term.subst,mapVars,erase] at this
-    exact ne (Yuta.Admission.Moves.Even.ofIntro this).2.1
+  obtain ⟨⟨x,t⟩,m,e⟩ := List.any_eq_true.mp (H.made.known.sorted.tag at_ tag land hi)
+  cases eq_of_beq e; exact ⟨x,m⟩
 
 /-- What fits was made in some case. -/
 theorem fittingRun {α β : Type} {f : α → R β} (kf : ∀ x, Keeps (f x)) : ∀ {xs : List α} {c rs d}, fitting xs f v c = .ok (rs,d) →

@@ -66,7 +66,7 @@ theorem Saturated.candidate_iff {P Q : Rel ι} (p : Saturated P) (q : Logical.Tu
 
 /-- One side of a list of tuples. -/
 abbrev row (i : ι) (xs : List (Tup ι)) := xs.map (· i)
-def Meets (xs ys : List (Tup ι)) := ∀ i, Each Conv.eq ((row i xs).map erase) ((row i ys).map erase)
+def Meets (xs ys : List (Tup ι)) := ∀ i, Paired Conv.eq ((row i xs).map erase) ((row i ys).map erase)
 
 /-- `xs` in front of `s`, the first for variable 0. -/
 def over (s : Sub) : List Expr → Sub

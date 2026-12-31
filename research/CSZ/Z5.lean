@@ -5,24 +5,15 @@ namespace Z5
 variable {X Y Z W I B : Type}
 
 abbrev Pred (A : Type) := A → Prop
-abbrev Rel := Yuta.B6.Policy.Relation
+open Yuta.Relational
 
 -- The strongest pointwise envelope. Equality precisely when allowed
 -- individual observations suffice, even for a restricted implementation space.
-def hull (obs : Rel I B) (P : Pred I) (b : B) := ∃ i, P i ∧ obs i b
-def only (obs : Rel I B) (Q : Pred B) (i : I) := ∀ b, obs i b → Q b
-
-theorem adj (obs : Rel I B) (P : Pred I) (Q : Pred B) :
-    (∀ b, hull obs P b → Q b) ↔ ∀ i, P i → only obs Q i := by
-  constructor
-  · exact fun h i hi b hb => h b ⟨i,hi,hb⟩
-  · rintro h b ⟨i,hi,hb⟩; exact h i hi b hb
-
 theorem localizable (obs : Rel I B) (P : Pred I) :
-    (∃ Q, ∀ i, P i ↔ only obs Q i) ↔ ∀ i, only obs (hull obs P) i → P i := by
+    (∃ Q, ∀ i, P i ↔ box obs Q i) ↔ ∀ i, box obs (image obs P) i → P i := by
   constructor
   · rintro ⟨Q,e⟩ i h
-    exact (e i).mpr fun b hb => (adj obs P Q).mpr (fun j => (e j).mp) b (h b hb)
+    exact (e i).mpr fun b hb => (adjunction obs P Q).mpr (fun j => (e j).mp) b (h b hb)
   · exact fun h => ⟨_,fun i => ⟨fun hi b hb => ⟨i,hi,hb⟩,h i⟩⟩
 
 -- Any family of constraints is a predicate. Restricting the language matters.
@@ -37,7 +28,7 @@ structure Contract (X Y : Type) where
   allow : Rel X Y
 
 namespace Contract
-open Yuta.B6.Policy (wp enabledAt chain guardNeeded)
+open Yuta.B6.Policy (wp enabledAt guardNeeded)
 def ok (s : Contract X Y) (r : Rel X Y) :=
   ∀ x, s.req x → wp r (s.allow x) x
 def feasible (s : Contract X Y) := ∀ x, s.req x → enabledAt s.allow x
@@ -68,12 +59,12 @@ theorem refinement (s t : Contract X Y) (f : s.feasible) :
     exact ⟨(hr x hi).1,fun j hj => k j ((hr x hi).2 j hj)⟩
 
 def link (s : Contract X Y) (t : Contract Y Z) : Contract X Z :=
-  ⟨fun x => s.req x ∧ ∀ y, s.allow x y → t.req y, chain s.allow t.allow⟩
+  ⟨fun x => s.req x ∧ ∀ y, s.allow x y → t.req y, seq s.allow t.allow⟩
 
 theorem compose {s : Contract X Y} {t : Contract Y Z} {r : Rel X Y} {u : Rel Y Z}
-    (a : s.ok r) (b : t.ok u) : (s.link t).ok (chain r u) := by
+    (a : s.ok r) (b : t.ok u) : (s.link t).ok (seq r u) := by
   rintro x ⟨hx,safe⟩
-  refine ((guardNeeded r u x (chain s.allow t.allow x)).mp ?_).1
+  refine ((guardNeeded r u x (seq s.allow t.allow x)).mp ?_).1
   obtain ⟨enabled,post⟩ := a x hx
   refine ⟨enabled,fun y hy => ?_⟩
   obtain ⟨runs,result⟩ := b y (safe y (post y hy))

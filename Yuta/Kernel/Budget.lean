@@ -60,6 +60,13 @@ theorem fits_iff {m : Grant} {x : D} : Fits m x ↔ ∀ c, Small (x.get c) (m.we
     generalize x.get 1 = b
     cases a <;> cases b <;> decide
 
+/-- Runtime demand is exact at zero and one, independently of the logical allowance. -/
+theorem _root_.YutaUsage.Fits.runtimeExact {m : Grant} {d : D} {q : Q} (ok : Fits m d)
+    (e : m.runtime = q) (finite : q ≠ .many := by decide) : d.get 1 = q := by
+  have h := (small_iff ..).mp (fits_iff.mp ok 1)
+  rw [Grant.runtime_eq,e] at h
+  exact h.resolve_right finite
+
 theorem self (u : Uses) : Within u u := fun _ _ => ⟨Nat.le_refl _,fun _ => rfl⟩
 theorem trans (a : Within u v) (b : Within v w) : Within u w :=
   fun i c => Small.trans (a i c) (b i c)

@@ -130,10 +130,16 @@ theorem accessible {q : Query} (h : Succeeds (old n q)) : Acc Child q := by
     rw [unfoldOld] at h
     exact .intro q fun child smaller => ih (smaller n h)
 
-def Answer (q : Query) :=
-  {x : Out q // ∀ n, Succeeds (old n q) → old n q = .ok x}
+/-- A direct answer agrees with every successful bounded observation.
+The result type may depend on the request, as it does for readback. -/
+abbrev Answer {Q : Type} {O : Q → Type} (run : Nat → (q : Q) → E (O q)) (q : Q) :=
+  {x : O q // ∀ i, Succeeds (run i q) → run i q = .ok x}
 
-def walk (root : Query) (recur : ∀ q, Child q root → Answer q)
+theorem Answer.agrees {Q : Type} {O : Q → Type} {run : Nat → (q : Q) → E (O q)}
+    {q : Q} (a : Answer run q) (i : Nat) {v} (h : run i q = .ok v) : a.val = v :=
+  Except.ok.inj ((a.property i ⟨_,h⟩).symm.trans h)
+
+def walk (root : Query) (recur : ∀ q, Child q root → Answer old q)
     (p : Plan α) (needed : ∀ n, Succeeds (test n (body root)) → Succeeds (test n p)) :
     {x : α // ∀ n, Succeeds (test n (body root)) → test n p = .ok x} :=
   match p with
@@ -171,8 +177,8 @@ theorem wf : WellFounded smaller := by
 theorem noZero {q} : ¬ Succeeds (old 0 q) := by
   rintro ⟨v,hv⟩; cases q <;> contradiction
 
-def solve (r : Ready) : Answer r.val :=
-  wf.fix (C := fun s => Answer s.val) (fun s recCall =>
+def solve (r : Ready) : Answer old r.val :=
+  wf.fix (C := fun s => Answer old s.val) (fun s recCall =>
     let q := s.val
     let a := walk q (fun child lt => recCall ⟨child,s.property.inv lt⟩ lt) (body q) (fun _ h => h)
     ⟨a.val,by
@@ -193,7 +199,7 @@ def normalize (t : Expr) (sn : Yuta.Metatheory.SN t) : Expr :=
 
 theorem agrees {t u m} (sn : Yuta.Metatheory.SN t) (h : computeAt m t = .ok u) :
     normalize t sn = u :=
-  Except.ok.inj (((execute (.normalize t) (ready sn)).property (m+1) ⟨u,h⟩).symm.trans h)
+  (execute (.normalize t) (ready sn)).agrees (m+1) h
 
 #print axioms agrees
 end Yuta.Decision.Direct

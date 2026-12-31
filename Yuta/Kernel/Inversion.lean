@@ -103,39 +103,9 @@ end Yuta.Typing
 
 namespace Yuta.Metatheory
 open Yuta.Term
-theorem headPar {t u} (h : step t = some u) : Par t u := by
-  cases t <;> try contradiction
-  case app f x =>
-    cases f <;> try contradiction
-    cases h; exact .beta (.same _) (.same _)
-  case split x m t =>
-    cases x <;> try contradiction
-    cases h; exact .pair (.same _) (.same _) (.same _)
-  case elim key p m bs x =>
-    cases x <;> try contradiction
-    case intro k j xs =>
-      by_cases e : key = k
-      · subst k
-        cases a : bs[j]? with
-        | none => simp [step,guard,a] at h
-        | some b =>
-          cases r : p[j]? with
-          | none => simp [step,guard,a,r] at h
-          | some bits =>
-            by_cases len : bits.length = xs.length
-            · rw [dispatch a r len] at h
-              cases h; exact .iota (.same _) (.same _) (.same _) a r len
-            · simp [step,guard,a,r,len] at h; contradiction
-      · simp [step,guard,e] at h; contradiction
-
-def Chain (xs ys : List Expr) := ∀ F : List Expr → Expr,
-    (∀ {u v}, Pars u v → Par (F u) (F v)) → Star (F xs) (F ys)
 
 namespace Compute
-theorem Stars.refl (xs) : Stars xs xs := by
-  induction xs with
-  | nil => exact .nil
-  | cons _ _ ih => exact .cons .refl ih
+theorem Stars.refl (xs) : Stars xs xs := Paired.refl (fun _ => .refl) xs
 
 theorem Stars.prepend {xs ys zs} (h : Pars xs ys) (s : Stars ys zs) : Stars xs zs := by
   induction xs generalizing ys zs with
@@ -144,53 +114,88 @@ theorem Stars.prepend {xs ys zs} (h : Pars xs ys) (s : Stars ys zs) : Stars xs z
     cases h with
     | cons a b => cases s with | cons p q => exact .cons (.cons a p) (ih b q)
 
-theorem Stars.get {xs ys : List Expr} (h : Stars xs ys) {j : Nat} {x} (e : xs[j]? = some x) : ∃ y, ys[j]? = some y ∧ Star x y := by
-  induction h generalizing j with
-  | nil => simp at e
-  | cons a _ ih =>
-    cases j with
-    | zero => simp at e; subst x; exact ⟨_,rfl,a⟩
-    | succ j => exact ih e
 end Compute
 
-/-- A family keeps its name and each index reduces to the corresponding index. -/
-theorem Star.famIndices {key xs t} (p : Star (.fam key xs) t) :
-    ∃ ys, t = .fam key ys ∧ Compute.Stars xs ys := by
-  generalize e : Expr.fam key xs = z at p
+/-- A head preserved by parallel steps is preserved along the whole path,
+with a reduction path for each argument in its original position. -/
+private theorem argumentPaths (F : List Expr → Expr)
+    (step : ∀ {xs t}, Par (F xs) t → ∃ ys, t = F ys ∧ Pars xs ys)
+    {xs t} (p : Star (F xs) t) : ∃ ys, t = F ys ∧ Compute.Stars xs ys := by
+  generalize e : F xs = z at p
   induction p generalizing xs with
   | refl => exact ⟨_,e.symm,.refl _⟩
   | cons h _ ih =>
+    subst e
+    obtain ⟨_,rfl,r⟩ := step h
+    obtain ⟨_,eq,u⟩ := ih rfl
+    exact ⟨_,eq,u.prepend r⟩
+
+theorem Star.famIndices {key xs t} (p : Star (.fam key xs) t) :
+    ∃ ys, t = .fam key ys ∧ Compute.Stars xs ys :=
+  argumentPaths (.fam key) (by intro _ _ h; cases h with | fam r => exact ⟨_,rfl,r⟩) p
+
+theorem Star.introFields {key j xs t} (p : Star (.intro key j xs) t) :
+    ∃ ys, t = .intro key j ys ∧ Compute.Stars xs ys :=
+  argumentPaths (.intro key j) (by intro _ _ h; cases h with | intro r => exact ⟨_,rfl,r⟩) p
+
+theorem Star.packParts {s x y t} (p : Star (.pack s x y) t) :
+    ∃ s' x' y', t = .pack s' x' y' ∧ Star s s' ∧ Star x x' ∧ Star y y' := by
+  generalize e : Expr.pack s x y = z at p
+  induction p generalizing s x y with
+  | refl => exact ⟨_,_,_,e.symm,.refl,.refl,.refl⟩
+  | cons h _ ih =>
     cases e
     cases h with
-    | fam r =>
-      obtain ⟨_,eq,u⟩ := ih rfl
-      exact ⟨_,eq,u.prepend r⟩
+    | pack a b c =>
+      obtain ⟨_,_,_,eq,p,q,r⟩ := ih rfl
+      exact ⟨_,_,_,eq,.cons a p,.cons b q,.cons c r⟩
 
-theorem Join.fam {key xs ys} (p : Join (.fam key xs) (.fam key ys)) (m) :
-    Join (apps m xs) (apps m ys) := by
-  obtain ⟨_,s,t⟩ := p
-  obtain ⟨_,rfl,l⟩ := s.famIndices
-  obtain ⟨_,f,u⟩ := t.famIndices
-  cases f
-  exact ⟨_,l.under (apps m) (fun p => (Par.same m).spine p),
-    u.under (apps m) (fun p => (Par.same m).spine p)⟩
+end Yuta.Metatheory
 
+namespace Yuta.Typing
+open Yuta.Term Yuta.Metatheory Expr
+
+/-! ## Lists that join -/
+
+/-- Two argument lists with a common reduct. -/
+abbrev Meet := Paired Join
+
+-- Keep the specialized relation on results used by transitivity and substitution.
+theorem Meet.append {xs ys us vs} (h : Meet xs ys) (k : Meet us vs) : Meet (xs ++ us) (ys ++ vs) :=
+  Paired.append h k
+theorem Meet.reverse {xs ys} (h : Meet xs ys) : Meet xs.reverse ys.reverse := Paired.reverse h
+theorem Meet.take {xs ys} (h : Meet xs ys) (n) : Meet (xs.take n) (ys.take n) := Paired.take h n
+
+theorem Meet.refl (xs) : Meet xs xs := Paired.refl Join.refl xs
+theorem Meet.symm {xs ys} (h : Meet xs ys) : Meet ys xs := Paired.symm Join.symm h
+theorem Meet.trans {xs ys zs} (h : Meet xs ys) (k : Meet ys zs) : Meet xs zs :=
+  Paired.trans Join.trans h k
+
+theorem Pars.meet {xs ys} (h : Pars xs ys) : Meet xs ys :=
+  h.mono Par.join
+
+theorem starFam {xs t key} (h : Star (.fam key xs) t) : ∃ ys, t = .fam key ys ∧ Meet xs ys := by
+  obtain ⟨ys,e,p⟩ := h.famIndices
+  exact ⟨ys,e,p.mono StepsOf.join⟩
+
+theorem Meet.of {k l xs ys} (h : Join (.fam k xs) (.fam l ys)) : k = l ∧ Meet xs ys := by
+  obtain ⟨_,a,b⟩ := h
+  obtain ⟨zs,rfl,p⟩ := starFam a
+  obtain ⟨ws,e,q⟩ := starFam b
+  cases e
+  exact ⟨rfl,p.trans q.symm⟩
+
+theorem Meet.apps {xs ys} (h : Meet xs ys) (t : Expr) : Join (apps t xs) (apps t ys) :=
+  Join.ofArgs h (Yuta.Term.apps t) fun p => (Par.same t).spine p
+
+end Yuta.Typing
+
+namespace Yuta.Metatheory
+open Yuta.Term
 variable {d : Env} {g : Ctx} {a b t u : Expr}
 
 theorem Join.plugBoth (p : Join a b) (xs) : Join (Yuta.Term.subst xs a) (Yuta.Term.subst xs b) := by
   rw [← runPlug]; exact p.runBoth _
-
-theorem Pars.reverse {xs ys} (p : Pars xs ys) : Pars xs.reverse ys.reverse := by
-  have snoc : ∀ {xs ys x y}, Pars xs ys → Par x y → Pars (xs ++ [x]) (ys ++ [y]) := by
-    intro xs ys x y l h
-    induction xs generalizing ys with
-    | nil => cases l; exact .cons h .nil
-    | cons _ _ ih => cases l with | cons a b => exact .cons a (ih b)
-  induction xs generalizing ys with
-  | nil => cases p; exact .nil
-  | cons _ _ ih =>
-    cases p with
-    | cons a b => rw [List.reverse_cons,List.reverse_cons]; exact snoc (ih b) a
 
 theorem Par.exposed (h : Par t u) (s) : Par (exposePair s t) (exposePair s u) := by
   rw [exposePair_run]; exact h.sub (fun _ => .same _)

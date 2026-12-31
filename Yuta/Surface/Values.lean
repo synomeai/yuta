@@ -1,13 +1,16 @@
 import Yuta.Surface.Image
 import Yuta.Kernel.Placed
 
+open Yuta (Paired)
+
 /-! Kernel equalities and constructor marks used by the reader. -/
 namespace Yuta.Admission.Moves
 open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
-open Many (erase eraseSub Each)
+open Many (erase eraseSub)
 
 /-! ### Equal types have equal parts -/
 
+theorem Ev.ofJoin {t u} (h : Join t u) : Ev t u := Even.of (Many.eraseJoin h)
 theorem Ev.app {t u x y} (h : Ev t u) (k : Ev x y) : Ev (.app t x) (.app u y) := by
   simp only [Ev,erase] at *; exact h.app k
 theorem Ev.inst {a b x y} (h : Ev a b) (k : Ev x y) : Ev (Yuta.Term.subst [x] a) (Yuta.Term.subst [y] b) := by
@@ -18,12 +21,12 @@ theorem Ev.ofPi {k b k' b' a a' t t'} (h : Ev (.pi k b a t) (.pi k' b' a' t')) :
   simp only [Ev,erase] at *; exact h.pi
 theorem Ev.ofSigma {k b k' b' a a' t t'} (h : Ev (.sigma k b a t) (.sigma k' b' a' t')) : Ev a a' ∧ Ev t t' := by
   simp only [Ev,erase] at *; exact h.sigma
-theorem Ev.ofFam {k l xs ys} (h : Ev (.fam k xs) (.fam l ys)) : k = l ∧ Each Ev xs ys := by
-  simp only [Ev,erase] at h; exact h.ofFam.imp_right (Many.mapEach (E := Even) (f := erase))
-theorem Ev.ofIntro {k l i j xs ys} (h : Ev (.intro k i xs) (.intro l j ys)) : k = l ∧ i = j ∧ Each Ev xs ys := by
+theorem Ev.ofFam {k l xs ys} (h : Ev (.fam k xs) (.fam l ys)) : k = l ∧ Paired Ev xs ys := by
+  simp only [Ev,erase] at h; exact h.ofFam.imp_right ((Paired.map_iff (F := Even) (f := erase)).mp)
+theorem Ev.ofIntro {k l i j xs ys} (h : Ev (.intro k i xs) (.intro l j ys)) : k = l ∧ i = j ∧ Paired Ev xs ys := by
   simp only [Ev,erase] at h
   obtain ⟨a,b,c⟩ := h.ofIntro
-  exact ⟨a,b,Many.mapEach (E := Even) (f := erase) c⟩
+  exact ⟨a,b,(Paired.map_iff (F := Even) (f := erase)).mp c⟩
 theorem Ev.ofPack {S x y S' x' y'} (h : Ev (.pack S x y) (.pack S' x' y')) : Ev x x' ∧ Ev y y' := by
   simp only [Ev,erase] at h
   obtain ⟨_,l,r⟩ := h
@@ -43,7 +46,7 @@ end Yuta.Admission.Moves
 namespace Surface.Reread
 open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
 open _root_.Yuta.Typing (Sig Declared Decl)
-open Yuta.Admission.Many (erase eraseSub Each)
+open Yuta.Admission.Many (erase eraseSub)
 open Yuta.Admission.Moves (Even El Ty Vals Shut Ev First indicesAt fieldsAt resultAt raisesPlug)
 
 /-- What the kernel's names stand for in the source. -/

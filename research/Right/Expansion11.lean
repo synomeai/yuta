@@ -153,7 +153,7 @@ theorem TableOK.push {g : Yuta.Term.Entry} {t} (p : TableOK w defs) (h : Entries
       cases e
       exact (red n).trans (expansion p.names t n).1
     · exact p.names k u e n
-  · exact p.typed.cons mem rfl (expanded p.names j)
+  · exact List.forall_mem_cons.mpr ⟨⟨g,mem,rfl,expanded p.names j⟩,p.typed⟩
 
 theorem runningOK (ok : TableOK w w.defs) (h : Entries w) : TableOK w (running w) := by
   unfold running

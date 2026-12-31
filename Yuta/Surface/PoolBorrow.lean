@@ -31,7 +31,7 @@ def has (D : Schema) (Γ : List Fact) (k : IR.Kind) (x : Operand) :
     | _ => throw "constant kind"
 
 def args (D : Schema) (Γ : List Fact) (ks : List IR.Kind) (xs : List Operand) :
-    Except String (Evidence (Surface.Paired (Has D Γ) ks xs)) :=
+    Except String (Evidence (Yuta.Paired (Has D Γ) ks xs)) :=
   match ks,xs with
   | [],[] => pure ⟨.nil⟩
   | k::ks,x::xs => do

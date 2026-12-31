@@ -32,7 +32,7 @@ variable {M N : Model}
 theorem Entry.tame (e : Entry M T k f N) : Yuta.Typing.Tame (Yuta.Metatheory.Small N) :=
   ⟨fun h => h.join e.spec.good,fun h => h.unique e.spec.good,(Yuta.Metatheory.smallTame e.spec.good).candidate⟩
 
-theorem fineZero (I : Rel) (f : Family) : Fine 0 I f [] = Args I [] (f.indices.map Binder.index) := by
+theorem fineZero (I : ReadingOf Expr) (f : Family) : Fine 0 I f [] = Args I [] (f.indices.map Binder.index) := by
   funext xs
   simp [Fine,show Meet [] [] from .nil]
 

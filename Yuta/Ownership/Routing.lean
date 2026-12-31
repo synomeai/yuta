@@ -30,28 +30,18 @@ example : (demands.map fun d => modes.map fun m => decide (Fits m d)) =
      [false,false,false,false,false,true,true],
      [false,false,false,false,false,true,false]] := by decide
 
-theorem runtimeOnce {m : Grant} {d : D} (ok : Fits m d) (one : m.runtime = .once) :
-    d.get 1 = .once := by
-  have h := (Usage.fits_iff.mp ok 1)
-  rw [Grant.runtime_eq,one] at h
-  exact h.2 (by decide)
-
-theorem single {d : D} (ok : Fits lin d) : d.get 1 = .once := by
-  exact runtimeOnce ok rfl
-
 theorem acceptedRoute {d s t ty u v i b} (ok : TermOK d s t ty (plus u v))
     (slot : s.frame[i]? = some b) (once : b.mode.runtime = .once) :
     ((u i).get 1 = .once ∧ (v i).get 1 = .none) ∨
     ((u i).get 1 = .none ∧ (v i).get 1 = .once) := by
   have h := ok.budget i b slot
-  exact routeOnce (runtimeOnce h once)
+  exact routeOnce (h.runtimeExact once)
 
 theorem cross {m : Grant} {u : Uses} {i} (one : (times m.weight u i).get 1 = .once) :
     m.runtime = .once ∧ (u i).get 1 = .once := by
   change m.weight.get 1 * (u i).get 1 = .once at one
   rw [Grant.runtime_eq] at one
-  revert one
-  cases m.runtime <;> cases (u i).get 1 <;> decide
+  exact Q.mul_once one
 
 theorem branch {ps : Bills} {i ms u} (one : (spent ps i).get 1 = .once)
     (arm : (ms,u) ∈ ps) :
@@ -69,8 +59,8 @@ theorem noCapture {g u i b} (cap : Capture g u) (slot : g[i]? = some b)
   have h := (Yuta.Metatheory.Usage.absorb_iff ..).mp (cap i b slot)
   rw [linear] at h
   have z := h.resolve_left (by decide)
-  exact Decidable.byContradiction fun used =>
-    Q.nonzero ((u i).ordered 0 1 (by decide)) used z
+  rw [Yuta.Typing.noPaid z]
+  rfl
 
 -- A variable used once in a body passed to a reusable argument is charged many.
 example : (times shared.weight (delta 0) 0).get 1 = .many := by decide
@@ -136,7 +126,7 @@ theorem ownedReplace {h : Heap} {a f : Rights} {p g d} (budget : Fits lin d)
     emit d true (.replace v) = .store v ∧
     Storage.reuse (fun i => (h i).value) live p (some v) =
       Storage.fresh (fun i => (h i).value) live (some v) := by
-  refine ⟨by simp [emit,canConsume,single budget],(Storage.criterion ..).mpr (.inl ?_)⟩
+  refine ⟨by simp [emit,canConsume,budget.runtimeExact (q := .once) rfl],(Storage.criterion ..).mpr (.inl ?_)⟩
   intro mem
   obtain ⟨k,hk⟩ := covered p mem
   exact noDouble valid owns hk
@@ -164,7 +154,7 @@ theorem lambdaStore {D S k a body u} {b : Grant} (once : b.runtime = .once) {h :
       ∀ i j, frame i = some j → write h p w i = h i := by
   obtain ⟨v,sub,tail,fits⟩ := lambdaBudget ok
   have e : emit (v 0) true (.replace w) = .store w := by
-    simp [emit,canConsume,runtimeOnce fits once]
+    simp [emit,canConsume,fits.runtimeExact once]
   refine ⟨v,sub,tail,e,?_⟩
   have s := frameSafe (exclusive := true) (p := p) valid (fun _ => ⟨g,owns⟩) (v 0) (.replace w)
   rw [e] at s

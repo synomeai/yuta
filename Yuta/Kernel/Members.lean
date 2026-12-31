@@ -199,7 +199,7 @@ theorem shutSubst {t : Expr} {xs : List Expr} (h : Many.Closed xs.length t) (k :
   exact (List.map_congr_left fun x m => k x m s).trans (List.map_id _)
 
 omit D shut in
-theorem Shut.each : ∀ {xs ys : List Expr}, (∀ x ∈ xs, Shut x) → (∀ y ∈ ys, Shut y) → Many.Meets (const xs) (const ys) → Each Ev xs ys
+theorem Shut.each : ∀ {xs ys : List Expr}, (∀ x ∈ xs, Shut x) → (∀ y ∈ ys, Shut y) → Many.Meets (const xs) (const ys) → Paired Ev xs ys
   | [],[],_,_,_ => .nil
   | [],_::_,_,_,h => by cases h ()
   | _::_,[],_,_,h => by cases h ()
@@ -232,7 +232,7 @@ theorem Vals.fields {I : Reading One} (sub : ∀ A P, I A P → Means d.fams not
 indices. -/
 theorem El.data {key f ix} (found : d.find key = some f) (none : f.params = 0) (h : El d.fams t (.fam key ix)) (c : Shut t) (ci : ∀ x ∈ ix, Shut x) :
     ∃ j r ys, f.shape.rows[j]? = some r ∧ (∀ y ∈ ys, Shut y) ∧ Ev t (.intro key j ys) ∧
-      Vals d.fams [] (r.fields.map (Field.binding key)) ys ∧ Each Ev ix (r.result.map (Yuta.Term.subst ys.reverse)) := by
+      Vals d.fams [] (r.fields.map (Field.binding key)) ys ∧ Paired Ev ix (r.result.map (Yuta.Term.subst ys.reverse)) := by
   obtain ⟨P,p,m⟩ := h
   obtain ⟨tf,ne,_⟩ := covers D shut _ _ found rfl
   obtain ⟨g,I,ys,tf',tame,sub,near,⟨ps,F,fine⟩,rfl⟩ := p.ofFam nothingGood ne (key := key) (xs := const ix) (.eq fun i => by rw [rowConst])
@@ -309,7 +309,7 @@ theorem Vals.move : ∀ {bs seen seen' xs xs'}, Vals T seen bs xs → Many.Meets
   | _::_,_,_,[],_,h,_,_ => h.elim
 
 omit D shut in
-theorem constMeets {xs ys : List Expr} (h : Each Ev xs ys) : Many.Meets (const xs) (const ys) := by
+theorem constMeets {xs ys : List Expr} (h : Paired Ev xs ys) : Many.Meets (const xs) (const ys) := by
   induction h with
   | nil => exact .nil
   | cons a _ ih => exact .cons a.same ih
@@ -344,7 +344,7 @@ theorem El.fields {key f ix k j ys} (found : d.find key = some f) (none : f.para
   obtain ⟨_,rfl,m⟩ := e.ofIntro
   have m : Many.Meets (const zs) (const ys) := by
     refine constMeets ?_
-    have := mapEach (E := Even) (f := erase) m
+    have := (Paired.map_iff (F := Even) (f := erase)).mp m
     exact this.symm Even.symm
   refine ⟨r,tag,v.move (.refl _) m,(constMeets l).trans ?_⟩
   have := (m.reverse.near base).insts r.result

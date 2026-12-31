@@ -63,6 +63,15 @@ theorem preserves_retired {t : Heap} (get : cell h i = some b)
 
 variable {src dst : Heap}
 
+theorem transport {v d} (l : Ledger a h r) (left : Preserves h src) (right : Preserves h dst)
+    (read : Reads src v d) (path : ∀ j, v = .ptr j → Reach h r j) :
+    Reads dst v d := by
+  apply read.preserve (P := Reach h r) _ path
+  intro j c reach hit
+  obtain ⟨b,get⟩ := l.reachLive reach
+  cases (left _ _ get).symm.trans hit
+  exact ⟨right _ _ get,fun _ => .field reach get⟩
+
 /-- Only the children must be reachable from the base ledger. The root
 may occupy a different address in each heap. -/
 theorem rootRead {j d} (l : Ledger a h r) (left : Preserves h src) (right : Preserves h dst)
@@ -71,32 +80,12 @@ theorem rootRead {j d} (l : Ledger a h r) (left : Preserves h src) (right : Pres
     (read : Reads src (.ptr i) d) : Reads dst (.ptr j) d := by
   have fields {xs ds} (seen : ReadFields src xs ds)
       (path : ∀ n, Value.ptr n ∈ vals xs → Reach h r n) : ReadFields dst xs ds := by
-    induction seen using ReadFields.rec
-      (motive_1 := fun v d _ => (∀ n, v = .ptr n → Reach h r n) → Reads dst v d) with
-    | pair e tag _ ih | node e tag _ ih =>
-      rename_i reach
-      have p := reach _ rfl
-      obtain ⟨c,get⟩ := l.reachLive p
-      cases (left _ _ get).symm.trans e
-      first
-      | exact .pair (right _ _ get) tag (ih fun _ hit => .field p get hit)
-      | exact .node (right _ _ get) tag (ih fun _ hit => .field p get hit)
-    | nil => exact .nil
-    | cons _ _ x xs =>
-      exact .cons (x fun n e => path n (by simp [vals,e])) (xs fun n m => path n (.tail _ m))
+    refine Paired.iff_zip.mpr ⟨seen.size,fun p hp => ?_⟩
+    exact transport l left right ((Paired.iff_zip.mp seen).2 p hp) fun n e =>
+      path n (List.mem_map.mpr ⟨_,(List.of_mem_zip hp).1,e⟩)
   cases read with
   | pair e tag args => cases old.symm.trans e; exact .pair new tag (fields args children)
   | node e tag args => cases old.symm.trans e; exact .node new tag (fields args children)
-
-theorem transport {v d} (l : Ledger a h r) (left : Preserves h src) (right : Preserves h dst)
-    (read : Reads src v d) (path : ∀ j, v = .ptr j → Reach h r j) :
-    Reads dst v d := by
-  cases v with
-  | ptr j =>
-    have p := path j rfl
-    obtain ⟨c,get⟩ := l.reachLive p
-    exact rootRead l left right (left j c get) (right j c get) (fun _ => .field p get) read
-  | _ => cases read
 
 /-- No disjointness certificate is needed beyond a balanced heap, the root
     to consume and its exclusive reference flag. Structural observation

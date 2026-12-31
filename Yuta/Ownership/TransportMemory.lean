@@ -29,18 +29,7 @@ theorem Fits.within (w : Fits P env loc u h m a f)
   · intro i d l
     have one := (last i l u zero (plusZero u).symm d).1
     exact ⟨i,fun z => d (((le i 1).2 (by rw [one]; decide)).symm.trans z),rfl⟩
-  · intro i d z
-    exact d (((le i 1).2 (by change (u i).get 1 = 0 at z; rw [z]; decide)).trans z)
-
-private theorem onceBudget (cap : Yuta.Typing.Budget g u) (perm : Permits P (layout g)) :
-    ∀ i, P.names[i]? = some lin → (u i).get 1 = .once := by
-  intro i l
-  obtain ⟨b,e,r⟩ := slot perm l
-  exact LinearMemory.runtimeOnce (cap i b e) (by rw [r]; rfl)
-
-private theorem lastBudget (cap : Yuta.Typing.Budget g u) (perm : Permits P (layout g)) :
-    ∀ i, P.names[i]? = some lin → Last u i :=
-  fun i l => lastOfOnce (onceBudget cap perm i l)
+  · exact fun i => YutaUsage.Q.nonzero (le i 1).1
 
 -- The common logical step for both heap interpretations. Bounds is
 -- supplied by Built.bounds and pays for the dependent substitution.
@@ -66,12 +55,15 @@ theorem transport {is : List Item} (T : Table D) (built : Built D is)
       Within v (F r.cost.den) ∧ Yuta.Typing.Budget (Yuta.Typing.frame D.sig (scope is).ctx) v ∧
       Fits P env loc v h m a f ∧ (∀ i, P.names[i]? = some lin → Last v i) := by
   obtain ⟨F,bounds⟩ := built.bounds T
-  have cap := bounds.budget _ r.budget
-  have w := registered.register (u := F r.cost.den) fun i l => by
-    unfold used; rw [onceBudget cap perm i l]; decide
   obtain ⟨ty,v,s,le,next⟩ := substituted T r bounds steps
+  -- Registration needs only the final demand at the permitted slots.
+  have one : ∀ i, P.names[i]? = some lin → (v i).get 1 = .once := by
+    intro i l
+    obtain ⟨b,e,r⟩ := slot perm l
+    exact (next i b e).runtimeExact (by rw [r]; rfl)
   exact ⟨ty,F,v,bounds,s,le,next,
-    w.within (lastBudget cap perm) le,lastBudget next perm⟩
+    registered.register (fun i l => by unfold used; rw [one i l]; decide),
+    fun i l => lastOfOnce (one i l)⟩
 
 -- Projections of the very same Spends witness, with no traversal of Expr.
 theorem Fits.returned {i p} (w : Fits P env loc u h m a f)
@@ -154,12 +146,11 @@ theorem Fits.argument {b x} (w : Fits P env loc u h m a f)
     · exact fun n => w.assigned.emptyOf fun i l r =>
         n (LinearMemory.cross (last i l _ zero (plusZero _).symm r).1).1
 
--- Apply the existing physical operation at any direct elimination exposed
--- by reduction. A logical hit need not be a physical hit.
+-- A budget already determines the residual at a selected slot, even
+-- without a spending derivation for the term. A logical hit may be borrowed.
 theorem Fits.consumeAt {i} (w : Fits P env loc u h m a f)
-    (s : Yuta.Typing.Spends d g t u) (cap : Yuta.Typing.Budget (Yuta.Typing.resources d g) u)
-    (perm : Permits P (layout (Yuta.Typing.resources d g)))
-    (hit : (layout (Yuta.Typing.resources d g)).consume t = some i) :
+    (cap : Yuta.Typing.Budget g u) (perm : Permits P (layout g))
+    (hit : (layout g).consume t = some i) :
     let x := target (P.consume t) (placed env loc)
     let gone := fun p => x = some (loc p)
     ∃ v, u = plus (delta i) v ∧ ¬ used v i ∧
@@ -167,18 +158,14 @@ theorem Fits.consumeAt {i} (w : Fits P env loc u h m a f)
       Research.Ownership.Trace m a (retire m x) (residual a x) ∧
       Apart h (roots env v h) gone ∧ Same (roots env v h) h (erase h gone) ∧
       (∀ p, gone p → erase h gone p = none) := by
-  obtain ⟨atSlot,l⟩ := Scope.consume_iff.mp hit
-  have part : ∃ v, u = plus (delta i) v := by
-    cases s <;> simp only [subject] at atSlot <;> try contradiction
-    all_goals
-      split at atSlot <;> try contradiction
-      cases atSlot
-      cases ‹Yuta.Typing.Spends _ _ (.var _) _›
-      exact ⟨_,rfl⟩
-  obtain ⟨v,e⟩ := part
-  have last := lastBudget cap (P := layout (Yuta.Typing.resources d g)) (fun _ => id)
-  exact ⟨v,e,fun read => read ((last i l).residual e),
-    w.discharge (t := t) (v := v) perm (by rw [hit]; exact e) last⟩
+  have budget : Yuta.Typing.Budget (layout g).frame u := by
+    intro j b e
+    simp [Scope.frame,layout] at e
+    obtain ⟨c,atJ,rfl⟩ := e
+    exact cap j c atJ
+  obtain ⟨_,v,e,dead⟩ := TermOK.consumptionOfBudget budget hit
+  exact ⟨v,e,fun read => read dead,
+    w.discharge (t := t) (v := v) perm (by rw [hit]; exact e) (fun _ => linearLast budget)⟩
 
 #print axioms transport
 #print axioms Fits.consumeAt

@@ -52,10 +52,8 @@ theorem shrink_ren (g : Ctx) (m : Nat) :
       cases i with
       | zero => exact absurd bit no
       | succ i =>
-        intro c e
-        have j := ih (m >>> 1) i (by simpa [Nat.testBit_shiftRight,Nat.add_comm] using bit) c (by simpa using e)
-        rw [← lift_add (i+1) 1,← runShift,runRun]
-        simpa only [Function.comp_def,runVar] using j
+        exact ImageAt.succ_iff.mpr (ih (m >>> 1) i
+          (by simpa [Nat.testBit_shiftRight,Nat.add_comm] using bit))
 
 theorem shrink_formed (sig : Tidy d) (w : Formed d g) (m : Nat) :
     Formed d (shrinkCtx g m).1 := by

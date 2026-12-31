@@ -11,6 +11,16 @@ function address(x) {
   return p;
 }
 
+// A grow can replace the buffer, even when initiated by the program.
+export function memoryView(wasm) {
+  let current;
+  return () => {
+    const buffer = wasm.memory.buffer;
+    if (current?.buffer !== buffer) current = new DataView(buffer);
+    return current;
+  };
+}
+
 export function ensureCapacity(memory, end) {
   const more = end - memory.buffer.byteLength;
   if (more > 0) {
@@ -25,7 +35,7 @@ export function ensureCapacity(memory, end) {
 }
 
 export function makeMove({wasm, types, closures, start = wasm.top.value,
-                          dataStart = wasm.dataStart.value}) {
+                          dataStart = wasm.dataStart.value, view = memoryView(wasm)}) {
   const base = address(start), boundary = address(dataStart);
   check(boundary > 0 && boundary <= base && base % 8 === 0, "invalid start");
   function width(t) {
@@ -35,10 +45,22 @@ export function makeMove({wasm, types, closures, start = wasm.top.value,
   }
 
   // An erased index and a zero-word value occupy no physical field.
-  const storedFields = row => row.filter(t => t !== null && width(t) > 0);
+  const fieldWidth = t => t === null ? 0 : width(t);
+
+  // Compare in storage order, validating the entire incoming row even on mismatch.
+  function sameFields(cached, incoming) {
+    let i = 0, same = true;
+    for (const t of incoming) {
+      if (!fieldWidth(t)) continue;
+      while (i < cached.length && !fieldWidth(cached[i])) i++;
+      if (cached[i++] !== t) same = false;
+    }
+    while (i < cached.length && !fieldWidth(cached[i])) i++;
+    return same && i === cached.length;
+  }
 
   return function move(type, words, stats) {
-    const old = new DataView(wasm.memory.buffer);
+    const old = view();
     const top = address(wasm.top.value);
     check(base <= top && top <= old.byteLength, "invalid top");
     check(words.length === width(type), "root width");
@@ -47,9 +69,9 @@ export function makeMove({wasm, types, closures, start = wasm.top.value,
     let reads = 0, steps = 0;
     function row(ts, src, i, dst, j) {
       for (const t of ts) {
-        if (t === null) continue;
-        const n = width(t);
-        if (n) todo.push({t, src, i, dst, j});
+        const n = fieldWidth(t);
+        if (!n) continue;
+        todo.push({t, src, i, dst, j});
         i += n;
         j += n;
       }
@@ -65,9 +87,7 @@ export function makeMove({wasm, types, closures, start = wasm.top.value,
         if (kind === "data" && cached.makers !== makers) {
           const ts = makers[cached.tag]?.[1];
           check(Array.isArray(ts), "conflicting cell layout");
-          const a = storedFields(cached.ts), b = storedFields(ts);
-          check(a.length === b.length && a.every((t,i) => t === b[i]),
-                "conflicting cell layout");
+          check(sameFields(cached.ts, ts), "conflicting cell layout");
         }
         return cached.pointer;
       }
@@ -138,9 +158,9 @@ export function makeMove({wasm, types, closures, start = wasm.top.value,
 
     ensureCapacity(wasm.memory, end);
     wasm.reset();
-    const view = new DataView(wasm.memory.buffer);
-    for (let i=0;i<out.length;i++) view.setBigUint64(base+8*i,out[i],true);
-    const heap = new Uint8Array(wasm.memory.buffer);
+    const dest = view();
+    for (let i=0;i<out.length;i++) dest.setBigUint64(base+8*i,out[i],true);
+    const heap = new Uint8Array(dest.buffer);
     for (const {p,bytes} of arrays) heap.set(bytes,p);
     wasm.top.value = BigInt(end);
     if (stats) Object.assign(stats,{reads,steps,cells:cells.size,writes:out.length,

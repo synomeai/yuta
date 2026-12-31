@@ -10,7 +10,7 @@ theorem fillLater (ok : Yuta.Typing.Tidy d) {k}
     (a : Yuta.Typing.Maps d s g h) (j : Types d h x (run s b.ty))
     (f : Yuta.Typing.Maps d r h k) :
     Yuta.Typing.Maps d (Yuta.Metatheory.Sub.put (run r ∘ s) (run r x)) (b::g) k := by
-  refine Yuta.Typing.Maps.snoc (compose ok a f) ?_
+  refine Yuta.Metatheory.ContextMap.snoc (Yuta.Typing.Maps.comp ok a f) ?_
   simpa only [runRun] using Yuta.Typing.substitution ok j f
 
 /-- A result predicate is pulled back through an open computation.

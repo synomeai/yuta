@@ -78,19 +78,6 @@ def generateArm (d : Env) (n : Nat) (g : List Bool) (k : String) (m : Expr)
   let code ← gen d n (s.ctx.map (fun a => a.mode.live) ++ g) body
   return (routes k (row.fields.zip r),code)
 
-private theorem index {α β : Type} {xs : List α} {ys : List β} {f : α → E β}
-    (h : xs.mapM f = .ok ys) (j : Nat) :
-    (xs[j]? = none ∧ ys[j]? = none) ∨
-      ∃ x y, xs[j]? = some x ∧ ys[j]? = some y ∧ f x = .ok y := by
-  induction xs generalizing ys j with
-  | nil => cases h; exact .inl ⟨by simp,by simp⟩
-  | cons a as ih =>
-    simp only [List.mapM_cons,bindOK,pureOK] at h
-    obtain ⟨b,v,bs,w,rfl⟩ := h
-    cases j with
-    | zero => exact .inr ⟨_,_,rfl,rfl,v⟩
-    | succ i => exact ih w i
-
 def Sim (d : Env) (n : Nat) :=
   ∀ {g t c}, gen d n g t = .ok c → ∀ i env, eval i env c = interpret d i env t
 
@@ -107,9 +94,17 @@ theorem dispatchAgree {d n g k m choices arms} (ih : Sim d n)
     | pair => rfl
     | node name j vs =>
       rw [dispatch.eq_def,inspectTree.eq_def]
-      rcases index ok j with ⟨a,b⟩ | ⟨⟨row,r,t⟩,arm,a,b,h⟩
-      · simp only [List.getElem?_map,a,b,Option.map_none]
-      · simp only [generateArm,bindOK,pureOK] at h
+      have pairs := mapM_paired ok
+      cases a : choices[j]? with
+      | none =>
+        have b : arms[j]? = none := by
+          rw [List.getElem?_eq_none_iff, ← pairs.size]
+          exact List.getElem?_eq_none_iff.mp a
+        simp only [List.getElem?_map,a,b,Option.map_none]
+      | some item =>
+        obtain ⟨row,r,t⟩ := item
+        obtain ⟨arm,b,h⟩ := pairs.atIndex a
+        simp only [generateArm,bindOK,pureOK] at h
         obtain ⟨s,h,body,v,c,w,rfl⟩ := h
         simp only [List.getElem?_map,a,b,Option.map_some,h,v,Bind.bind,Except.bind]
         rw [rec,fieldsAgree]
@@ -118,12 +113,9 @@ theorem dispatchAgree {d n g k m choices arms} (ih : Sim d n)
 private theorem generatedFields {d n g xs ys} (ih : Sim d n)
     (ok : List.mapM (gen d n g) xs = .ok ys) (i : Nat) (env : Frame) :
     ys.mapM (eval i env) = xs.mapM (interpret d i env) := by
-  induction xs generalizing ys with
-  | nil => cases ok; rfl
-  | cons x xs rec =>
-    simp only [List.mapM_cons,bindOK,pureOK] at ok
-    obtain ⟨y,h,ys,l,rfl⟩ := ok
-    rw [List.mapM_cons,List.mapM_cons,ih h,rec l]
+  refine mapM_fold ok (fun xs ys => ys.mapM (eval i env) = xs.mapM (interpret d i env)) rfl ?_
+  intro x y xs ys h tail
+  rw [List.mapM_cons,List.mapM_cons,ih h,tail]
 
 -- All source forms accepted by gen. No termination, typing, success of
 -- execution, or relation between generation and execution fuel is assumed.

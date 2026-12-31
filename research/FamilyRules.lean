@@ -116,8 +116,7 @@ theorem typedDispatch (sig : Tidy d)
   have lt := (List.getElem?_eq_some_iff.mp tag).choose
   have arm := List.getElem?_eq_getElem (e.arms ▸ lt)
   have path := List.getElem?_eq_getElem (e.routes ▸ lt)
-  have z : f.shape.rows.zipIdx[j]? = some (r,j) := by simp [tag]
-  obtain ⟨s,scope,_⟩ := selected e.methods (List.mem_of_getElem? (zipAt z (zipAt path arm)))
+  obtain ⟨s,scope,_⟩ := selected e.methods (caseMember tag arm path)
   obtain ⟨_,len,legalPath⟩ := scope_iff.mp ⟨s,scope⟩
   have size := len.trans (by simpa using (instLength args).symm : r.fields.length = xs.length)
   have run := dispatch (id := k) (m := m) arm path size

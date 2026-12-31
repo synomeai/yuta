@@ -222,7 +222,7 @@ theorem sharedMerge : Admissible {} aliasSub twoSlots sharedSlot merge := by
     have e := column merge ⟨i,lt⟩
     change Spends {} sharedSlot (aliasSub i) (matrix merge (delta i))
     rw [e]
-    exact Spends.var (g := sharedSlot) (i := 0) (b := ⟨.reuse,.univ 0⟩) rfl
+    exact .var (g := sharedSlot) (i := 0) (b := ⟨.reuse,.univ 0⟩) rfl
   · intro e i mem; simp at mem
   · constructor
     · intro i c; have hi : i = ⟨0,by decide⟩ := by apply Fin.ext; have : i.val < 1 := i.isLt; exact Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ this)

@@ -8,7 +8,9 @@ act on checked observations by precomposition. The query environment
 records the substitution, without changing the written body or its bill.
 This is a theorem about observations, not physical allocation costs. -/
 namespace Yuta.DerivedObservation
-open Term Admission Surface Surface.Machine Foundation FamilyStates Metatheory Typing
+open Term Admission Surface Surface.Machine Foundation Metatheory Typing
+open FamilyStates hiding State
+open TypedExecution (State)
 variable {d : Kernel} (whole : Whole d.module.items)
 theorem argument {T e x : Expr} (h : Derives d (.app (client T e) x)) :
     Types d.fams.sig d.module.scope.ctx (d.module.scope.at_ (d.entry x))
@@ -27,7 +29,7 @@ include empty in
 theorem room (u : Uses) : Budget d.module.scope.frame u := by
   simp [Budget,Scope.frame,empty]
 
-def level (h : d.module.scope.names = []) (n : Nat) : Entry d :=
+def level (h : d.module.scope.names = []) (n : Nat) : State d :=
   ⟨.univ n,TypedExecution.start (a := .univ (n+1)) (u := zero) (by
     refine ⟨?_,?_,room h _⟩
     · simp only [Kernel.entry,Kernel.writeAt,write,Scope.at_,Admission.place]
@@ -443,7 +445,7 @@ theorem placed {S : Admission.Scope} (T x : Expr) :
   simp only [FamilyElimination.Study.under,Scope.bind,Scope.map,Scope.put,← plugSnoc [] x,bindPut,runPlug,runEmpty,
     Function.id_comp]
 
-theorem fill (empty : d.module.scope.names = []) (x : Entry d)
+theorem fill (empty : d.module.scope.names = []) (x : State d)
     (ty : Types d.fams.sig d.module.scope.ctx (d.module.scope.at_ (d.entry x.1)) T) :
     Moved d.fams (Metatheory.plug [d.module.scope.at_ (d.entry x.1)])
       (⟨.linear,T⟩ :: d.module.scope.ctx) d.module.scope.ctx := by
@@ -455,7 +457,7 @@ theorem fill (empty : d.module.scope.names = []) (x : Entry d)
 
 /-- Application of an arbitrary checked body needs no new usage
 hypothesis in an empty name frame. -/
-theorem admitted (empty : d.module.scope.names = []) (e : Hole d T A) (x : Entry d) :
+theorem admitted (empty : d.module.scope.names = []) (e : Hole d T A) (x : State d) :
     Derives d (.app (client T e.val) x.1) ↔
       fixedAt 0 (.app (client T e.val) x.1) = true ∧
       Types d.fams.sig d.module.scope.ctx (d.module.scope.at_ (d.entry x.1))
@@ -485,7 +487,7 @@ theorem admitted (empty : d.module.scope.names = []) (e : Hole d T A) (x : Entry
 
 theorem realizes (empty : d.module.scope = scope []) (e : Hole d T A) :
     let U := d.module.scope.at_ (d.entry T)
-    ∃ q : Query d.fams U, ∀ x : Entry d,
+    ∃ q : Query d.fams U, ∀ x : State d,
       fixedAt 0 (.app (client T e.val) x.1) = true →
       Types d.fams.sig [] (d.module.scope.at_ (d.entry x.1)) U →
       ∃ z : Input d.fams U, z.val = Metatheory.plug [d.module.scope.at_ (d.entry x.1)] ∧

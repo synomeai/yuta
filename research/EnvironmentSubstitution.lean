@@ -90,8 +90,8 @@ theorem Sends.at {e : Env} {abs : String → Bool} {θ : SigMap} (w : Sends d e 
 theorem Sends.typed {e : Env} {abs : String → Bool} {θ : SigMap} (w : Sends d e abs θ) (sig : Signature e)
     {g t a} (j : TypesWith Listed (asSig d) g t a) (ok : avoids abs t = true) :
     TypesWith Listed (asSig e) (g.map θ.binder) (θ.act t) (θ.act a) := by
-  have m : Maps e Expr.var (g.map θ.binder) (g.map θ.binder) := by
-    intro i b f; rw [idRun]; exact .var f
+  have m : Maps e Expr.var (g.map θ.binder) (g.map θ.binder) :=
+    Yuta.Metatheory.ContextMap.refl (fun e => .var e)
   simpa only [idRun,id_eq] using w.at sig j ok m
 
 #print axioms substitution

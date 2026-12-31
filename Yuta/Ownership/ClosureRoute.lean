@@ -8,14 +8,14 @@ open Emission.Closure (Fn)
 variable {α : Type}
 
 def raw (g : List Ptr) (f : Fn) (s : Heap) : Action Result :=
-  ⟨Worker.Ready (.term g f s),fun h => (Worker.direct g f s h).val⟩
+  ⟨Driver.Ready (Driver.bounded layer) (.term g f s),fun h => (Worker.direct g f s h).val⟩
 
 theorem raw_ok {n g c h p s} (hit : eval n g c h = .ok (p,s)) :
     Gives (raw g (compile c) (h.map pack)) (p,s.map pack) := by
   have eq := term_eq n g c h
   rw [hit] at eq
-  have ok : Worker.Ready (.term g (compile c) (h.map pack)) := ⟨n,_,eq⟩
-  exact ⟨ok,Except.ok.inj (((Worker.direct _ _ _ ok).property n ⟨_,eq⟩).symm.trans eq)⟩
+  have ok : Driver.Ready (Driver.bounded layer) (.term g (compile c) (h.map pack)) := ⟨n,_,eq⟩
+  exact ⟨ok,(Worker.direct _ _ _ ok).agrees n eq⟩
 
 abbrev K (α : Type) := Root → Result → Action α
 
@@ -60,17 +60,10 @@ theorem require_ok {P : Prop} {a : P → Action α} {y} (e : P) (g : Gives (a e)
   exact ⟨⟨e,h⟩,rfl⟩
 
 abbrev Tree (base : Heap) := {p // Acc (Edge base) p}
-def Smaller {base : Heap} (x y : Tree base) := Edge base x.val y.val
-theorem well (base : Heap) : WellFounded (@Smaller base) := by
-  constructor
-  rintro ⟨p,ok⟩
-  induction ok with
-  | intro p children ih =>
-    constructor
-    intro y e
-    exact ih y.val e
+theorem well (base : Heap) : WellFounded (InvImage (Edge base) (Subtype.val : Tree base → Ptr)) :=
+  ⟨fun x => InvImage.accessible Subtype.val x.property⟩
 
-local instance {base : Heap} : WellFoundedRelation (Tree base) := ⟨Smaller,well base⟩
+local instance {base : Heap} : WellFoundedRelation (Tree base) := ⟨_,well base⟩
 
 def walk (g : List Ptr) (rs : Yuta.Metatheory.Routes) (bs : List Fn) (table : List Relay)
     (base : Heap) (node : Tree base) (s : Heap) (k : K α) : Action α :=

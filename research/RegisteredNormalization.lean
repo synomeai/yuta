@@ -32,7 +32,7 @@ theorem rowOK {key f} (ix : M.index key = Args (Small N) [] (f.indices.map Binde
   have indices : ∀ {g seen zs}, Inst d g [] (f.indices.map Binder.index) zs → Valid M (plug seen) g →
       M.index key (zs.map (Yuta.Term.subst seen)) := by
     intro g seen zs j v
-    have a := fundamentalArgs good sig noGlobals ad scopes j _ v
+    have a := Logical.arguments (fundamental good sig noGlobals ad scopes) j _ v
     simp only [List.map_nil,List.length_nil] at a
     rw [fixedTel cl,runPlug] at a
     rw [ix]

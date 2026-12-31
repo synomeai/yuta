@@ -126,13 +126,23 @@ check_worker() {
       exit 1
     fi
   done
-  if grep -E 'Driver_(direct|branch)___redArg\(|Driver_(Plan|Query|foldPlan|selectArm)(_|\()' "$1"; then
+  if grep -E 'Driver_(direct|branch)___redArg\(|Driver_(Plan|Query|foldPlan|selectArm|bounded)(_|\()' "$1"; then
     echo "Unspecialized driver in $2" >&2
     exit 1
   fi
 }
 check_worker "$tmp/closure.c" Worker
-if grep -E 'Joint_(Closure|Total)_(walk|solve|old|test|body|layer)(___redArg|\()|Driver_(Plan|Query|foldPlan|selectArm)(_|\()' "$tmp/closure.c" "$tmp/driver.c"; then
+# Inspect the whole switch, including the cases after the first closing brace.
+awk 'body && /^LEAN_EXPORT/ { exit }
+     /^LEAN_EXPORT .*Worker_stepTerm___redArg\(.*\)\{/ { body=1 }
+     body' "$tmp/closure.c" > "$tmp/step"
+test "$(grep -c '^switch(' "$tmp/step")" -eq 1
+test "$(grep -c 'lean_apply_' "$tmp/step")" -eq 1
+if grep -E 'lean_alloc_closure|lean_closure_set' "$tmp/step"; then
+  echo 'Unexpected runtime closure for a layer rule' >&2
+  exit 1
+fi
+if grep -E 'Joint_(Closure|Total)_(walk|solve|old|test|body|layer)(___redArg|\()|Driver_(Plan|Query|foldPlan|selectArm|bounded)(_|\()' "$tmp/closure.c" "$tmp/driver.c"; then
   echo 'Unexpected plan interpreter in a direct worker' >&2
   exit 1
 fi
@@ -144,7 +154,12 @@ if grep -E 'CheckedEmission_derive|WalkWith_descend|Direct_issue|Emission_(model
 fi
 lake env lean -DwarningAsError=true -o "$tmp/ProofDependencies.olean" "$dir/ProofDependencies.lean"
 grep -q 'CheckedEmission_derive' "$tmp/closure.c"
-grep -q 'Joint_Closure_enter' "$tmp/closure.c"
+# The direct call must survive, but the five Plan-level wrappers must not.
+grep -q ' = .*Joint_Driver_call___redArg(' "$tmp/closure.c"
+if grep -E 'Joint_Closure_(term|arm|enter|saveCell|readCell)\(' "$tmp/closure.c"; then
+  echo 'Unexpected closure-specific Driver wrapper' >&2
+  exit 1
+fi
 grep -q 'lean_apply_[0-9]*(v_build_' "$tmp/closure.c"
 if grep -E 'Yuta_Admission_budgetR|Visit_issue|Direct_issue|Machine_Code_|DirectFn_(compile|fetch|saveFn|invokeFn|oracle)|Joint_Total_(solve|execute)|Joint_Closure_(old|foldPlan|compile|test)(___redArg|\()|Emission_(model|reify|instructions)|Direct_Output_code|lean_apply_1\(v_code_' "$tmp/closure.c"; then
   echo 'Unexpected label, instruction projection or reference evaluator in JointClosure' >&2

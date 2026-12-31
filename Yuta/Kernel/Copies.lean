@@ -115,7 +115,7 @@ theorem copiesPar {d free t u} (h : copies d free t = true) (p : Par t u) : copi
     | succ i => exact ⟨i,by simp [plug],g⟩
   | fam p ih =>
     refine famCopies h fun i x e c => ?_
-    obtain ⟨y,f,_⟩ := p.get e
+    obtain ⟨y,f,_⟩ := p.atIndex e
     exact ⟨y,f,ih i x y e f c⟩
   | nil => rename_i i x y e _ _ _; simp at e
   | cons _ _ a b =>

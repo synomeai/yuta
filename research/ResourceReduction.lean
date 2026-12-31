@@ -8,30 +8,6 @@ open Yuta.Typing.Ordered (asSig)
 namespace Yuta.Metatheory
 open Yuta.Term
 open YutaUsage (D Q Grant Fits Rig rank)
-theorem _root_.Yuta.Typing.TypesWith.elimInfo {d g key p m bs x A}
-    (ty : TypesWith Listed (asSig d) g (.elim key p m bs x) A) :
-    ∃ f a, Elimination d g key p m bs f ∧ TypesWith Listed (asSig d) g x a := by
-  obtain ⟨_,_,_,f,r,l,h,s,b,_⟩ := ty.shape
-  exact ⟨_,_,⟨f,r,l,⟨_,h⟩,b⟩,s⟩
-
-theorem armCosts {d g key p m bs j xs u bits arm A} (ok : d.scoped = true)
-    (ty : TypesWith Listed (asSig d) g (.elim key p m bs (.intro key j xs)) A)
-    (use : Spends d g (.elim key p m bs (.intro key j xs)) u)
-    (a : bs[j]? = some arm) (r : p[j]? = some bits) :
-    ∃ v, Spends d g (apps arm (inputs key p m bs xs bits)) v ∧ Within v u := by
-  obtain ⟨_,_,el,subj⟩ := ty.elimInfo
-  obtain ⟨_,_,found,tag,args,_⟩ := subj.shape
-  rw [el.found] at found; cases found
-  cases use with
-  | elim f _ _ h arms bill =>
-    rw [el.found] at f; cases f
-    cases h with
-    | intro fi t src =>
-      rw [el.found] at fi; cases fi
-      rw [tag] at t; cases t
-      exact payBranch (rowScopes ok) el tag args src arms bill a r
-#print axioms armCosts
-
 namespace Usage
 
 variable {d : Env} {g h : Ctx} {u v w z : Uses} {b : Binder}
@@ -65,7 +41,7 @@ theorem partialMove (sig : Signature d) {t} (j : Spends d g t u)
         rw [resources,List.getElem?_append_left (List.getElem?_eq_some_iff.mp e).choose]; exact e))
     · intro a i mem _
       rw [w.policy.globals _ _ mem]
-      exact .global mem rfl
+      exact Spends.global mem rfl
   simpa only [SigMap.actUnit,id_eq] using c.spends (Sends.unit sig) sig j (avoidsNone t) hi.live
 
 theorem plugOne {x} (ty : TypesWith Listed (asSig d) g x b.ty)
@@ -161,84 +137,60 @@ theorem Reduced.weaken {t} (p : Reduced d g t u) (h : Within u v) : Reduced d g 
   obtain ⟨_,x,k⟩ := p
   exact ⟨_,x,trans k h⟩
 
-open Yuta.Typing (flat flatAct)
-open Yuta.Typing.Ordered (AgreeGlobals judges_eq_iff agreeOfUnique found sourceFamily scopeZero listed)
+open Yuta.Typing (flat flatAct SpendsFor ActualsFor AlternativesFor)
+open Yuta.Typing.Ordered (AgreeGlobals judges_eq_iff agreeOfUnique listed)
 
 theorem flatResources (d : Env) (g : Ctx) :
     Yuta.Typing.frame (asSig d) g = resources d g := by
   simp only [Yuta.Typing.frame,Yuta.Typing.resources,resources,flat,asSig,List.map_map]
   rfl
 
-/-- Membership and lookup need only agree on the types of homonyms. -/
-theorem toFlat (ok : AgreeGlobals d) {t} (j : Spends d g t u) :
-    Yuta.Typing.Spends (flat (asSig d)) g t u := by
-  induction j using Spends.rec
-    (motive_2 := fun g ms xs u _ => Yuta.Typing.Actuals (flat (asSig d)) g ms xs u)
-    (motive_3 := fun g key cs u _ => Yuta.Typing.Alternatives (flat (asSig d)) g 0 key cs u) with
+/-- Only application and pair elimination consult the typing judgment. -/
+theorem _root_.Yuta.Typing.SpendsFor.mapTyping {c : Yuta.Typing.Column} {act frame}
+    {J K : Ctx → Expr → Expr → Prop} (send : ∀ {g t a}, J g t a → K g t a)
+    {g t u} (h : SpendsFor c act frame J g t u) : SpendsFor c act frame K g t u := by
+  induction h using SpendsFor.rec
+    (motive_2 := fun g ms xs v _ => ActualsFor c act frame K g ms xs v)
+    (motive_3 := fun g n key cs bills _ => AlternativesFor c act frame K g n key cs bills) with
   | var e => exact .var e
-  | @global e i g key mem eq =>
-    refine .global (e := ⟨Yuta.Typing.Ordered.asConst e,none⟩) ?_ eq
-    rw [List.mem_zipIdx_iff_getElem?] at mem ⊢
-    simp [flat,asSig,mem]
+  | global m e => exact .global m e
   | univ => exact .univ
   | pi => exact .pi
   | sigma => exact .sigma
   | fam => exact .fam
-  | lam _ c k h => exact .lam (by rw [flatAct]; exact h) c (by rw [← flatResources] at k; exact k)
-  | app j v _ _ f x => exact .app (by rw [flatAct]; rw [judges_eq_iff.mpr ok] at j; exact j) v f x
-  | pack v _ xs => exact .pack (by rw [flatAct]; exact v) xs
-  | split j v _ _ c b x t =>
-    exact .split (by rw [flatAct]; rw [judges_eq_iff.mpr ok] at j; exact j) v x t c b
-  | intro h tag _ xs => exact .intro (found h) tag xs
-  | elim h r a _ _ bill x bs => exact .elim (found h) r a x bs bill
+  | lam _ z k h => exact .lam h z k
+  | app j v _ _ f x => exact .app (send j) v f x
+  | pack v _ xs => exact .pack v xs
+  | split j v _ _ b e x t => exact .split (send j) v x t b e
+  | intro h tag _ xs => exact .intro h tag xs
+  | elim h r a _ _ bill x bs => exact .elim h r a x bs bill
   | nil => exact .nil
   | cons _ _ x xs => exact .cons x xs
   | empty => exact .empty
-  | branch h _ _ x xs => exact .branch (scopeZero.mp h) x xs
+  | branch h _ _ x xs => exact .branch h x xs
+
+theorem flatSpends (d : Env) : Yuta.Typing.Spends (flat (asSig d)) =
+    SpendsFor (flat (asSig d)) id (resources d) (Yuta.Typing.Types (asSig d)) := by
+  unfold Yuta.Typing.Spends
+  rw [show (flat (asSig d)).view.act = id from funext (flatAct _),
+      show Yuta.Typing.resources (flat (asSig d)) = resources d from funext (flatResources d)]
+  rfl
 
 /-- Every selected declaration is listed, even without agreement. -/
 theorem ofFlat {t} (j : Yuta.Typing.Spends (flat (asSig d)) g t u) : Spends d g t u := by
-  induction j using Yuta.Typing.Spends.rec
-    (motive_2 := fun g ms xs u _ => Actuals d g ms xs u)
-    (motive_3 := fun g n key cs u _ => n = 0 → Alternatives d g key cs u) with
-  | var e => exact .var e
-  | global mem eq =>
-    rw [List.mem_zipIdx_iff_getElem?] at mem
-    simp only [flat,asSig,List.getElem?_map,Option.map_map] at mem
-    obtain ⟨e,h,rfl⟩ := Option.map_eq_some_iff.mp mem
-    exact .global (List.mem_zipIdx_iff_getElem?.mpr h) eq
-  | univ => exact .univ
-  | pi => exact .pi
-  | sigma => exact .sigma
-  | fam => exact .fam
-  | lam _ c k h => rw [flatAct] at h; exact .lam h c (by rw [← flatResources]; exact k)
-  | app j v _ _ f x => rw [flatAct] at j; exact .app (listed j) v f x
-  | pack v _ xs => rw [flatAct] at v; exact .pack v xs
-  | split j v _ _ c b x t => rw [flatAct] at j; exact .split (listed j) v x t c b
-  | intro h tag _ xs =>
-    obtain ⟨_,f,rfl⟩ := sourceFamily h
-    exact .intro f tag xs
-  | elim h r a _ _ bill x bs =>
-    obtain ⟨_,f,rfl⟩ := sourceFamily h
-    exact .elim f r a x (bs rfl) bill
-  | nil => exact .nil
-  | cons _ _ x xs => exact .cons x xs
-  | empty => exact .empty
-  | branch h _ _ x xs =>
-    rename_i zero; cases zero
-    obtain ⟨_,sc,e⟩ := Yuta.Typing.scopeTransport (qs' := []) (m' := .var 0) h
-    rw [← e]
-    exact .branch (scopeZero.mpr sc) x (xs rfl)
+  rw [flatSpends] at j
+  exact SpendsFor.mapTyping listed j
 
 theorem spends_iff (ok : AgreeGlobals d) {t} :
-    Spends d g t u ↔ Yuta.Typing.Spends (flat (asSig d)) g t u :=
-  ⟨toFlat ok,ofFlat⟩
+    Spends d g t u ↔ Yuta.Typing.Spends (flat (asSig d)) g t u := by
+  unfold Spends
+  rw [flatSpends,judges_eq_iff.mpr ok]
 
 theorem parallelFrom (sc : d.scoped = true) (ok : AgreeGlobals d) {t a t'} (j : TypesWith Listed (asSig d) g t a)
     (p : Par t t') (use : Spends d g t u) (hi : Upper (resources d g) u) :
     Reduced d g t' u := by
   rw [judges_eq_iff.mpr ok] at j
-  obtain ⟨_,s,h⟩ := Yuta.Typing.parallelUse (signature sc).tidy j p (toFlat ok use)
+  obtain ⟨_,s,h⟩ := Yuta.Typing.parallelUse (signature sc).tidy j p ((spends_iff ok).mp use)
     (by rw [flatResources]; exact hi)
   exact ⟨_,ofFlat s,h⟩
 
@@ -251,7 +203,7 @@ theorem multiFrom (sc : d.scoped = true) (ok : AgreeGlobals d) {t a t'} (j : Typ
     (p : Star t t') (use : Spends d g t u) (hi : Upper (resources d g) u) :
     Reduced d g t' u := by
   rw [judges_eq_iff.mpr ok] at j
-  obtain ⟨_,s,h⟩ := Yuta.Typing.multiUse (signature sc).tidy j p (toFlat ok use)
+  obtain ⟨_,s,h⟩ := Yuta.Typing.multiUse (signature sc).tidy j p ((spends_iff ok).mp use)
     (by rw [flatResources]; exact hi)
   exact ⟨_,ofFlat s,h⟩
 

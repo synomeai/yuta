@@ -220,13 +220,9 @@ theorem noRelease (back : Backed h m) (ok : Valid m a f)
       have need := ((least tr.trace ok).iff_required (i,g)).mp e
       have tk := need a ⟨f,b,ok,tr.trace⟩
       have lost := ((required_iff tr.trace ok back tr.backed i g).mp need).2
-      obtain ⟨_,_,live⟩ := current ok tk
-      rw [back] at live
-      split at live
-      · rename_i bound
-        have now : b i = some g := (old i bound).trans tk
-        exact (lost ((traceValid tr.trace ok).1.exclusive now).2).elim
-      · contradiction
+      have bound := (back.cell (ok.exclusive tk).2).1
+      have now := (old i bound).trans tk
+      exact (lost ((traceValid tr.trace ok).1.exclusive now).2).elim
   exact empty ▸ safeLeast back ok tr
 
 /-- Static selector for the existing runIssued lowering. -/

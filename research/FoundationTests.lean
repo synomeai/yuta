@@ -75,7 +75,10 @@ example : Function.Injective (fun m =>
 #print axioms Link.sufficient
 #print axioms Link.necessary
 #print axioms Link.current
-#print axioms Source.exactHistory
+#print axioms History.test
+#print axioms History.exactAdvance
+#print axioms History.replay
+#print axioms History.decode_iff
 #print axioms Source.lowerBound
 #print axioms Source.runResult
 #print axioms minimalViable

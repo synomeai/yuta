@@ -73,14 +73,10 @@ theorem sim {x : Machine} {f : Rights} (v : Valid x.1 x.2 f) (o : Op) :
 include comm in
 theorem agree {x : Machine} {f : Rights} (v : Valid x.1 x.2 f) (xs : List Op) :
     History.ask (fun _ => ()) (exec p tag) x xs = run inc (slot p tag x) xs := by
-  induction xs generalizing x with
-  | nil => rfl
-  | cons o os ih =>
-    unfold run
-    rw [History.ask,History.ask,← sim p tag inc comm v o, Option.bind_map]
-    cases e : exec p tag x o with
-    | none => rfl
-    | some y => exact ih (safe p tag v o e)
+  simpa only [Option.map_id_apply,run] using
+    History.mapAskOn (fun _ => ()) (exec p tag) (fun _ => ()) (next inc) (slot p tag) id
+      (fun z => Valid z.1 z.2 f) (safe p tag) (fun _ _ => rfl)
+      (fun _ h => sim p tag inc comm h) v xs
 
 include comm in
 theorem physical {x y : Machine} {f g : Rights} (v : Valid x.1 x.2 f) (w : Valid y.1 y.2 g) :
@@ -228,14 +224,11 @@ def effect {S : Type} (step : S → Op → Option S) (a : S → Option S) : H �
  | hide _ => some
  | seq x y => fun s => (effect step a x s).bind (effect step a y)
 variable {S : Type} (step : S → Op → Option S) (a : S → Option S)
-theorem add (x y : H) :
-    bill (seq x y) = bill x + bill y ∧
-    effect step a (seq x y) = fun s => (effect step a x s).bind (effect step a y) :=
-  ⟨appendD _ _,rfl⟩
-theorem mul (x y : H) :
-    bill (sub y x) = bill x * bill y ∧
+theorem plusBill (u v : H) : bill (seq u v) = bill u + bill v := appendD _ _
+theorem timesBill (u v : H) : bill (sub v u) = bill u * bill v := by
+  unfold bill; rw [projected,plugD]
+theorem effectSub (x y : H) :
     effect step a (sub y x) = effect step (effect step a y) x := by
-  refine ⟨by unfold bill; rw [projected,plugD],?_⟩
   induction x <;> simp_all [sub,effect]
 def replay (w : List Op) (s : S) := History.ask id step s w
 theorem concrete (x : H) (w : List Op) :
@@ -249,7 +242,7 @@ theorem concrete (x : H) (w : List Op) :
     induction ops w x generalizing s with
     | nil => rfl
     | cons o os ih => simp [History.ask,Option.bind_assoc,ih]
-#print axioms mul
+#print axioms effectSub
 #print axioms concrete
 
 theorem bridge {x : Machine} {f : Rights} (v : Valid x.1 x.2 f) (t : H) (w : List Op) :
@@ -257,14 +250,9 @@ theorem bridge {x : Machine} {f : Rights} (v : Valid x.1 x.2 f) (t : H) (w : Lis
       (slot p (fun _ => 0)) =
     effect (next id) (replay (next id) w) t (slot p (fun _ => 0) x) := by
   rw [concrete,concrete]
-  unfold replay
-  induction ops w t generalizing x with
-  | nil => rfl
-  | cons o os ih =>
-    rw [History.ask,History.ask,← sim p (fun _ => 0) id (fun _ => rfl) v o,Option.bind_map]
-    cases e : exec p (fun _ => 0) x o with
-    | none => rfl
-    | some y => exact ih (safe p _ v o e)
+  exact History.mapAskOn id (exec p (fun _ => 0)) id (next id)
+    (slot p (fun _ => 0)) (slot p (fun _ => 0)) (fun z => Valid z.1 z.2 f)
+    (safe p _) (fun _ _ => rfl) (fun _ h => sim p _ id (fun _ => rfl) h) v (ops w t)
 
 def view (x : D) := x.get 1 ≠ 0
 def complete {Z : Type} (r : D → Z) :=
@@ -386,9 +374,12 @@ theorem closed5 (x y : D) :
   rcases casesD x with rfl|rfl|rfl|rfl|rfl|rfl <;>
     rcases casesD y with rfl|rfl|rfl|rfl|rfl|rfl <;> rfl
 def decode (l : Bool) (k : Fin 5) := if l && k == 4 then top else back k
+private theorem gradeEq {x y : D} (l : x.get 0 = y.get 0) (r : x.get 1 = y.get 1) : x = y := by
+  apply Grade.ext; intro i
+  rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl <;> assumption
+
 theorem recover5 (x : D) : decode (decide (x.get 1 ≠ 0)) (five x) = x := by
-  rcases casesD x with rfl|rfl|rfl|rfl|rfl|rfl <;> apply Grade.ext <;> intro i <;>
-    rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl <;> rfl
+  rcases casesD x with rfl|rfl|rfl|rfl|rfl|rfl <;> apply gradeEq <;> rfl
 #print axioms closed5
 #print axioms recover5
 
@@ -407,14 +398,12 @@ theorem min5 {Z : Type} (r : D → Z) (ok : complete r)
     have t := ok mixed top (by unfold view; decide) h
     exact (by decide : mixed.get 1 ≠ top.get 1) (congrArg (fun d : D => d.get 1) t)
   have once (d : D) : d.get 1 = 1 ↔ r (d*mixed) ≠ r (d*top) := by
-    have ext (u v : D) (a : u.get 0 = v.get 0) (b : u.get 1 = v.get 1) : u = v := by
-      apply Grade.ext; intro i; rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl <;> assumption
     have diff (u v : D) (a : u.get 0 = mixed.get 0) (b : u.get 1 = mixed.get 1)
         (c : v.get 0 = top.get 0) (f : v.get 1 = top.get 1) : r u ≠ r v := by
-      rw [ext u mixed a b,ext v top c f]; exact ne
+      rw [gradeEq a b,gradeEq c f]; exact ne
     rcases casesD d with rfl|rfl|rfl|rfl|rfl|rfl <;>
       first | exact iff_of_true rfl (diff _ _ rfl rfl rfl rfl)
-            | exact iff_of_false (by decide) (fun h => h (congrArg r (ext _ _ rfl rfl)))
+            | exact iff_of_false (by decide) (fun h => h (congrArg r (gradeEq rfl rfl)))
   have m : x.get 1 = 1 ↔ y.get 1 = 1 := by rw [once,once,same,same]
   have key (d : D) : five d = (match d.get 0 with
       | .none => 0 | .once => if d.get 1 = 1 then 2 else 1
@@ -426,7 +415,8 @@ theorem min5 {Z : Type} (r : D → Z) (ok : complete r)
 
 #print axioms allE
 #print axioms compose
-#print axioms add
+#print axioms plusBill
+#print axioms timesBill
 
 /-! Exact finite quotient. A response is sampled at all six arguments.
 The lists below are certificates of reachability, not a bound on word length.
@@ -490,15 +480,9 @@ theorem key_eq (u v : H) :
     key u = key v ↔ bill u = bill v ∧ ∀ i, summarize i u = summarize i v := by
   simp only [key,Prod.mk.injEq,response_eq]
   constructor
-  · rintro ⟨l,r,h⟩
-    refine ⟨?_,h⟩
-    apply Grade.ext; intro i
-    rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl <;> assumption
+  · rintro ⟨l,r,h⟩; exact ⟨gradeEq l r,h⟩
   · rintro ⟨e,h⟩; rw [e]; exact ⟨rfl,rfl,h⟩
 
-theorem plusBill (u v : H) : bill (seq u v) = bill u + bill v := appendD _ _
-theorem timesBill (u v : H) : bill (sub v u) = bill u * bill v := by
-  unfold bill; rw [projected,plugD]
 theorem erasedBill (u : H) : bill (hide u) = e * bill u := by
   have h := timesBill (hide hole) u
   change bill (hide u) = (e + 0) * bill u at h
@@ -631,24 +615,19 @@ theorem requiredKey {Z : Type} (enc : H → Z)
     (ownershipTests _ _).mp (requiredResponse enc replace read substLaw readLaw eq)⟩
 
 /-- The quotient operations are independent of representatives. -/
-def same : Setoid H := ⟨fun u v => key u = key v, ⟨fun _ => rfl, Eq.symm, Eq.trans⟩⟩
-abbrev Algebra := Quotient same
-def pack (u : H) : Algebra := Quotient.mk same u
+abbrev Algebra := Quotient (Information.indist key)
 def concat : Algebra → Algebra → Algebra :=
-  Quotient.lift₂ (fun u v => pack (seq u v)) fun _ _ _ _ i j => Quotient.sound (seqCongr i j)
+  Quotient.lift₂ (fun u v => Information.minimal key (seq u v)) fun _ _ _ _ i j => Quotient.sound (seqCongr i j)
 def replace : Algebra → Algebra → Algebra :=
-  Quotient.lift₂ (fun u v => pack (sub v u)) fun _ _ _ _ i j => Quotient.sound (subCongr i j)
+  Quotient.lift₂ (fun u v => Information.minimal key (sub v u)) fun _ _ _ _ i j => Quotient.sound (subCongr i j)
 def erase : Algebra → Algebra :=
-  Quotient.lift (fun u => pack (hide u)) fun _ _ i => Quotient.sound (hideCongr i)
+  Quotient.lift (fun u => Information.minimal key (hide u)) fun _ _ i => Quotient.sound (hideCongr i)
 def index : Algebra → {k // k ∈ keys} :=
-  Quotient.lift (fun u => ⟨key u,exhaustive u⟩) fun _ _ i => Subtype.ext i
+  fun x => ⟨Information.readClass key x, Quotient.inductionOn x exhaustive⟩
 theorem exactIndex : Function.Injective index ∧ ∀ k, ∃ i, index i = k := by
   constructor
-  · intro i j
-    refine Quotient.inductionOn₂ i j ?_
-    intro u v e
-    exact Quotient.sound (show key u = key v from congrArg Subtype.val e)
-  · rintro ⟨k,h⟩; obtain ⟨t,rfl⟩ := (exactKeys k).mp h; exact ⟨pack t,rfl⟩
+  · exact fun _ _ e => (Information.faithful key).mp (congrArg Subtype.val e)
+  · rintro ⟨k,h⟩; obtain ⟨t,rfl⟩ := (exactKeys k).mp h; exact ⟨Information.minimal key t,rfl⟩
 
 /-- For each response, ask which runtime counts can occur with it. -/
 def possible (q : Q) (f : Response) :=

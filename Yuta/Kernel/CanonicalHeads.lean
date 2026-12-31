@@ -116,15 +116,4 @@ theorem Value.sourceData {key ix} (v : Value d (.fam key ix) t) :
   obtain ⟨_,f,rfl⟩ := Yuta.Typing.Ordered.sourceFamily h
   exact ⟨_,_,_,_,eq,f,r,i,p⟩
 
-theorem Join.components {key xs ys} (p : Join (.fam key xs) (.fam key ys)) (i : Nat) {x y}
-    (l : xs[i]? = some x) (r : ys[i]? = some y) : Join x y := by
-  obtain ⟨_,s,t⟩ := p
-  obtain ⟨_,rfl,h⟩ := s.famIndices
-  obtain ⟨_,e,k⟩ := t.famIndices
-  cases e
-  obtain ⟨_,m,q⟩ := h.get l
-  obtain ⟨_,n,w⟩ := k.get r
-  cases m.symm.trans n
-  exact ⟨_,q,w⟩
-
 end Yuta.Metatheory.Canonical

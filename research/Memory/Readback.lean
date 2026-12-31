@@ -24,16 +24,13 @@ inductive ViewArgs (s : Yuta.Typing.Sig) : List YutaUsage.Grant → List Expr �
       ViewArgs s (m::ms) (x::xs) (d::ds)
 end
 
-mutual
 inductive Reads (h : Heap) : Value → Data → Prop where
-  | pair : cell h i = some b → b.kind = .pair → ReadFields h b.fields ds →
+  | pair : cell h i = some b → b.kind = .pair → Paired (fun s : Slot => Reads h s.val) b.fields ds →
       Reads h (.ptr i) (.pair ds)
-  | node : cell h i = some b → b.kind = .node k j → ReadFields h b.fields ds →
+  | node : cell h i = some b → b.kind = .node k j → Paired (fun s : Slot => Reads h s.val) b.fields ds →
       Reads h (.ptr i) (.node k j ds)
-inductive ReadFields (h : Heap) : List Slot → List Data → Prop where
-  | nil : ReadFields h [] []
-  | cons : Reads h x.val d → ReadFields h xs ds → ReadFields h (x::xs) (d::ds)
-end
+
+abbrev ReadFields (h : Heap) := Paired (fun s : Slot => Reads h s.val)
 
 theorem Reads.unique {h v d} (p : Reads h v d) : ∀ {e}, Reads h v e → d = e := by
   induction p using Reads.rec
@@ -50,6 +47,26 @@ theorem Reads.unique {h v d} (p : Reads h v d) : ∀ {e}, Reads h v e → d = e 
     rename_i q
     cases q with
     | cons x y => rw [l x,r y]
+
+/-- Readback only follows pointers covered by the invariant.  Unreachable
+cells may differ between the heaps. -/
+theorem Reads.preserve {src dst : Heap} {P : Nat → Prop} {v d}
+    (read : Reads src v d)
+    (link : ∀ i b, P i → cell src i = some b →
+      cell dst i = some b ∧ ∀ j, Value.ptr j ∈ vals b.fields → P j)
+    (root : ∀ i, v = .ptr i → P i) : Reads dst v d := by
+  induction read using Reads.rec
+    (motive_2 := fun xs ds _ => (∀ j, Value.ptr j ∈ vals xs → P j) → ReadFields dst xs ds) with
+  | pair hit k _ ih =>
+    obtain ⟨z,h⟩ := link _ _ (root _ rfl) hit
+    exact .pair z k (ih h)
+  | node hit k _ ih =>
+    obtain ⟨z,h⟩ := link _ _ (root _ rfl) hit
+    exact .node z k (ih h)
+  | nil => exact .nil
+  | cons _ _ l r =>
+    rename_i owns
+    exact .cons (l fun i e => owns i (by simp [vals,e])) (r fun i m => owns i (.tail _ m))
 
 theorem Shape.pairKind {p b c fs k} (q : Shape p (.pair b c fs) k) : k = .pair := by
   cases q; rfl

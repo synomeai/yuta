@@ -26,16 +26,6 @@ private theorem language_ext {η} (home : Here s M L θ base first)
   rw [ext.act (show In L 0 (.global f.key) from home.made.plain _ k),
     ext.act (b.mono home.made.plain)]
 
-private theorem leaf_error {a t args z} {x : R Expr}
-    (h : Hints.atLeaf base x t args a v c = .error z) :
-    (∃ m, z = .wrong m) ∨ x v c = .error z := by
-  unfold Hints.atLeaf at h
-  split at h
-  · split at h
-    · cases h
-    · cases h; exact .inl ⟨_,rfl⟩
-  · rename_i e q; cases h; exact .inr q
-
 theorem VisitsBody.steps (D : Declared s) (full : s.holes = [])
     (read : VisitsBody s M body readBody)
     (home : Here s M L θ base first) (valid : TrueAt Φ)
@@ -56,11 +46,11 @@ theorem VisitsBody.steps (D : Declared s) (full : s.holes = [])
     rw [e.act ty.live,e.act live] at j
     exact ⟨_,deriv,Same.ofMeets j⟩
   · intro c Ψ visit q
-    rcases leaf_error q with ⟨_,eq⟩ | err
+    rcases Hints.atLeaf_error q with ⟨_,eq⟩ | err
     · cases eq
     exact (read h ty nm visit).never err
   · intro c Ψ u b ss d visit q plan fine
-    rcases leaf_error q with ⟨_,eq⟩ | err
+    rcases Hints.atLeaf_error q with ⟨_,eq⟩ | err
     · cases eq
     exact AtRetry.opened D full ((read h ty nm visit).request err) plan fine
 

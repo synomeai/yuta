@@ -10,16 +10,6 @@ def Checks (ok : W → Prop) (see : W → C) :=
 def Executes (ok : W → Prop) (see : W → V) (allows : W → A → Prop) :=
   Yuta.Information.Uniform see fun w a => ok w → allows w a
 
-theorem checkIff (ok : W → Prop) (see : W → C) :
-    Checks ok see ↔ ∀ x y, see x = see y → (ok x ↔ ok y) := by
-  constructor
-  · rintro ⟨_,h⟩ x y e
-    rw [← h,← h y,e]
-  · intro h
-    refine ⟨fun c => ∃ w, see w = c ∧ ok w,fun w => ⟨?_,fun a => ⟨w,rfl,a⟩⟩⟩
-    rintro ⟨x,e,a⟩
-    exact (h x w e).mp a
-
 theorem runIff (ok : W → Prop) (see : W → V) (allows : W → A → Prop) :
     Executes ok see allows ↔ ∀ v, ∃ a, ∀ w, ok w → see w = v → allows w a := by
   exact (Yuta.Information.uniform_iff see (fun w a => ok w → allows w a)).trans
@@ -75,7 +65,7 @@ theorem noLeast (see : Fin 3 → V)
   unfold other at bad
   rw [e (f (see 1))] at bad
   exact bad rfl
-#print axioms checkIff
+#print axioms Yuta.Information.factor
 #print axioms exactIff
 #print axioms noLeast
 end Z2

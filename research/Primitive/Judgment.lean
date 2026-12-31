@@ -4,9 +4,6 @@ namespace Yuta.Primitive
 open Yuta.Term Yuta.Metatheory
 abbrev Judgment := Ctx → Expr → Expr → Prop
 
-def Arrows (J : Judgment) (s : Yuta.Metatheory.Sub) (g h : Ctx) :=
-  ∀ (i : Nat) (b : Binder), g[i]? = some b → J h (s i) (run s (lift (i+1) b.ty))
-
 def Variables (J : Judgment) := ∀ {g : Ctx} {i : Nat} {b : Binder}, g[i]? = some b →
     J g (.var i) (lift (i+1) b.ty)
 
@@ -15,7 +12,7 @@ structure Laws (J : Judgment) : Prop where
   universes : ∀ g l, J g (.univ l) (.univ (l+1))
   conversion : ∀ {g x a b}, J g x a → Join a b → J g x b
   unique : ∀ {g x a b}, J g x a → J g x b → Join a b
-  transport : ∀ {g h x a s}, J g x a → Arrows J s g h → J h (run s x) (run s a)
+  transport : ∀ {g h x a s}, J g x a → ContextMap J s g h → J h (run s x) (run s a)
   preservation : ∀ {g x a y}, J g x a → Star x y → J g y a
 
 theorem laws {d : Yuta.Typing.Sig} (ok : Yuta.Typing.Tidy d) : Laws (Yuta.Typing.Types d) :=
@@ -46,28 +43,12 @@ theorem choices :
   cases o; rename_i e
   cases e
 
-/-- An abstract reconstruction independent of the specific typing rules. -/
-theorem recover {J : Judgment} (p : Variables J) (g : Ctx) (x A : Expr) :
-    Arrows J (plug [x]) (.index A :: g) g ↔ J g x A := by
-  constructor
-  · intro m
-    simpa [plug,runPlug,Binder.index,Yuta.Typing.dropOne] using m 0 (.index A) rfl
-  · intro j i b e
-    rw [runPlug]
-    cases i with
-    | zero => cases e; rw [Yuta.Typing.dropOne]; exact j
-    | succ i =>
-      rw [← lift_add,Yuta.Typing.dropOne]
-      simpa [plug] using p (i := i) (g := g) (b := b) e
-
-theorem section_iff {d : Yuta.Typing.Sig} {g : Ctx} {x A : Expr} :
-    Yuta.Typing.Maps d (plug [x]) (.index A :: g) g ↔ Yuta.Typing.Types d g x A :=
-  recover (J := Yuta.Typing.Types d) (fun e => .var e) g x A
-
 theorem faithful {J K : Judgment} (j : Variables J) (k : Variables K) :
-    Arrows J = Arrows K ↔ J = K := by
-  refine ⟨?_,fun e => congrArg Arrows e⟩
+    ContextMap J = ContextMap K ↔ J = K := by
+  refine ⟨?_,fun e => congrArg ContextMap e⟩
   intro eq
   funext g x a
-  exact propext (by rw [← recover j,eq,recover k])
+  have left := ContextMap.single_iff (J := J) (g := g) (x := x) (b := Binder.index a) j
+  rw [eq] at left
+  exact propext (left.symm.trans (ContextMap.single_iff k))
 end Yuta.Primitive

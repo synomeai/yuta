@@ -64,6 +64,10 @@ theorem mulMono (a b c d : Q) (h : rank a ≤ rank b) (k : rank c ≤ rank d) :
   rw [rank_mul,rank_mul]
   exact Nat.le_min.mpr ⟨Nat.min_le_left ..,Nat.le_trans (Nat.min_le_right ..) (Nat.mul_le_mul h k)⟩
 
+theorem Q.mul_once {x y : Q} (h : x * y = .once) : x = .once ∧ y = .once := by
+  revert h
+  cases x <;> cases y <;> decide
+
 theorem Q.nonzero {x y : Q} (h : rank x ≤ rank y) (n : x ≠ 0) : y ≠ 0 :=
   fun e => n (rank_injective (Nat.le_antisymm (e ▸ h : rank x ≤ rank 0) (Nat.zero_le _)))
 

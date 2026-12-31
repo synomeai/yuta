@@ -48,17 +48,15 @@ inductive Placed (d e : Env) (abs : String → Bool) : List Entry → SigMap →
       Placed d e abs (a::es) ⟨θ.fam,fun k => if k = a.name then x else θ.glob k⟩
 
 /-- The image of a global that runs reads nothing absent at run time. -/
-inductive Runs (e : Env) : List Entry → List Uses → Prop where
-  | nil : Runs e [] []
-  | cons {a es v vs} : (a.binding.mode.weight.get 1 ≠ 0 → Ghost (resources e []) v) → Runs e es vs →
-      Runs e (a::es) (v::vs)
+abbrev Runs (e : Env) : List Entry → List Uses → Prop :=
+  Paired fun a v => a.binding.mode.weight.get 1 ≠ 0 → Ghost (resources e []) v
 
 theorem Ghost.wired {es : List Entry} {vs : List Uses} (hs : Runs e es vs) :
     ∀ {u}, Ghost (resources {d with globals := es} []) u → Ghost (resources e []) (wire vs u) := by
   have none : ∀ x y : Q, x = 0 ∨ y = 0 → x * y = 0 := by intro x y; cases x <;> cases y <;> decide
   induction hs with
   | nil => intros _ _ _ _ _ _; rfl
-  | @cons a es v vs h _ ih =>
+  | @cons a v es vs h _ ih =>
     intro u g i b found dead
     have rest := ih (u := tail u) (fun j c at_ => g (j+1) c (by simpa [resources] using at_)) i b found dead
     have here : (u 0).get 1 * (v i).get 1 = 0 := by

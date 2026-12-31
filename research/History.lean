@@ -28,19 +28,31 @@ theorem exact_iff {Y : Type} (code : X → Y) (read : Y → O) (run : Y → A �
     rw [step]
     exact Option.map_eq_some_iff
 
+/-- A simulation need only hold on an invariant of the source. The
+answer map can expose the final state or forget it and test success. -/
+theorem mapAskOn {Y P : Type} (v : X → O) (f : X → A → Option X)
+    (w : Y → P) (g : Y → A → Option Y) (p : X → Y) (read : O → P)
+    (I : X → Prop) (closed : ∀ {x y}, I x → ∀ a, f x a = some y → I y)
+    (now : ∀ x, I x → read (v x) = w (p x))
+    (step : ∀ x, I x → ∀ a, (f x a).map p = g (p x) a)
+    {x : X} (ok : I x) (as : List A) : (ask v f x as).map read = ask w g (p x) as := by
+  induction as generalizing x with
+  | nil => exact congrArg some (now x ok)
+  | cons a as ih =>
+    rw [ask,ask,← step x ok]
+    cases e : f x a with
+    | none => rfl
+    | some y => exact ih (closed ok a e)
+
 /-- A projection preserving answers and partial steps preserves every
 finite experiment, including its first rejected request. -/
 theorem mapAsk {Y : Type} (v : X → O) (f : X → A → Option X)
     (w : Y → O) (g : Y → A → Option Y) (p : X → Y)
     (now : ∀ x, v x = w (p x)) (step : ∀ x a, (f x a).map p = g (p x) a)
     (x : X) (as : List A) : ask v f x as = ask w g (p x) as := by
-  induction as generalizing x with
-  | nil => exact congrArg some (now x)
-  | cons a as ih =>
-    rw [ask,ask,← step]
-    cases f x a with
-    | none => rfl
-    | some y => exact ih y
+  exact (show ask v f x as = (ask v f x as).map id by cases ask v f x as <;> rfl).trans
+    (mapAskOn v f w g p id (fun _ => True) (fun _ _ _ => trivial)
+      (fun y _ => now y) (fun y _ => step y) (x := x) trivial as)
 
 /-- For partial functions, equality of the sets of successor classes
 is equality of mapped options, including the disabled case. -/
@@ -90,6 +102,13 @@ static observation setoid of the whole finite-history response function. -/
 theorem classes_eq : classes (model view next) = Information.indist (ask view next) :=
   Information.indist_eq _ _ fun _ _ =>
     (saved _).symm.trans ((test view next).trans funext_iff.symm)
+
+/-- A quotient can answer all finite experiments exactly when it only
+identifies states with equal observable behaviour. -/
+theorem decode_iff (e : Setoid X) :
+    Information.Factors (ask view next) (Quotient.mk e) ↔
+      ∀ x y, e.r x y → save (model view next) x = save (model view next) y := by
+  simp only [Information.lift_iff, test, funext_iff]
 
 end History
 end Yuta.Foundation

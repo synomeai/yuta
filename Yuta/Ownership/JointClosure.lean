@@ -6,7 +6,7 @@ import Yuta.Ownership.CheckedEmission
 evaluation and its request tree only specify the worker in proofs. -/
 namespace AutoRegion.Joint.Closure
 open Yuta.Term Surface.Machine Yuta.Admission
-open Yuta.Decision.Direct (Succeeds)
+open Yuta.Decision.Direct (Answer)
 
 open Emission.Closure (Fn Layer)
 
@@ -101,85 +101,67 @@ noncomputable def pack : Box → Cell
   | .pair l r a b => .pair l r a b
 
 abbrev Result := Driver.Result Fn
-abbrev Query := Driver.Query Fn
-abbrev Plan := Driver.Plan Fn
-abbrev Action := Driver.Action Fn
-abbrev term := @Driver.term Fn
-abbrev arm := @Driver.arm Fn
-abbrev enter := @Driver.enter Fn
-
 variable {α β : Type}
 
-abbrev saveCell := @Driver.saveCell Fn
-abbrev readCell := @Driver.readCell Fn
+open Driver (term arm saveCell readCell Act seq ret ev ar args call)
 
-noncomputable def layer (g : List Ptr) (c : Fn) : Action Ptr :=
-  match c.apply g with
-  | .ret p => pure p
-  | .close env b => saveCell (.fn env b)
-  | .node k i xs => do saveCell (.node k i (← xs.mapM (term g)))
-  | .pair l r x y => Eval.binary (term g) (fun a b => saveCell (.pair l r a b)) x y
-  | .call f x => Eval.binary (term g) enter f x
-  | .split x b => Eval.split term g x b fun p next => do
-    match ← readCell p with
-    | some (.pair _ _ a b) => next a b
-    | _ => pure none
-  | .elim rs bs x => term g x >>= arm g rs bs
+/-- The index of each worker determines its plan. Quantifying over the
+recursive evaluator lets us define the plan before tying the knot. -/
+noncomputable def rule (g : List Ptr) (l : Layer Fn) :
+    Σ a : Driver.Action Fn Ptr, ∀ {o : Driver.EvalAt Fn}, [Driver.AtZero o] → Act o a :=
+  match l with
+  | .ret p => ⟨_, fun {_} [_] => ret p⟩
+  | .close env b => ⟨_, fun {_} [_] => Driver.save (.fn env b)⟩
+  | .node k i xs => ⟨_, fun {_} [_] => seq (args g xs []) fun vs => Driver.save (.node k i vs)⟩
+  | .pair l r x y => ⟨_, fun {_} [_] =>
+      seq (ev g x) fun a => seq (ev g y) fun b => Driver.save (.pair l r a b)⟩
+  | .call x y => ⟨_, fun {_} [_] =>
+      seq (ev g x) fun a => seq (ev g y) fun b => call a b⟩
+  | .elim rs bs x => ⟨_, fun {_} [_] => seq (ev g x) (ar g rs bs)⟩
+  | .split x b => ⟨_, fun {_} [_] => seq (ev g x) fun p =>
+      seq (k := fun
+        | some (.pair _ _ u v) => term (v::u::g) b
+        | _ => pure none) (Driver.read p) (by
+        rintro (_|(_|_|_)) <;> first | exact ret _ | exact ev _ _)⟩
 
-noncomputable def body : Query → Plan Result
-  | .term g c h => layer g c h
-  | .arm g rs bs p h => Driver.selectArm g rs bs p h
-
-noncomputable def old : Nat → Query → E Result
-  | 0,_ => .error tooDeep
-  | n+1,q => Driver.foldPlan (old n) (body q)
-
-noncomputable def test (n : Nat) (p : Plan α) := Driver.foldPlan (old n) p
-theorem unfoldOld (n : Nat) (q : Query) : old (n+1) q = test n (body q) := rfl
+noncomputable def layer (g : List Ptr) (f : Fn) := (rule g (f.apply g)).1
 
 variable (n : Nat)
-theorem testBind (p : Plan α) (k : α → Plan β) :
-    test n (p >>= k) = (test n p >>= fun a => test n (k a)) :=
-  Driver.foldBind _ _ _
-
-theorem noZero (q : Query) : ¬ Succeeds (old 0 q) := by
-  rintro ⟨v,h⟩
-  cases q <;> contradiction
 
 namespace Worker
 open Emission.Closure
-abbrev Ready (c : Query) := ∃ i, Succeeds (old i c)
-abbrev Ans (c : Query) := {x : Result // ∀ i, Succeeds (old i c) → old i c = .ok x}
-
-open Driver (Act seq ret ev ar args call)
-private abbrev spec : Driver.EvalAt Fn := Erased.mk old
+private abbrev spec : Driver.EvalAt Fn := Erased.mk (Driver.bounded layer)
 local instance : Driver.AtZero spec := ⟨by
-  unfold Driver.ZeroFails spec
+  unfold spec
   rw [Erased.out_mk]
-  exact noZero⟩
+  rintro q ⟨_,hit⟩
+  contradiction⟩
 
-def stepTerm (g : List Ptr) (f : Fn) : Act spec (layer g f) := by
-  unfold layer
-  cases f.apply g with
-  | ret p => exact ret p
-  | close env b => exact Driver.save (.fn env b)
-  | node k i xs => exact seq (args g xs []) fun vs => Driver.save (.node k i vs)
-  | pair l r x y =>
-    exact seq (ev g x) fun a => seq (ev g y) fun b => Driver.save (.pair l r a b)
-  | call x y => exact seq (ev g x) fun a => seq (ev g y) fun b => call a b
-  | elim rs bs x => exact seq (ev g x) (ar g rs bs)
-  | split x b =>
-    refine seq (ev g x) fun p => seq (Driver.read p) ?_
-    rintro (_|(_|⟨_,_,u,v⟩|_)) <;> first | exact ret none | exact ev (v::u::g) b
+-- Unifying with the constructor by rfl extracts w at elaboration time.
+-- Projecting .2 at runtime would allocate a closure for each layer.
+@[inline] private def project {g l} {a : Driver.Action Fn Ptr}
+    (w : ∀ {o : Driver.EvalAt Fn}, [Driver.AtZero o] → Act o a)
+    (h : rule g l = ⟨a,@w⟩) : Act spec (rule g l).1 := by
+  rw [h]
+  exact w
 
-def direct (g f h) (ok : Ready (.term g f h)) : Ans (.term g f h) := by
-  have eq : spec.out = old := Erased.out_mk _
-  unfold Ready at ok
-  unfold Ans
+@[inline] private def step (g : List Ptr) (l : Layer Fn) : Act spec (rule g l).1 := by
+  cases l <;> exact project _ rfl
+
+theorem step_eq (g : List Ptr) (l : Layer Fn) :
+    step g l = (rule g l).2 (o := spec) := by
+  cases l <;> rfl
+
+def stepTerm (g : List Ptr) (f : Fn) : Act spec (layer g f) :=
+  step g (f.apply g)
+
+def direct (g f h) (ok : Driver.Ready (Driver.bounded layer) (.term g f h)) :
+    Answer (Driver.bounded layer) (.term g f h) := by
+  have eq : spec.out = Driver.bounded layer := Erased.out_mk _
   rw [← eq] at ok ⊢
   exact Driver.direct (layer := .mk layer) (o := spec) (by rw [Erased.out_mk]; exact stepTerm)
-    (by rw [eq,Erased.out_mk]; exact fun _ _ _ i => unfoldOld i (.term _ _ _))
-    (by rw [eq]; exact fun _ _ _ _ _ i => unfoldOld i (.arm _ _ _ _ _)) g f h ok
+    (by rw [eq,Erased.out_mk]; exact fun _ _ _ i => rfl)
+    (by rw [eq]; exact fun _ _ _ _ _ i => rfl) g f h ok
 
 #print axioms direct
 end Worker
@@ -187,23 +169,23 @@ end Worker
 /-- The capture frame and heap can come from any earlier execution.
 Keep the entire incoming prefix, even when the returned pointer is older. -/
 @[inline] def executeIn (g : List Ptr) (f : Fn) (s : Heap)
-    (ready : Worker.Ready (.term g f s)) : Result :=
+    (ready : Driver.Ready (Driver.bounded layer) (.term g f s)) : Result :=
   let v := (Worker.direct g f s ready).val
   (v.1,v.2.shrink (max s.size (limit v.1)))
 
 noncomputable def liftResult {α : Type} (x : α × Store) := (x.1,x.2.map pack)
-def Sim (i : Nat) (a : Action α) (r : Run α) :=
-  ∀ h, test i (a (h.map pack)) = (r h).map liftResult
+def Sim (i : Nat) (a : Driver.Action Fn α) (r : Run α) :=
+  ∀ h, Driver.foldPlan (Driver.bounded layer i) (a (h.map pack)) = (r h).map liftResult
 
 variable {n}
 theorem Sim.pure (x : α) : Sim n (pure x) (pure x) := fun _ => rfl
 
-theorem Sim.bind {x : Action α} {y : Run α} {f : α → Action β} {g : α → Run β}
+theorem Sim.bind {x : Driver.Action Fn α} {y : Run α} {f : α → Driver.Action Fn β} {g : α → Run β}
     (h : Sim n x y) (k : ∀ a, Sim n (f a) (g a)) : Sim n (x >>= f) (y >>= g) := by
   intro s
-  change test n (x _ >>= fun z => f z.1 z.2) =
+  change Driver.foldPlan (Driver.bounded layer n) (x _ >>= fun z => f z.1 z.2) =
     (y s >>= fun z => g z.1 z.2).map liftResult
-  rw [testBind,h s]
+  rw [Driver.foldBind,h s]
   cases y s with
   | error => rfl
   | ok z => exact k z.1 z.2
@@ -214,16 +196,16 @@ theorem stored (b : Box) : Sim n (saveCell (pack b)) (save b) := by
     (Except.ok (some h.size,h.push b) : E _).map liftResult
   simp [Except.map,liftResult]
 
-theorem read {x : Option Cell → Action Ptr} {y : Option Box → Run Ptr} (p : Ptr)
+theorem read {x : Option Cell → Driver.Action Fn Ptr} {y : Option Box → Run Ptr} (p : Ptr)
     (k : ∀ b, Sim n (x (b.map pack)) (y b)) :
     Sim n (readCell p >>= x) (load p >>= y) := by
   intro h
   cases p with
   | none => exact k none h
   | some i =>
-    change test n (readCell _ _ >>= fun z => x z.1 z.2) =
+    change Driver.foldPlan (Driver.bounded layer n) (readCell _ _ >>= fun z => x z.1 z.2) =
       (load (some i) h >>= fun z => y z.1 z.2).map liftResult
-    simp only [readCell,Driver.readCell,load,Array.getElem?_map]
+    simp only [Driver.readCell,load,Array.getElem?_map]
     cases h[i]? with
     | none => rfl
     | some b => exact k (some b) h
@@ -231,8 +213,8 @@ theorem read {x : Option Cell → Action Ptr} {y : Option Box → Run Ptr} (p : 
 def Terms (i : Nat) := ∀ g c, Sim i (term g (compile c)) (eval i g c)
 def Arms (i : Nat) := ∀ g rs bs p, Sim i (arm g rs (bs.map compile) p) (dispatch i g rs bs p)
 
-theorem enter_ok (ev : Terms n) (p x : Ptr) : Sim n (enter p x) (applyFn (eval n) p x) := by
-  unfold enter Driver.enter applyFn
+theorem enter_ok (ev : Terms n) (p x : Ptr) : Sim n (Driver.enter p x) (applyFn (eval n) p x) := by
+  unfold Driver.enter applyFn
   refine read p ?_
   rintro (_|(_|_|⟨g,b⟩)) <;> first | exact .pure none | exact ev (x::g) b
 
@@ -247,7 +229,7 @@ theorem args_ok (ev : Terms n) (g : List Ptr) (xs : List Code) :
     exact (ev g x).bind fun _ => ih _
 
 theorem fields_ok (ev : Terms n) (ar : Arms n) (g rs bs f xs) :
-    Sim n (feed enter (arm g rs (bs.map compile)) f xs)
+    Sim n (feed Driver.enter (arm g rs (bs.map compile)) f xs)
       (feed (applyFn (eval n)) (dispatch n g rs bs) f xs) := by
   induction xs generalizing f with
   | nil => exact .pure _
@@ -266,12 +248,11 @@ theorem simulation (i : Nat) : Terms i ∧ Arms i := by
     obtain ⟨ev,ar⟩ := ih
     constructor
     · intro g c h
-      change (old (n+1) (.term g (compile c) (h.map pack)) >>= fun z => Except.ok z) = _
-      rw [show ∀ z : E Result, (z >>= fun a => Except.ok a) = z from fun z => by cases z <;> rfl]
+      rw [Driver.term,Driver.foldAsk]
       suffices a : Sim n (layer g (compile c)) (eval (n+1) g c) from a h
       rw [eval,layer]
       cases c <;> try rw [compile_call]
-      all_goals simp only [compile,Emission.model,ops,Fn.apply,Code.layer,Eval.binary,Eval.split]
+      all_goals simp only [compile,Emission.model,ops,Fn.apply,Code.layer,Eval.binary,Eval.split,rule]
       case call f x => exact (ev g f).bind fun p => (ev g x).bind fun q => enter_ok ev p q
       case pair l r x y => exact (ev g x).bind fun a => (ev g y).bind fun b => stored (.pair l r a b)
       case node k j xs => exact (args_ok ev g xs).bind fun a => stored (.node k j a)
@@ -282,26 +263,26 @@ theorem simulation (i : Nat) : Terms i ∧ Arms i := by
         rintro (_|(_|⟨_,_,a,b'⟩|_)) <;> first | exact .pure _ | exact ev (b'::a::g) b
       all_goals exact .pure _
     · intro g rs bs p h
-      change (old (n+1) (.arm g rs (bs.map compile) p (h.map pack)) >>= fun z => Except.ok z) = _
-      rw [show ∀ z : E Result, (z >>= fun a => Except.ok a) = z from fun z => by cases z <;> rfl,unfoldOld,body,Driver.selectArm,dispatch]
-      refine read p ?_ h
+      rw [Driver.arm,Driver.foldAsk]
+      suffices a : Sim n (Driver.selectArm g rs (bs.map compile) p) (dispatch (n+1) g rs bs p) from a h
+      rw [Driver.selectArm,dispatch]
+      refine read p ?_
       rintro (_|(⟨_,j,xs⟩|_|_)) <;> try exact .pure _
       simp only [withArm,Eval.select,Option.map_some,pack,List.getElem?_map]
       cases rs[j]? <;> cases bs[j]? <;> try exact .pure _
       exact (ev g _).bind fun f => fields_ok ev ar g rs bs f _
 
 theorem term_eq (i : Nat) (g c h) :
-    old i (.term g (compile c) (h.map pack)) = (eval i g c h).map liftResult := by
+    Driver.bounded layer i (.term g (compile c) (h.map pack)) = (eval i g c h).map liftResult := by
   have e := (simulation i).1 g c h
-  change (old i (.term g (compile c) (h.map pack)) >>= fun z => Except.ok z) = _ at e
-  cases u : old i (.term g (compile c) (h.map pack)) <;> rw [u] at e <;> exact e
+  rwa [Driver.term,Driver.foldAsk] at e
 
 variable {D : Fams} {t : Expr}
 
 def entry (f : Fn) := Driver.Query.term [] f #[]
 
 private theorem entry_ok (q : Issued D {} t) {i r} (hit : Depth.reference q i = .ok r) :
-    ∃ a, old i (entry (compile (q.output.code []))) = .ok a ∧ trimResult a = liftResult r := by
+    ∃ a, Driver.bounded layer i (entry (compile (q.output.code []))) = .ok a ∧ trimResult a = liftResult r := by
   rw [Depth.reference_eq] at hit
   have eq := term_eq i [] (q.output.code []) #[]
   rw [Array.map_empty] at eq
@@ -313,12 +294,12 @@ private theorem entry_ok (q : Issued D {} t) {i r} (hit : Depth.reference q i = 
     exact ⟨_,eq,trimResult_map pack a⟩
 
 theorem terminates (ok : Yuta.Typing.Ready D.sig) (q : Issued D {} t) :
-    ∃ i, Succeeds (old i (entry (compile (q.output.code [])))) := by
+    Driver.Ready (Driver.bounded layer) (entry (compile (q.output.code []))) := by
   obtain ⟨i,_,_,hit,_⟩ := Depth.witness ok q
   obtain ⟨a,e,_⟩ := entry_ok q hit
   exact ⟨i,a,e⟩
 
-def run (f : Fn) (live : ∃ i, Succeeds (old i (entry f))) :=
+def run (f : Fn) (live : Driver.Ready (Driver.bounded layer) (entry f)) :=
   trimResult (Worker.direct [] f #[] live).val
 
 @[inline] def emit (q : Issued D {} t) : Fn := q.output.build [] .same (k := .closure) ops
@@ -332,7 +313,7 @@ theorem emit_eq (q : Issued D {} t) : emit q = compile (q.output.code []) := by
   rw [q.output.correct [] .same (z := .closure) ops,Code.rename_same]
 
 theorem live_emit (ok : Yuta.Typing.Ready D.sig) (q : Issued D {} t) :
-    ∃ i, Succeeds (old i (entry (emit q))) := by
+    Driver.Ready (Driver.bounded layer) (entry (emit q)) := by
   rw [emit_eq]
   exact terminates ok q
 
@@ -348,9 +329,8 @@ theorem exact_heap (ok : Yuta.Typing.Ready D.sig) (q : Issued D {} t) {i r}
   obtain ⟨a,e,h⟩ := entry_ok q hit
   unfold execute
   rw [run_eq (emit_eq q) _ (terminates ok q)]
-  have eq := (Worker.direct [] _ #[] (terminates ok q)).property i ⟨a,e⟩
   unfold run
-  rw [Except.ok.inj (eq.symm.trans e)]
+  rw [(Worker.direct [] _ #[] (terminates ok q)).agrees i e]
   exact h
 
 /-- Below the least successful depth the reference times out. From
@@ -402,7 +382,7 @@ theorem preservation (ok : Yuta.Typing.Ready D.sig) (q : Issued D {} t) :
 
 structure Program (D : Fams) (t : Expr) where
   entryFn : Fn
-  live : ∃ i, Succeeds (old i (entry entryFn))
+  live : Driver.Ready (Driver.bounded layer) (entry entryFn)
   safe : ∃ q : Issued D {} t, Safe q (run entryFn live)
 
 def Program.execute (p : Program D t) := run p.entryFn p.live
@@ -518,7 +498,7 @@ private theorem selfFails (i : Nat) : eval i [some 0] omega store = .error tooDe
       exact ih
 
 theorem notTotal : ¬ ∀ (g : List Ptr) (f : Fn) (h : Heap), ClosedHeap h → Below g h.size →
-    ∃ i, Succeeds (old i (.term g f h)) := by
+    Driver.Ready (Driver.bounded layer) (.term g f h) := by
   intro all
   obtain ⟨i,x,e⟩ := all [some 0] (compile omega) (store.map pack)
     (closed selfClosed) (by simp [Below,store,limit])

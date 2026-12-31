@@ -323,7 +323,7 @@ end AutoRegion.Owned
 
 namespace AutoRegion.ResourceMap
 open Yuta.Term Yuta.Admission HeapRelation Owned
-open Joint.Closure (old)
+open Joint.Closure (layer)
 variable {D : Fams} {S U : Scope} {t : Expr} {τ : Yuta.Metatheory.Sub} {vs : List Surface.Machine.Value}
 
 theorem linked (p : Map D S U) (ready : Yuta.Typing.Ready D.sig) (known : Known D U)
@@ -334,7 +334,7 @@ theorem linked (p : Map D S U) (ready : Yuta.Typing.Ready D.sig) (known : Known 
     let fn := CompactCapture.compileDirect src
     Issued.Transports p.ren src dst ∧
     Safe S src.cost.den (restrictWorld S p.ren W) ∧
-    ∃ total : ∃ i, Yuta.Decision.Direct.Succeeds (old i (.term ps fn W.actual)),
+    ∃ total : Joint.Driver.Ready (Joint.Driver.bounded layer) (.term ps fn W.actual),
     ∃ v z, Observes D v z ∧
       Represents (restrictWorld S p.ren W) v (Joint.Closure.executeIn ps fn W.actual total) ∧
       Represents W z (executeOpen ready dst fr W) := by

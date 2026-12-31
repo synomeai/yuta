@@ -20,9 +20,9 @@ applied, and what a part read has the result. So the types of binders are
 compared by computation. -/
 
 /-- The same number of binders, with equal types. -/
-def SameTypes (bs cs : Ctx) : Prop := Each Ev (bs.map Binder.ty) (cs.map Binder.ty)
-theorem SameTypes.refl (bs) : SameTypes bs bs := Each.refl Ev.refl _
-theorem SameTypes.symm {bs cs} (h : SameTypes bs cs) : SameTypes cs bs := Each.symm (r := Ev.symm) h
+def SameTypes (bs cs : Ctx) : Prop := Paired Ev (bs.map Binder.ty) (cs.map Binder.ty)
+theorem SameTypes.refl (bs) : SameTypes bs bs := Paired.refl Ev.refl _
+theorem SameTypes.symm {bs cs} (h : SameTypes bs cs) : SameTypes cs bs := Paired.symm (r := Ev.symm) h
 theorem Ev.at_ {a b} (h : Ev a b) (xs : List Expr) : Ev (Yuta.Term.subst xs a) (Yuta.Term.subst xs b) := by
   unfold Ev; rw [eraseSub,eraseSub]; exact Even.inst h (.refl Even.refl _)
 theorem Vals.retype {T : Yuta.Typing.Table} : ∀ {bs cs seen xs}, Vals T seen bs xs → SameTypes bs cs → Vals T seen cs xs
@@ -31,14 +31,12 @@ theorem Vals.retype {T : Yuta.Typing.Table} : ∀ {bs cs seen xs}, Vals T seen b
 theorem Tells.retype {T : Yuta.Typing.Table} : ∀ {bs cs seen}, Tells T seen bs → SameTypes bs cs → Tells T seen cs
   | [],[],_,_,_ => trivial
   | _::_,_::_,_,h,.cons e r => ⟨h.1.conv (e.at_ _),fun x m => (h.2 x (m.conv (e.at_ _).symm)).retype r⟩
-theorem Ev.each {xs ys} (h : Each Ev xs ys) (zs : List Expr) : Each Ev (xs.map (Yuta.Term.subst zs)) (ys.map (Yuta.Term.subst zs)) := by
-  induction h with
-  | nil => exact .nil
-  | cons e _ ih => exact .cons (e.at_ _) ih
-theorem Ev.back {xs ys zs us} (h : Each Ev xs ys) (k : Each Ev us (xs.map (Yuta.Term.subst zs))) : Each Ev us (ys.map (Yuta.Term.subst zs)) :=
-  Each.trans Ev.trans k (Ev.each h zs)
-theorem Ev.results {k as xs ys} (h : Each Ev xs ys) (zs : List Expr) : Ev (.fam k (as ++ xs.map (Yuta.Term.subst zs))) (.fam k (as ++ ys.map (Yuta.Term.subst zs))) := by
-  have := (Each.refl Ev.refl as).append (Ev.each h zs)
+theorem Ev.each {xs ys} (h : Paired Ev xs ys) (zs : List Expr) : Paired Ev (xs.map (Yuta.Term.subst zs)) (ys.map (Yuta.Term.subst zs)) := by
+  exact h.mapBoth _ (fun p => p.at_ _)
+theorem Ev.back {xs ys zs us} (h : Paired Ev xs ys) (k : Paired Ev us (xs.map (Yuta.Term.subst zs))) : Paired Ev us (ys.map (Yuta.Term.subst zs)) :=
+  Paired.trans Ev.trans k (Ev.each h zs)
+theorem Ev.results {k as xs ys} (h : Paired Ev xs ys) (zs : List Expr) : Ev (.fam k (as ++ xs.map (Yuta.Term.subst zs))) (.fam k (as ++ ys.map (Yuta.Term.subst zs))) := by
+  have := (Paired.refl Ev.refl as).append (Ev.each h zs)
   unfold Ev
   simp only [erase]
   refine .fam ?_
@@ -154,7 +152,7 @@ theorem El.introAt {j r ys} (tag : g.shape.rows[j]? = some r) (h : Vals d.fams [
 /-- **A closed member is a constructor**, with the same first arguments. -/
 theorem El.dataAt {t ix} (h : El d.fams t (.fam key (as ++ ix))) (c : Shut t) (ci : ∀ x ∈ ix, Shut x) :
     ∃ j r ys, g.shape.rows[j]? = some r ∧ (∀ y ∈ ys, Shut y) ∧ Ev t (.intro key j (as ++ ys)) ∧
-      Vals d.fams [] (fieldsAt g key as r) ys ∧ Each Ev ix ((resultAt g as r).map (Yuta.Term.subst ys.reverse)) := by
+      Vals d.fams [] (fieldsAt g key as r) ys ∧ Paired Ev ix ((resultAt g as r).map (Yuta.Term.subst ys.reverse)) := by
   obtain ⟨P,p,m⟩ := h
   obtain ⟨tf,ne,_⟩ := covers D shut _ _ found rfl
   obtain ⟨g',I,ys,tf',tame,sub,near,⟨ps,F',fine⟩,rfl⟩ := p.ofFam nothingGood ne (key := key) (xs := const (as ++ ix)) (.eq fun i => by rw [rowConst])
@@ -220,7 +218,7 @@ theorem El.fieldsAt {ix k j as' ys} (h : El d.fams (.intro k j (as' ++ ys)) (.fa
   simp only [Ev,erase] at e
   obtain ⟨rfl,rfl,m⟩ := e.ofIntro
   refine ⟨rfl,r,tag,v.move (.refl _) (constMeets ?_)⟩
-  have := (mapEach (E := Even) (f := erase) m).drop as.length
+  have := ((Paired.map_iff (F := Even) (f := erase)).mp m).drop as.length
   rw [List.drop_left,← same,List.drop_left] at this
   exact this.symm Even.symm
 

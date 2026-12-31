@@ -168,8 +168,13 @@ def tel (s : Sub) : Ctx → Ctx
   | [] => []
   | b::bs => onBinder s b :: tel (up s) bs
 
-theorem snocLift (s : Sub) (x t : Expr) : run (Yuta.Metatheory.Sub.put s x) (lift 1 t) = run s t := by
-  rw [← runShift,runRun]; congr 1; funext i; simp [Yuta.Metatheory.Sub.put]
+/-- Weakening skips the newest component of any simultaneous substitution. -/
+theorem runTail (s : Sub) (t : Expr) : run s (lift 1 t) = run (s ∘ Nat.succ) t := by
+  rw [← runShift,runRun]
+  simp only [Function.comp_def,runVar]
+
+theorem snocLift (s : Sub) (x t : Expr) : run (Sub.put s x) (lift 1 t) = run s t :=
+  runTail _ _
 
 theorem plugSnoc (seen : List Expr) (x : Expr) : Yuta.Metatheory.Sub.put (plug seen) x = plug (x::seen) := by
   funext i; cases i <;> simp [Yuta.Metatheory.Sub.put,plug]

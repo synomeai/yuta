@@ -2,6 +2,20 @@ import Yuta.Kernel.Parallel
 import Yuta.Kernel.Expansion
 
 /-! Successful closure evaluation yields a reachable, settled term. -/
+namespace Yuta.Metatheory
+open Yuta.Term
+
+theorem Pars.at {x x' : Expr} (h : Par x x') (l r : List Expr) :
+    Pars (l ++ x::r) (l ++ x'::r) :=
+  (Paired.same (E := Par) l).append (.cons h (.same r))
+
+/-- Lift joinability pointwise through a constructor respecting parallel steps. -/
+theorem Join.ofArgs {xs ys} (h : Paired Join xs ys) (F : List Expr → Expr)
+    (w : ∀ {us vs}, Pars us vs → Par (F us) (F vs)) : Join (F xs) (F ys) :=
+  h.along Join.refl Join.trans F fun l {_ _} r p =>
+    p.map (fun z => F (l ++ z::r)) fun q => w (Pars.at q l r)
+end Yuta.Metatheory
+
 namespace Yuta.Metatheory.Compute
 open Yuta.Term Expr Yuta.Term.Val
 
@@ -159,17 +173,12 @@ def Good (N : Nat) (t : Expr) (r : E Val) := ∀ v, r = .ok v → Fine N v ∧ S
 theorem starApp {f f' x x'} (p : Star f f') (q : Star x x') : Star (.app f x) (.app f' x') :=
   (p.map (.app · x) (fun h => .app h (.same _))).trans (q.map (.app f' ·) (fun h => .app (.same _) h))
 
-inductive Stars : List Expr → List Expr → Prop where
-  | nil : Stars [] []
-  | cons : Star x y → Stars xs ys → Stars (x::xs) (y::ys)
+abbrev Stars := Paired Star
 
 theorem Stars.under {xs ys} (h : Stars xs ys) (f : List Expr → Expr)
     (k : ∀ {us vs}, Pars us vs → Par (f us) (f vs)) : Star (f xs) (f ys) := by
-  induction h generalizing f with
-  | nil => exact .refl
-  | @cons x y xs ys a _ ih =>
-    exact (a.map (fun w => f (w::xs)) (fun r => k (.cons r (.same _)))).trans
-      (ih (fun ws => f (y::ws)) (fun r => k (.cons (.same _) r)))
+  exact Paired.along (E := Star) (fun _ => .refl) (fun a b => a.trans b) h f fun l {_ _} r p =>
+    p.map (fun z => f (l ++ z::r)) fun q => k (Pars.at q l r)
 
 theorem starPack {s s' x x' y y'} (a : Star s s') (b : Star x x') (c : Star y y') :
     Star (.pack s x y) (.pack s' x' y') :=

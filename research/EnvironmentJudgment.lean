@@ -126,6 +126,17 @@ theorem mapM_fold {α β : Type} {f : α → E β} {xs ys} (ok : List.mapM f xs 
     obtain ⟨_,one,_,tail,rfl⟩ := ok
     exact cons one (rec tail)
 
+theorem mapM_paired {α β : Type} {f : α → E β} {xs ys} (ok : List.mapM f xs = .ok ys) :
+    Paired (fun x y => f x = .ok y) xs ys :=
+  mapM_fold ok (Paired (fun x y => f x = .ok y)) .nil fun h t => .cons h t
+
+theorem mapMore {α β : Type} {f g : α → E β} (ih : ∀ {x y}, f x = .ok y → g x = .ok y)
+    {xs ys} (h : List.mapM f xs = .ok ys) : List.mapM g xs = .ok ys := by
+  refine mapM_fold h (fun xs ys => xs.mapM g = .ok ys) rfl ?_
+  intro x y xs ys one tail
+  simp only [List.mapM_cons,bindOK,pureOK]
+  exact ⟨_,ih one,_,tail,rfl⟩
+
 theorem methods (ih : Sound d n) {live g key m plans} {cs : Cases}
     (ok : (cs.mapM fun x => do
       let s ← branchScope key x.1.1 x.2.1 m

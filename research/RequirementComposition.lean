@@ -8,7 +8,7 @@ namespace Yuta.Decision.Requirements
 open Yuta.B6
 variable {X Y Z : Type}
 
-abbrev Context (X Y : Type) := Policy.Relation X (Option Y)
+abbrev Context (X Y : Type) := Yuta.Relational.Rel X (Option Y)
 def Good (p : Y → Prop) : Option Y → Prop
   | none => False
   | some y => p y
@@ -27,7 +27,7 @@ theorem needs_iff (c : Context X Y) (p : Y → Prop) (x : X) :
     exact ⟨⟨_,h⟩,fun | none,e => (no e).elim | some z,e => all z e⟩
 
 /-- A possible failure invalidates every success at the same input. -/
-def safeOutcomes (c : Context X Y) : Policy.Relation X Y :=
+def safeOutcomes (c : Context X Y) : Yuta.Relational.Rel X Y :=
   fun x y => ¬ c x none ∧ c x (some y)
 
 theorem needs_safe (c : Context X Y) (p : Y → Prop) (x : X) :
@@ -94,7 +94,7 @@ theorem lucky :
 
 -- Composition of relational successes alone can discard a failed path.
 def successes (c : Context X Y) (d : Context Y Z) : Context X Z :=
-  Policy.chain (fun x y => c x (some y)) d
+  Yuta.Relational.seq (fun x y => c x (some y)) d
 
 /-- Preserve an explicit failure of the first stage and mark a reachable
 second stage without outcomes as a failure. -/
@@ -107,7 +107,7 @@ Consequently relational composition agrees with bind on the entire graph. -/
 theorem chain_graph (f : X → Option Y) (g : Y → Option Z) :
     chain (graph f) (graph g) = graph (fun x => (f x).bind g) := by
   funext x o
-  cases h : f x <;> simp [chain,successes,Policy.chain,graph,h,eq_comm]
+  cases h : f x <;> simp [chain,successes,Yuta.Relational.seq,graph,h,eq_comm]
 
 theorem chain_iff (c : Context X Y) (d : Context Y Z) (p : Z → Prop) (x : X) :
     Needs (chain c d) p x ↔ Needs c (Needs d p) x := by

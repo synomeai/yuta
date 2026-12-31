@@ -1,3 +1,4 @@
+import Yuta.Kernel.Paired
 import research.ProgramDriver
 import research.ExecutionSafety
 import research.EnvironmentNormalization
@@ -13,13 +14,6 @@ namespace Yuta.ProgramEvaluation.Agreement
 open Yuta.Term Yuta.Observation Yuta.Metatheory
 
 /-! ### More fuel never changes an answer -/
-
-theorem mapMore {α β : Type} {f g : α → E β} (ih : ∀ {x y}, f x = .ok y → g x = .ok y)
-    {xs ys} (h : List.mapM f xs = .ok ys) : List.mapM g xs = .ok ys := by
-  refine mapM_fold h (fun xs ys => xs.mapM g = .ok ys) rfl ?_
-  intro x y xs ys one tail
-  simp only [List.mapM_cons,bindOK,pureOK]
-  exact ⟨_,ih one,_,tail,rfl⟩
 
 theorem pushMore {f g : View → E View} (ih : ∀ {x y}, f x = .ok y → g x = .ok y)
     {rs xs env out} (h : pushFields f rs xs env = .ok out) : pushFields g rs xs env = .ok out := by
@@ -103,19 +97,17 @@ private theorem retainedPar {key : String} {fs : List Field} {xs ys} (p : Pars x
         (visible (f.binding key).mode _ ++ Observation.args key fs _)
       cases h : (f.binding key).mode.live
       · simpa [visible,h] using ih b
-      · simpa [visible,h] using Pars.cons a (ih b)
+      · simpa [visible,h] using Paired.cons a (ih b)
 
 private theorem fieldsPar {n} (ih : ∀ {t u v}, Par t u → payload d n t = .ok v → payload d n u = .ok v)
     {xs ys vs} (p : Pars xs ys) (h : List.mapM (payload d n) xs = .ok vs) :
     List.mapM (payload d n) ys = .ok vs := by
-  induction xs generalizing ys vs with
-  | nil => cases p; exact h
-  | cons x xs rec =>
-    cases p with
-    | cons a b =>
-      simp only [List.mapM_cons,bindOK,pureOK] at h ⊢
-      obtain ⟨_,l,_,r,rfl⟩ := h
-      exact ⟨_,ih a l,_,rec b r,rfl⟩
+  induction p generalizing vs with
+  | nil => exact h
+  | cons a _ rec =>
+    simp only [List.mapM_cons,bindOK,pureOK] at h ⊢
+    obtain ⟨_,l,_,r,rfl⟩ := h
+    exact ⟨_,ih a l,_,rec r,rfl⟩
 
 -- Reduction below a constructor cannot change the projected data.
 theorem payloadPar {n t u v} (p : Par t u) (h : payload d n t = .ok v) : payload d n u = .ok v := by
@@ -202,18 +194,10 @@ theorem openPeel {bs : List Binder} {b body : Expr} (h : peel bs b = .ok body)
 
 /-! ### Frames -/
 
-inductive Frames (d : Env) : Frame → List Expr → Prop where
-  | nil : Frames d [] []
-  | cons : (∀ v, o = some v → Denotes d x v) → Frames d g xs → Frames d (o::g) (x::xs)
-
-theorem Frames.get {g xs} (h : Frames d g xs) {i : Nat} {v} (e : g[i]? = some (some v)) :
-    ∃ x, xs[i]? = some x ∧ Denotes d x v := by
-  induction h generalizing i with
-  | nil => simp at e
-  | cons a _ ih =>
-    cases i with
-    | zero => exact ⟨_,rfl,a _ (by simpa using e)⟩
-    | succ i => exact ih (by simpa using e)
+/-- An erased slot imposes no condition on its substitution term. -/
+inductive SlotDenotes (d : Env) : Option View → Expr → Prop where
+  | erased (x) : SlotDenotes d none x
+  | live : Denotes d x v → SlotDenotes d (some v) x
 
 theorem growLength {key m s fs bits out} (h : grow key m s fs bits = .ok out) :
     bits.length = fs.length ∧ out.ctx.length = s.ctx.length + Termination.width bits := by
@@ -266,9 +250,9 @@ theorem pushFrames {key p m bs} {go : Nat → View → E View} {k : Nat}
     {fs : List Field} {bits xs vs} (l : bits.length = fs.length) (r : fs.length = xs.length)
     (data : (Observation.args key fs xs).mapM (payload d k) = .ok vs)
     (typed : ∀ x ∈ inputs key p m bs xs bits, ∃ a, TypesWith Listed (asSig e) [] x a)
-    {g s} (fr : Frames d g s) :
+    {g s} (fr : Paired (SlotDenotes d) g s) :
     ∃ h N, (∀ n ≥ N, pushFields (go n) (routeList key fs bits) vs g = .ok h) ∧
-      Frames d h ((inputs key p m bs xs bits).reverse ++ s) := by
+      Paired (SlotDenotes d) h ((inputs key p m bs xs bits).reverse ++ s) := by
   induction fs generalizing bits xs vs g s with
   | nil =>
     cases List.length_eq_zero_iff.mp l
@@ -293,15 +277,13 @@ theorem pushFrames {key p m bs} {go : Nat → View → E View} {k : Nat}
       cases live : (f.binding key).mode.live with
       | false =>
         simp only [visible,live,Bool.false_eq_true,ite_false,List.nil_append] at data
-        have none : ∀ y v, (Option.none : Option View) = some v → Denotes d y v :=
-          fun _ _ h => nomatch h
         cases b with
         | false =>
-          obtain ⟨h,N,a,c⟩ := ih l' r' data rest (.cons (none x) fr)
+          obtain ⟨h,N,a,c⟩ := ih l' r' data rest (.cons (.erased x) fr)
           refine ⟨h,N,fun n le => ?_,by simpa using c⟩
           simpa [routeList,route,live,pushFields] using a n le
         | true =>
-          obtain ⟨h,N,a,c⟩ := ih l' r' data rest (.cons (none (.elim key p m bs x)) (.cons (none x) fr))
+          obtain ⟨h,N,a,c⟩ := ih l' r' data rest (.cons (.erased (.elim key p m bs x)) (.cons (.erased x) fr))
           refine ⟨h,N,fun n le => ?_,by simpa using c⟩
           simpa [routeList,route,live,pushFields] using a n le
       | true =>
@@ -310,7 +292,7 @@ theorem pushFrames {key p m bs} {go : Nat → View → E View} {k : Nat}
         have dx : Denotes d x v := ⟨x,k,.refl,hv⟩
         cases b with
         | false =>
-          obtain ⟨h,N,a,c⟩ := ih l' r' data rest (.cons (o := some v) (fun _ e => by cases e; exact dx) fr)
+          obtain ⟨h,N,a,c⟩ := ih l' r' data rest (.cons (.live dx) fr)
           refine ⟨h,N,fun n le => ?_,by simpa using c⟩
           simpa [routeList,route,live,pushFields] using a n le
         | true =>
@@ -318,8 +300,8 @@ theorem pushFrames {key p m bs} {go : Nat → View → E View} {k : Nat}
           cases left : (keep (f.binding key).mode).live with
           | false =>
             obtain ⟨h,N,a,c⟩ := ih l' r' data rest
-              (.cons (o := some w) (x := .elim key p m bs x) (fun _ e => by cases e; exact dw)
-                (.cons (o := none) (x := x) (fun _ e => nomatch e) fr))
+              (.cons (.live dw)
+                (.cons (.erased x) fr))
             refine ⟨h,max M N,fun n le => ?_,by simpa using c⟩
             have z := a n (by omega)
             simp only [routeList,List.zip_cons_cons,List.map_cons] at z ⊢
@@ -327,8 +309,8 @@ theorem pushFrames {key p m bs} {go : Nat → View → E View} {k : Nat}
             exact z
           | true =>
             obtain ⟨h,N,a,c⟩ := ih l' r' data rest
-              (.cons (o := some w) (x := .elim key p m bs x) (fun _ e => by cases e; exact dw)
-                (.cons (o := some v) (x := x) (fun _ e => by cases e; exact dx) fr))
+              (.cons (.live dw)
+                (.cons (.live dx) fr))
             refine ⟨h,max M N,fun n le => ?_,by simpa using c⟩
             have z := a n (by omega)
             simp only [routeList,List.zip_cons_cons,List.map_cons] at z ⊢
@@ -338,22 +320,22 @@ theorem pushFrames {key p m bs} {go : Nat → View → E View} {k : Nat}
 /-! ### Every compiled, typed term runs to the data it reduces to -/
 
 def Good (d e : Env) (n : Nat) := ∀ {mask t c}, gen d n mask t = .ok c →
-  ∀ {g s a}, Yuta.ProgramEvaluation.live g = mask → Frames d g s → TypesWith Listed (asSig e) [] (Yuta.Term.subst s t) a →
+  ∀ {g s a}, Yuta.ProgramEvaluation.live g = mask → Paired (SlotDenotes d) g s → TypesWith Listed (asSig e) [] (Yuta.Term.subst s t) a →
     ∃ v N, (∀ m ≥ N, eval m g c = .ok v) ∧ Denotes d (Yuta.Term.subst s t) v
 
 private theorem goodFields {n mask key} (ih : Good d e n) {fs : List Field} {xs cs}
     (len : fs.length = xs.length)
     (ok : (Observation.args key fs xs).mapM (gen d n mask) = .ok cs)
-    {g s} (lv : Yuta.ProgramEvaluation.live g = mask) (fr : Frames d g s)
+    {g s} (lv : Yuta.ProgramEvaluation.live g = mask) (fr : Paired (SlotDenotes d) g s)
     (typed : ∀ x ∈ xs.map (Yuta.Term.subst s), ∃ a, TypesWith Listed (asSig e) [] x a) :
     ∃ vs us N M, (∀ m ≥ N, cs.mapM (eval m g) = .ok vs) ∧
-      Yuta.Metatheory.Chain (xs.map (Yuta.Term.subst s)) us ∧ fs.length = us.length ∧
+      Compute.Stars (xs.map (Yuta.Term.subst s)) us ∧
       ∀ m ≥ M, (Observation.args key fs us).mapM (payload d m) = .ok vs := by
   induction fs generalizing xs cs with
   | nil =>
     cases List.length_eq_zero_iff.mp len.symm
     cases ok
-    exact ⟨[],[],0,0,fun _ _ => rfl,fun _ _ => .refl,rfl,fun _ _ => rfl⟩
+    exact ⟨[],[],0,0,fun _ _ => rfl,.nil,fun _ _ => rfl⟩
   | cons f fs rec =>
     cases xs with
     | nil => simp at len
@@ -364,40 +346,24 @@ private theorem goodFields {n mask key} (ih : Good d e n) {fs : List Field} {xs 
       cases h : (f.binding key).mode.live with
       | false =>
         simp only [visible,h,Bool.false_eq_true,ite_false,List.nil_append] at ok
-        obtain ⟨vs,us,N,M,a,b,c,q⟩ := rec len' ok typed.2
-        refine ⟨vs,Yuta.Term.subst s x::us,N,M,a,?_,by simp [c],?_⟩
-        · intro F k; exact b (fun ws => F (_::ws)) (fun l => k (.cons (.same _) l))
+        obtain ⟨vs,us,N,M,a,b,q⟩ := rec len' ok typed.2
+        refine ⟨vs,Yuta.Term.subst s x::us,N,M,a,.cons .refl b,?_⟩
         · intro m le
           change (visible (f.binding key).mode _ ++ Observation.args key fs us).mapM _ = _
           simpa [visible,h] using q m le
       | true =>
         simp only [visible,h,ite_true,List.singleton_append,List.mapM_cons,bindOK,pureOK] at ok
         obtain ⟨y,hy,ys,ok,rfl⟩ := ok
-        obtain ⟨vs,us,N,M,a,b,c,q⟩ := rec len' ok typed.2
+        obtain ⟨vs,us,N,M,a,b,q⟩ := rec len' ok typed.2
         obtain ⟨_,ty⟩ := typed.1
         obtain ⟨v,N',ev,u,M',st,pl⟩ := ih hy lv fr ty
-        refine ⟨v::vs,u::us,max N N',max M M',?_,?_,by simp [c],?_⟩
+        refine ⟨v::vs,u::us,max N N',max M M',?_,.cons st b,?_⟩
         · intro m le
           simp [List.mapM_cons,ev m (by omega),a m (by omega)]; rfl
-        · intro F k
-          exact (st.map (fun w => F (w::_)) (fun l => k (.cons l (.same _)))).trans
-            (b (fun ws => F (u::ws)) (fun l => k (.cons (.same _) l)))
         · intro m le
           change (visible (f.binding key).mode _ ++ Observation.args key fs us).mapM _ = _
           have z := Execution.payloadMore pl (show M' ≤ m by omega)
           simp [visible,h,List.mapM_cons,z,q m (by omega)]; rfl
-
-private theorem index {α β : Type} {xs : List α} {ys : List β} {f : α → E β}
-    (h : xs.mapM f = .ok ys) {j : Nat} {x} (e : xs[j]? = some x) :
-    ∃ y, ys[j]? = some y ∧ f x = .ok y := by
-  induction xs generalizing ys j with
-  | nil => simp at e
-  | cons a as ih =>
-    simp only [List.mapM_cons,bindOK,pureOK] at h
-    obtain ⟨b,v,bs,w,rfl⟩ := h
-    cases j with
-    | zero => simp at e; subst e; exact ⟨_,rfl,v⟩
-    | succ i => exact ih w (by simpa using e)
 
 theorem good (sc : e.scoped = true) (n : Nat) : Good d e n := by
   induction n with
@@ -414,7 +380,8 @@ theorem good (sc : e.scoped = true) (n : Nat) : Good d e n := by
         simp only [Yuta.ProgramEvaluation.live,List.getElem?_map,Option.map_eq_some_iff] at on
         obtain ⟨o,at_,so⟩ := on
         obtain ⟨v,rfl⟩ := Option.isSome_iff_exists.mp so
-        obtain ⟨x,hx,dx⟩ := fr.get at_
+        obtain ⟨x,hx,slot⟩ := fr.atIndex at_
+        cases slot with | live dx =>
         refine ⟨v,1,?_,?_⟩
         · rintro (_|m) le
           · omega
@@ -435,12 +402,13 @@ theorem good (sc : e.scoped = true) (n : Nat) : Good d e n := by
           have arity := eq_of_beq arity
           rw [← runPlug,runIntro,runPlug] at ty ⊢
           obtain ⟨_,_,_,_,args,_⟩ := ty.shape
-          obtain ⟨vs,us,N,M,ev,ch,len,pl⟩ := goodFields ih arity ok lv fr (Yuta.Typing.instHas args)
-          refine ⟨.node key j vs,N+1,?_,.intro key j us,M+1,ch _ (fun l => .intro l),?_⟩
+          obtain ⟨vs,us,N,M,ev,ch,pl⟩ := goodFields ih arity ok lv fr (Yuta.Typing.instHas args)
+          refine ⟨.node key j vs,N+1,?_,.intro key j us,M+1,ch.under (.intro key j) (fun l => .intro l),?_⟩
           · rintro (_|m) le
             · omega
             simp [eval,ev m (by omega)]; rfl
-          · have z := pl M (Nat.le_refl _)
+          · have len := arity.trans ((List.length_map ..).symm.trans ch.size)
+            have z := pl M (Nat.le_refl _)
             unfold Observation.args at z
             simp only [payload,found,tag,len,beq_self_eq_true,ite_true,Bind.bind,Except.bind,z]
             rfl
@@ -464,7 +432,7 @@ theorem good (sc : e.scoped = true) (n : Nat) : Good d e n := by
           obtain ⟨_,_,_,_,_,tx,_⟩ := ty.shape
           obtain ⟨v,N,ev,dv⟩ := ih hx lv fr tx
           obtain ⟨w,M,ew,dw⟩ := ih hb (g := some v::g) (by simp [Yuta.ProgramEvaluation.live,← lv])
-            (.cons (fun _ q => by cases q; exact dv) fr) tb
+            (.cons (.live dv) fr) tb
           refine ⟨w,max N M+1,?_,back dw⟩
           rintro (_|m) le
           · omega
@@ -472,7 +440,7 @@ theorem good (sc : e.scoped = true) (n : Nat) : Good d e n := by
         · simp only [bindOK,pureOK] at h
           obtain ⟨cb,hb,rfl⟩ := h
           obtain ⟨w,M,ew,dw⟩ := ih hb (g := none::g) (by simp [Yuta.ProgramEvaluation.live,← lv])
-            (.cons (fun _ q => nomatch q) fr) tb
+            (.cons (.erased _) fr) tb
           refine ⟨w,M+1,?_,back dw⟩
           rintro (_|m) le
           · omega
@@ -525,7 +493,7 @@ theorem good (sc : e.scoped = true) (n : Nat) : Good d e n := by
                   have hb : bs[j]? = some (bs[j]'(by omega)) := List.getElem?_eq_getElem _
                   generalize bits[j]'(by omega) = r at hr
                   generalize bs[j]'(by omega) = b at hb
-                  obtain ⟨arm,ha,made⟩ := index ok (zipAt tag (zipAt hr hb))
+                  obtain ⟨arm,ha,made⟩ := (mapM_paired ok).atIndex (zipAt tag (zipAt hr hb))
                   simp only [bindOK,pureOK] at made
                   obtain ⟨sco,hs,body,hp,code,hc,rfl⟩ := made
                   obtain ⟨l1,l2⟩ := scopeLength hs
@@ -641,7 +609,7 @@ theorem complete (a : Program p) {x : Expr} {i : View} (h : Admitted a x i) :
     split at made
     · have red : Par (.app (.lam k b A t) x) (Yuta.Term.subst [x] t) := .beta (.same _) (.same _)
       obtain ⟨v,N,run,u,m,q,d⟩ := good (d := p.env) sc _ made (g := [some i]) (s := [x]) rfl
-        (.cons (fun _ e => by cases e; exact ⟨x,256,.refl,h.input⟩) .nil) (parallelType sc ty red)
+        (.cons (.live ⟨x,256,.refl,h.input⟩) .nil) (parallelType sc ty red)
       exact ⟨v,N,fun n le => executeOK.mpr ⟨i,h,run n le⟩,u,m,.cons red q,d⟩
     · contradiction
   · contradiction

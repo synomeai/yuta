@@ -28,8 +28,7 @@ theorem Reads.send (read : Reads w env ss i s) (pass : passes w env i j args = t
     | var r =>
       have mem : (r,key) ∈ env i := by simpa [e] using src
       have eq : eval (w.start j s.heap (args.map (eval s))) (.var d) = eval s (.var r) :=
-        Borrow.assigned (i := d) (s := {heap := s.heap}) (ds := List.range (w.body j).params)
-          List.nodup_range (by rw [List.getElem?_eq_getElem (by simpa using lt)]; simp) (by simp [e])
+        assign_param (s := {heap := s.heap}) (vs := args.map (eval s)) lt (by simp [e])
       simp only [eval,Prod.ext_iff] at eq
       simp only [view,start_heap,eq.1,eq.2]
       exact read r key mem
@@ -65,7 +64,7 @@ theorem call_off {c : Context} {q root r} (ok : call c s ds q root = .ok t) (ne 
   split at ok <;> try contradiction
   next u ys _ =>
     split at ok <;> cases ok
-    exact Borrow.assign_source (s := {barrier s with heap := u}) (vs := ys) ne
+    exact assign_source (s := {barrier s with heap := u}) (vs := ys) ne
 
 theorem Reads.keep (read : Reads w env ss i s) (start : t.heap.start = s.heap.start)
     (same : ∀ r key, (r,key) ∈ env i → eval t (.var r) = eval s (.var r)) :
@@ -94,7 +93,7 @@ theorem Tracked.step {c : Context} (tr : Tracked w env ss i s k)
       exact ⟨read.keep start (fun r key m => call_off eq (off ne m)),n,rest⟩
     | join =>
       obtain ⟨ne,rest⟩ := Bool.and_eq_true_iff.mp ok
-      exact ⟨read.keep start (fun r key m => Borrow.assign_source (off ne m)),n,rest⟩
+      exact ⟨read.keep start (fun r key m => assign_source (off ne m)),n,rest⟩
     | @choose x cs ds code ys l hit =>
       obtain ⟨pair,rest⟩ := Bool.and_eq_true_iff.mp ok
       obtain ⟨apart,arms⟩ := Bool.and_eq_true_iff.mp pair
@@ -121,7 +120,7 @@ theorem Tracked.site (tr : Tracked w env ss i s (.ins (.call ds j args)::l)) :
     obtain ⟨pass,ne⟩ := Bool.and_eq_true_iff.mp prev
     refine ⟨read.send pass,fun u ys st => ⟨read.keep (by rw [resume_heap,st]) ?_,n,rest⟩⟩
     intro r key m
-    exact Borrow.assign_source (s := {barrier s with heap := u}) (vs := ys) (off ne m)
+    exact assign_source (s := {barrier s with heap := u}) (vs := ys) (off ne m)
 
 theorem child (tr : Tracked w env ss i s (.ins (.call ds j args)::l))
     (inv : w.Inside p i s (.ins (.call ds j args)::l) sig a ns extra) (inc : ss ⊆ ns) :

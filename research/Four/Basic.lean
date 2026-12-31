@@ -8,18 +8,6 @@ open Yuta.Term Yuta.Metatheory Surface Yuta.Decision.Total
 open Yuta.Typing (Types Maps Tidy Declared Formed)
 variable {d : Yuta.Typing.Sig} {g h k : Ctx} {s r q : Sub} {t A : Expr}
 
-/-- Reconstruct the typed substitutions by testing preservation. -/
-theorem maps_iff (ok : Tidy d) :
-    Maps d s g h ↔ ∀ t A, Types d g t A → Types d h (run s t) (run s A) := by
-  refine ⟨fun m _ _ j => Yuta.Typing.substitution ok j m,?_⟩
-  intro all i b found
-  simpa only [runVar] using all _ _ (.var found)
-
-theorem compose (ok : Tidy d) (a : Maps d s g h) (b : Maps d r h k) :
-    Maps d (run r ∘ s) g k := by
-  intro i x found
-  simpa only [runRun,Function.comp_apply] using Yuta.Typing.substitution ok (a i x found) b
-
 /-- The type demand for one hole after two fillings is the same as the
 demand passed back through each filling in reverse order. -/
 def need (s : Sub) (P : Expr → Prop) (t : Expr) := P (run s t)

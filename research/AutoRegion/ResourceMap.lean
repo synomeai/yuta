@@ -374,7 +374,7 @@ theorem build_iff (ready : Yuta.Typing.Ready D.sig) (e : Extends D r S U)
   split <;> simp_all
 
 
-open Joint.Closure (old)
+open Joint.Closure (layer)
 theorem cached (p : Map D S U) (ready : Yuta.Typing.Ready D.sig) (known : Known D U)
     (src : Issued D S t) (dst : Issued D U (Yuta.Metatheory.run p.ren.sub t))
     (fr : Environment dst τ vs) (w : Fits S env loc src.cost.den h m a f)
@@ -382,7 +382,7 @@ theorem cached (p : Map D S U) (ready : Yuta.Typing.Ready D.sig) (known : Known 
     let ps := gather S p.ren W.ps none
     let fn := CompactCapture.compileDirect src
     Fits U (route p.ren env) loc dst.cost.den h m a f ∧
-    ∃ total : ∃ i, Yuta.Decision.Direct.Succeeds (old i (.term ps fn W.actual)),
+    ∃ total : Joint.Driver.Ready (Joint.Driver.bounded layer) (.term ps fn W.actual),
     ∃ v z, Observes D v z ∧
       Represents (restrictWorld S p.ren W) v (Joint.Closure.executeIn ps fn W.actual total) ∧
       Represents W z (executeOpen ready dst fr W) := by

@@ -10,15 +10,18 @@ export function* turns({ functions, wasm, putBytes, put, get, move, call }, arg,
     const turn = get(turnType, call("Tool.turn", ...state));
     if (turn.maker === "Stop") {
       const code = Number(turn.fields[0]);
-      return { code, most: most > wasm.top.value ? most : wasm.top.value };
+      const top = wasm.top.value;
+      return { code, most: most > top ? most : top };
     }
     const reply = yield turn.fields[0];
     // What this round used is free after it, but for the state that is left.
-    if (wasm.top.value > limit) {
-      if (wasm.top.value > most) most = wasm.top.value;
+    const top = wasm.top.value;
+    if (top > limit) {
+      if (top > most) most = top;
       state = move(stateType, state);
       // A state that is large by itself is not moved at every round.
-      limit = 2n * wasm.top.value > room && room > 0n ? 2n * wasm.top.value : room;
+      const doubled = 2n * wasm.top.value;
+      limit = room > 0n && doubled > room ? doubled : room;
     }
     state = call("Tool.next", ...state, ...put(replyType, reply));
   }

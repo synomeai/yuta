@@ -1,4 +1,5 @@
 import Yuta.Kernel.Terms
+import Yuta.Kernel.Budget
 
 /-! Consumption is local to a rule. A linear argument can be passed on
 unchanged, so even a bill of exactly one is insufficient by itself. -/
@@ -38,6 +39,14 @@ theorem Scope.consume_iff {S : Scope} {t i} :
     S.consume t = some i ↔ subject t = some i ∧ S.names[i]? = some (.linear) := by
   simp [consume,Option.filter_eq_some_iff]
 
+-- A mixed slot has a last use, but the consumer cannot assume exclusivity.
+example {S : Scope} {t : Expr} {u : Uses} {i : Nat}
+    (slot : S.names[i]? = some .mixed) (fit : Fits .mixed (u i)) :
+    Last u i ∧ S.consume t ≠ some i := by
+  refine ⟨lastOfOnce (fit.runtimeExact rfl), fun pick => ?_⟩
+  have eq := slot.symm.trans (Scope.consume_iff.mp pick).2
+  exact (by decide : Grant.mixed ≠ Grant.linear) (Option.some.inj eq)
+
 /-- Split the actual two-channel demand, preserving the exact residual:
 the argument, shifted body, or charge for all arms, respectively. -/
 theorem Admit.useSplit {D S t u i} (h : Admit D S true t u) (atSlot : subject t = some i) :
@@ -52,9 +61,7 @@ theorem Admit.useSplit {D S t u i} (h : Admit D S true t u) (atSlot : subject t 
 theorem linearLast {S : Scope} {u i} (cap : Yuta.Typing.Budget S.frame u)
     (lin : S.names[i]? = some (.linear)) : Last u i := by
   have f := cap i ⟨.linear,.univ 0⟩ (by simp [Scope.frame,lin])
-  apply lastOfOnce
-  rw [f.exact rfl]
-  rfl
+  exact lastOfOnce (f.runtimeExact rfl)
 
 theorem Last.residual {u i} (h : Last u i) {rest} (split : u = plus (delta i) rest) :
     (rest i).get 1 = .none :=

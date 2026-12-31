@@ -4,6 +4,7 @@ import Yuta.Ownership.JointClosure
 many times. Allocation rights are attached once to the heap extension. -/
 namespace AutoRegion.Joint.Closure.Logical
 open Yuta.Term Surface.Machine Emission.Closure
+open Driver (term arm saveCell readCell)
 open Yuta.Admission (Fams Issued Scope)
 
 -- Every body saved in a cell is a source subderivation.
@@ -61,7 +62,7 @@ theorem At.finish (a : At h v p) {k} (cut : Cut h k) (bound : k ≤ h.size) (le 
 
 -- The direct worker has no address provenance obligation. Generated
 -- bodies and the preservation of existing cuts remain mandatory.
-noncomputable def model (n : Nat) : HeapModel Fn Plan where
+noncomputable def model (n : Nat) : HeapModel Fn (Driver.Plan Fn) where
   valid := Generated
   allow := fun _ => True
   pre := fun _ => True
@@ -69,9 +70,9 @@ noncomputable def model (n : Nat) : HeapModel Fn Plan where
   refl := .refl
   trans := Extension.trans
   edges := fun _ _ _ _ _ _ => trivial
-  observe := test n
+  observe := Driver.foldPlan (Driver.bounded layer n)
   unit := fun _ => rfl
-  seq := testBind n
+  seq := Driver.foldBind (Driver.bounded layer n)
 
 private theorem extendedFrame {qs : List Ptr} (a : (model n).step h s) :
     Retains (· ∈ qs) h s := HeapModel.allRoots (Extension.keeps a)
@@ -110,24 +111,24 @@ theorem fields {d s l k fs xs cs} (a : GeneratesFields ops d s l k fs xs cs) :
     · exact ih f h
   | _ => simp
 
-theorem readAt {i : Nat} {b : Cell} {a : E V} {k : Option Cell → Action Ptr}
+theorem readAt {i : Nat} {b : Cell} {a : E V} {k : Option Cell → Driver.Action Fn Ptr}
     (hit : h[i]? = some b) (r : Rel n h a (k (some b))) :
     Rel n h a (readCell (some i) >>= k) := by
   intro v ev w
-  change ∃ p s, test n (readCell _ _ >>= fun z => k z.1 z.2) = _ ∧ _
-  simp only [readCell,Driver.readCell,hit]
+  change ∃ p s, Driver.foldPlan (Driver.bounded layer n) (readCell _ _ >>= fun z => k z.1 z.2) = _ ∧ _
+  simp only [Driver.readCell,hit]
   exact r v ev w
 
 theorem calls (ev : Terms n) :
-    (model n).Calls (Surface.Machine.enter (eval n)) enter :=
+    (model n).Calls (Surface.Machine.enter (eval n)) Driver.enter :=
   fun fn arg d => HeapModel.calls (w := model n) (go := eval n) (k := term)
-    readCell (fun _ => rfl) (fun hit => by simp [readCell,Driver.readCell,hit]; rfl)
+    readCell (fun _ => rfl) (fun hit => by simp [Driver.readCell,hit]; rfl)
     (fun m _ _ ok => ev m (.inl ok)) fn arg d
 
 theorem feedAt (ev : Terms n) (ar : Arms n) {rs bs xs qs bits}
     (env : Env h g ps) (good : ∀ f ∈ bs, Generated f) (r : At h v p) (args : Env h xs qs) :
     Rel n h (feed (Surface.Machine.enter (eval n)) (branch n g rs bs) v (xs.zip bits))
-      (feed enter (arm ps rs bs) p (qs.zip bits)) :=
+      (feed Driver.enter (arm ps rs bs) p (qs.zip bits)) :=
   HeapModel.feedSim (w := model n) (again := branch n g rs bs) (rec := arm ps rs bs)
     (fun f x d _ => HeapModel.Rel.frame (w := model n) (calls ev f x d) extendedFrame)
     (fun grow x _ => HeapModel.Rel.frame (w := model n)
@@ -154,7 +155,7 @@ private theorem closeAt {b} (env : Env h g ps) (ok : Generated b) :
 private theorem callAt (ev : Terms n) {f a} (env : Env h g ps)
     (hf : Generated f ∨ ∃ b, Generated b ∧ f = ops.fn b) (ha : Generated a) :
     Rel n h (Eval.binary (eval n g) (Surface.Machine.enter (eval n)) f a)
-      (Eval.binary (term ps) enter f a) :=
+      (Eval.binary (term ps) Driver.enter f a) :=
   HeapModel.application (w := model n) (calls ev) (ev env hf) fun e _ =>
     HeapModel.Rel.frame (w := model n) (ev (env.extend e) (.inl ha)) extendedFrame
 
@@ -213,15 +214,15 @@ private theorem choose (ev : Terms n) (ar : Arms n) {rs bs}
     exact (ev env (.inl (good b (List.mem_of_getElem? hb)))).bind fun e u _ =>
       feedAt ev ar (env.extend e) good u (xs.extend e)
 
-private theorem query {a : E V} {b : Action Ptr} {q}
-    (eq : body q = b h) (r : Rel n h a b) :
+private theorem query {a : E V} {b : Driver.Action Fn Ptr} {q}
+    (eq : Driver.bounded layer (n+1) q = Driver.foldPlan (Driver.bounded layer n) (b h)) (r : Rel n h a b) :
     Rel (n+1) h a (fun _ => .ask q pure) := by
   intro v hit w
   obtain ⟨p,s,e,grow,rep⟩ := r _ hit w
   refine ⟨p,s,?_,grow,rep⟩
-  change (old (n+1) q >>= fun x => Except.ok x) = _
-  change test n (b h) = .ok (p,s) at e
-  rw [unfoldOld,eq,e]; rfl
+  change Driver.foldPlan (Driver.bounded layer (n+1)) (.ask q pure) = _
+  rw [Driver.foldAsk,eq]
+  exact e
 
 theorem simulation (n : Nat) : Terms n ∧ Arms n := by
   induction n with
@@ -240,11 +241,11 @@ theorem simulation (n : Nat) : Terms n ∧ Arms n := by
 function. This lemma also handles calls in nonempty environments. -/
 theorem realizes {f : Fn} (env : Env h g ps) (gen : Generated f)
     (ran : eval n g f = .ok v) :
-    ∃ p s, old n (.term ps f h) = .ok (p,s) ∧ Extension h s ∧ At s v p := by
+    ∃ p s, Driver.bounded layer n (.term ps f h) = .ok (p,s) ∧ Extension h s ∧ At s v p := by
   obtain ⟨p,s,done,more,r,_⟩ := (simulation n).1 env (.inl gen) _ ran trivial
   refine ⟨p,s,?_,more,r⟩
-  change (old n (.term ps f h) >>= fun z => Except.ok z) = _ at done
-  cases e : old n (.term ps f h) <;> rw [e] at done <;> exact done
+  change Driver.foldPlan (Driver.bounded layer n) (term ps f h) = _ at done
+  rwa [Driver.term,Driver.foldAsk] at done
 
 variable {D : Fams} {t : Expr}
 

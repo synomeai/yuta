@@ -45,56 +45,15 @@ theorem dispatch : Dispatch p.bodies p.infos p.invoke := by
   obtain ⟨_,f,info,t,a,b,flag,run,eq⟩ := p.success ok
   exact ⟨f,info,_,_,t,a,b,flag,(assign_eq _ _ _).1,eq,run⟩
 
-theorem unique {c : Context} {s t u : State} {i code ys vs ws}
-    (pr : Projections i code ys)
-    (a : Run c ⟨0,0,0,code,.give ys⟩ s t (.give vs))
-    (b : Run c ⟨0,0,0,code,.give ys⟩ s u (.give ws)) : vs = ws := by
+theorem unique {c : Context} {s t u : State} {f : Body} {i ys vs ws}
+    (pr : Projections i f.code ys) (last : f.last = .give ys)
+    (a : Run c f s t (.give vs))
+    (b : Run c f s u (.give ws)) : t = u ∧ vs = ws := by
   obtain ⟨e,a,fa⟩ := a
   obtain ⟨d,b,fb⟩ := b
-  change Steps c s (tasks (code,.give ys)) t [.last e] at a
-  change Steps c s (tasks (code,.give ys)) u [.last d] at b
-  generalize ys = out at a b
-  induction pr generalizing s with
-  | nil =>
-    cases a with
-    | nil =>
-      cases b with
-      | nil => cases fa; cases fb; rfl
-      | cons step => cases step
-    | cons step => cases step
-  | cons _ ih =>
-    cases a with
-    | cons step rest =>
-      cases b with
-      | cons step' rest' =>
-        cases step with
-        | set x =>
-          cases step' with
-          | set y => rw [x] at y; cases y; exact ih rest rest'
-
-theorem runs_not_stopped {c : Context} {s t z : State} {i code ys k why}
-    (pr : Projections i code ys)
-    (run : ∃ e, Steps c s (tasks (code,.give ys)) t [.last e])
-    (steps : Steps c s (tasks (code,.give ys)) z k) (stop : Stops c z k why) : False := by
-  obtain ⟨e,path⟩ := run
-  generalize ys = out at path steps
-  induction pr generalizing s with
-  | nil =>
-    cases steps with
-    | nil => cases stop
-    | cons one => cases one
-  | cons _ ih =>
-    cases path with
-    | cons one tail =>
-      cases one with
-      | set ok =>
-        cases steps with
-        | nil =>
-          cases stop with
-          | set fail => rw [ok] at fail; contradiction
-        | cons step rest =>
-          cases step with
-          | set ok' => rw [ok] at ok'; cases ok'; exact ih tail rest
+  rw [last] at a b
+  obtain ⟨rfl,rfl⟩ := (pr.prefix a b).2 _ rfl
+  cases fa; cases fb; exact ⟨rfl,rfl⟩
 
 variable {p} {abi : Targets} {j : Word} {n : Nat}
 
@@ -116,35 +75,25 @@ theorem Valid.project (valid : p.Valid abi) (hit : (j,n) ∈ abi.unpack)
   rw [data] at run
   have ex : ∃ out, p.Executes h q out :=
     ⟨(h,unpackValues h ws),rfl,f,info,t,a,b,flag,run,heap⟩
+  obtain ⟨_,_,ys,last,pr⟩ := projections check
   have none : ¬ ∃ why, p.Failed h q why := by
     rintro ⟨why,_,_,_,af,bi,_,fail⟩
     rw [a] at af; rw [b] at bi; cases af; cases bi
     obtain ⟨z,k,steps,stop⟩ := fail
-    obtain ⟨_,_,ys,last,pr⟩ := projections check
-    rw [last] at steps
-    exact runs_not_stopped (t := t) pr (by
-      obtain ⟨e,path,_⟩ := run
-      rw [last] at path
-      exact ⟨e,path⟩) steps stop
+    obtain ⟨e,path,_⟩ := run
+    rw [last] at steps path
+    exact (pr.prefix path steps).1 _ stop
   constructor
   · have total : p.invoke h q = .ok ex.choose := by simp only [invoke,dite_eq_right none,dite_eq_left ex]
     generalize ex.choose = out at total
     obtain ⟨u,vs⟩ := out
-    have same := table_unpack valid.check p.dispatch _ _ _ _ rfl total
-    subst u
-    obtain ⟨_,_,_,_,af,bi,_,other,_⟩ := p.success total
+    obtain ⟨_,_,_,_,af,bi,_,other,outHeap⟩ := p.success total
     rw [a] at af; rw [b] at bi; cases af; cases bi
-    obtain ⟨_,_,ys,last,pr⟩ := projections check
-    have tr : ∀ {s z vs}, Run (context info) f s z (.give vs) →
-        Run (context info) ⟨0,0,0,f.code,.give ys⟩ s z (.give vs) := by
-      intro s z vs r
-      unfold Run at r; rw [last] at r; exact r
-    have equal := unique pr (tr other) (tr run)
-    change vs = unpackValues h ws at equal
-    rw [total,equal]
+    obtain ⟨rfl,equal⟩ := unique pr last other run
+    exact total.trans (congrArg Except.ok (Prod.ext (outHeap.symm.trans heap) equal))
   · intro f' info' v af bi
     rw [a] at af; rw [b] at bi; cases af; cases bi
-    exact unpack_safe check scope g live ref width
+    exact fun fail => none ⟨_,rfl,f,info,a,b,flag,fail⟩
 
 def interface (abi : Targets) : Interface :=
   ⟨⟨fun _ _ => [],fun _ _ => [],fun _ _ _ => False⟩,

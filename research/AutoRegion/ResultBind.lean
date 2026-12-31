@@ -6,7 +6,7 @@ moving it must respect both the frozen caller frame and real heap edges. -/
 namespace AutoRegion.ResultBind
 open Yuta.Term Yuta.Admission Surface.Machine HeapRelation Owned ResourceMap
 open Research.Ownership (Valid active noneHeld)
-open Joint.Closure (Result old)
+open Joint.Closure (Result layer)
 variable {D : Fams} {S T U : Scope} {x y : Expr} {σ τ : Yuta.Metatheory.Sub}
   {vs : List Value} {v : Value} {r : Result} {w : World vs} {u : Uses}
 
@@ -157,7 +157,7 @@ theorem shared (free : ∀ i, T.names[i]? = some (.linear) → ¬used q.cost.den
   exact free j l d
 
 def Total (q : Issued D T y) (r : Result) :=
-  ∃ i, Yuta.Decision.Direct.Succeeds (old i (.term [r.1] (CompactCapture.compileDirect q) r.2))
+  Joint.Driver.Ready (Joint.Driver.bounded layer) (.term [r.1] (CompactCapture.compileDirect q) r.2)
 
 include ready in
 theorem total (l : Link D T τ term) (ok : Enabled w r term q) : Total q r := by
@@ -179,8 +179,7 @@ def bind (l : Link D T τ (Yuta.Metatheory.run σ (S.at_ x)))
 theorem resume_eq (w : World [v]) (f : Environment q τ [v])
     (ps : w.ps = [r.1]) (heap : w.actual = r.2) (t : Total q r) :
     continueWith q r t = executeOpen ready q f w := by
-  have aux : ∀ ps' h' (s : ∃ i, Yuta.Decision.Direct.Succeeds
-      (old i (.term ps' (CompactCapture.compileDirect q) h'))),
+  have aux : ∀ ps' h' (s : Joint.Driver.Ready (Joint.Driver.bounded layer) (.term ps' (CompactCapture.compileDirect q) h')),
       w.ps = ps' → w.actual = h' →
       Joint.Closure.executeIn ps' (CompactCapture.compileDirect q) h' s = executeOpen ready q f w := by
     rintro _ _ _ rfl rfl
@@ -391,8 +390,8 @@ theorem composed (f : ResourceMap.Map D S T) (g : ResourceMap.Map D T U)
     let twice := restrictWorld S f.ren (restrictWorld T g.ren w)
     let fn := CompactCapture.compileDirect p
     Safe S p.cost.den once ∧ Safe S p.cost.den twice ∧
-    ∃ t : Joint.Closure.Worker.Ready (.term once.ps fn w.actual),
-    ∃ s : Joint.Closure.Worker.Ready (.term twice.ps fn w.actual),
+    ∃ t : Joint.Driver.Ready (Joint.Driver.bounded layer) (.term once.ps fn w.actual),
+    ∃ s : Joint.Driver.Ready (Joint.Driver.bounded layer) (.term twice.ps fn w.actual),
     Joint.Closure.executeIn once.ps fn w.actual t =
       Joint.Closure.executeIn twice.ps fn w.actual s ∧
     ∃ z b, Observes D z b ∧
@@ -404,7 +403,7 @@ theorem composed (f : ResourceMap.Map D S T) (g : ResourceMap.Map D T U)
   have h : Safe U (g.ren.pull (f.ren.pull p.cost.den)) e.world := cost ▸ e.safe
   have safe₂ := (Owned.pull f (Owned.pull g (wrap _ h))).safe
   have aux : ∀ ps, gather S (f.then g ready).ren e.world.ps none = ps →
-      ∃ s : Joint.Closure.Worker.Ready (.term ps (CompactCapture.compileDirect p) e.world.actual),
+      ∃ s : Joint.Driver.Ready (Joint.Driver.bounded layer) (.term ps (CompactCapture.compileDirect p) e.world.actual),
       Joint.Closure.executeIn (gather S (f.then g ready).ren e.world.ps none)
         (CompactCapture.compileDirect p) e.world.actual t =
       Joint.Closure.executeIn ps (CompactCapture.compileDirect p) e.world.actual s := by

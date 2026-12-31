@@ -46,7 +46,7 @@ theorem evalFeed (tab : Tabled D) (offer : Offers D k p bs arms g σ u)
           change Spine D t (x :: inputs k p mot bs _ bits) (m::inputsModes ms bits) at sp
           obtain ⟨_,c,l,w,e,s,h,pt,call,next⟩ := sp.fire tab ok fn (.off off)
           obtain ⟨d,y,z,parts,out,a,good,st,point,ex,cl,ev⟩ :=
-            ih (tail.ext e) n (Reserve.ext (cost := recCost ms bits) reserve e) s pt next
+            ih (FieldsAt.ext tail e) n (Reserve.ext (cost := recCost ms bits) reserve e) s pt next
           refine ⟨d,y,z,_,out,e.trans a,good,(appsStar h _).trans st,point,.skip off ex,cl,?_⟩
           intro names ty eq
           exact ⟨(ev _ _ eq).1,.direct (call _ _ (a.prev eq)) (ev _ _ eq).2⟩
@@ -58,7 +58,7 @@ theorem evalFeed (tab : Tabled D) (offer : Offers D k p bs arms g σ u)
           obtain ⟨_,c,l,w,e,s,h,pt,call,next⟩ := sp.fire tab ok fn (.off er)
           obtain ⟨_,d,j,z,a,good,red,q,call',last⟩ := next.fire tab s pt (.off off)
           obtain ⟨i,y,w',parts,out,ex,sound,st,point,expand,cl,ev⟩ :=
-            ih (tail.ext (e.trans a)) n (reserve.ext (e.trans a)) good q last
+            ih (FieldsAt.ext tail (e.trans a)) n (reserve.ext (e.trans a)) good q last
           refine ⟨i,y,w',_,out,(e.trans a).trans ex,sound,?_,point,.skip off expand,cl,?_⟩
           · exact (appsStar ((Compute.starApp h (.refl (t := .elim k p mot bs x))).trans red) _).trans st
           intro names ty eq
@@ -71,7 +71,7 @@ theorem evalFeed (tab : Tabled D) (offer : Offers D k p bs arms g σ u)
           change Spine D t (x :: inputs k p mot bs _ bits) (m::inputsModes ms bits) at sp
           obtain ⟨allow,c,l,w,e,s,h,pt,call,next⟩ := sp.fire tab ok fn (.on on' val)
           obtain ⟨d,y,z,parts,out,a,good,st,point,ex,cl,ev⟩ :=
-            ih (tail.ext e) n (Reserve.ext (cost := recCost ms bits) reserve e) s pt next
+            ih (FieldsAt.ext tail e) n (Reserve.ext (cost := recCost ms bits) reserve e) s pt next
           refine ⟨d,y,z,_,out,e.trans a,good,(appsStar h _).trans st,point,.keep on' ex,cl,?_⟩
           intro names ty eq
           refine ⟨?_,.direct (call _ _ (a.prev eq)) (ev _ _ eq).2⟩
@@ -95,7 +95,7 @@ theorem evalFeed (tab : Tabled D) (offer : Offers D k p bs arms g σ u)
             (next.arg tab red).fire tab good (pt.ext a) (.on on' q)
           have all := (e.trans a).trans ex
           obtain ⟨o,y',z',parts,out,add,safe,red',res,expand,cl,ev⟩ :=
-            ih (tail.ext all) n (rest.ext all) sound point last
+            ih (FieldsAt.ext tail all) n (rest.ext all) sound point last
           refine ⟨o,y',z',_,out,all.trans add,safe,?_,res,.keep on' expand,cl,?_⟩
           · exact (appsStar ((Compute.starApp h red).trans st) _).trans red'
           intro names ty eq

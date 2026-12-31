@@ -17,11 +17,22 @@ inductive Says (terms : Names) : Value → Expr → Prop where
   | sigma : Says terms .unit (.sigma b c A B)
   | fam : Says terms .unit (.fam k xs)
 
-inductive Contents (terms : Names) : List YutaUsage.Grant → List Slot → List Expr → Prop where
-  | nil : Contents terms [] [] []
-  | skip : m.live = false → Contents terms ms fs xs → Contents terms (m::ms) fs (x::xs)
-  | keep : m.live = true → Says terms v x → Contents terms ms fs xs →
-      Contents terms (m::ms) (⟨m,v⟩::fs) (x::xs)
+/-- A live field occupies one slot with its declared mode. Erased fields
+still consume a source term, but no slot. -/
+inductive FieldsFor (R : Value → Expr → Prop) : List YutaUsage.Grant → List Slot → List Expr → Prop where
+  | nil : FieldsFor R [] [] []
+  | skip : m.live = false → FieldsFor R ms fs xs → FieldsFor R (m::ms) fs (x::xs)
+  | keep : m.live = true → R v x → FieldsFor R ms fs xs →
+      FieldsFor R (m::ms) (⟨m,v⟩::fs) (x::xs)
+
+theorem FieldsFor.mono {R S : Value → Expr → Prop} {ms fs xs}
+    (q : FieldsFor R ms fs xs) (step : ∀ {v x}, R v x → S v x) : FieldsFor S ms fs xs := by
+  induction q with
+  | nil => exact .nil
+  | skip off _ ih => exact .skip off ih
+  | keep on p _ ih => exact .keep on (step p) ih
+
+abbrev Contents (terms : Names) := FieldsFor (Says terms)
 
 -- Names include erased variables. Only the retained positions have a
 -- corresponding physical slot. The substitution closes the source body.

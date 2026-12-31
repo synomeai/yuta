@@ -89,27 +89,26 @@ theorem closure {key} (g : Typed D h.start ns (.clo key) v)
         Nat.mod_eq_of_lt small,hit,role,kind,size,edges⟩
 
 -- The selected row is the actual row even for the final (default) arm.
-theorem inspect {key own rows} (g : Typed D h.start ns (.data key own) v)
+theorem Graph.inspect {key own rows p gen} (g : Graph D h.start ns (.data key own) p)
+    (cur : ∀ x ∈ ns, x.ptr = p → x.gen = gen)
     (good : Good h) (back : Backed h ns) (shape : D.shapes.lookup key = some rows) :
-    ∃ n row, n < modulus ∧ tag h v.1 v.2 [] = .ok h n ∧ branch rows.length n = n ∧ rows[n]? = some row ∧
-      (row ≠ [] → ∃ x ∈ ns, ∃ ws, v = x.ref ∧ x.data = word n :: ws ∧ Edges D h.start ns row ws) := by
-  obtain ⟨graph,ltv,cur⟩ := g
-  generalize eq : v.1 = n at graph
-  cases graph with
+    ∃ n row, n < modulus ∧ tag h p gen [] = .ok h n ∧ branch rows.length n = n ∧ rows[n]? = some row ∧
+      (row ≠ [] → ∃ x ∈ ns, ∃ ws, (p,gen) = x.ref ∧ x.data = word n :: ws ∧ Edges D h.start ns row ws) := by
+  cases g with
   | imm sm sh hit =>
     rw [shape] at sh; cases sh
-    have lt := (List.getElem?_eq_some_iff.mp hit).choose
-    refine ⟨_,[],by rwa [eq] at ltv,?_,by unfold branch; omega,hit,fun ne => False.elim (ne rfl)⟩
-    exact Memory.immediate good sm _
+    have le := Nat.le_trans good.table (Nat.le_trans good.entry (Nat.le_trans good.floor good.small))
+    exact ⟨_,[],Nat.lt_trans (Nat.lt_of_lt_of_le sm le) (by decide),
+      Memory.immediate good sm _,actual_arm rfl hit,hit,fun ne => False.elim (ne rfl)⟩
   | @node _ x j ws _ m data head size edges =>
     cases head with
     | data sh hit ne =>
       rw [shape] at sh; cases sh
-      have lt := (List.getElem?_eq_some_iff.mp hit).choose
-      have e : v = x.ref := Prod.ext eq (cur x m eq.symm rfl).symm
+      have e := cur x m rfl
+      subst gen
       have read := (loaded (i := 0) (w := j) good back m (by simp [data])).1
-      refine ⟨j.val,_,j.isLt,?_,by unfold branch; omega,hit,fun _ => ⟨x,m,ws,e,?_,size,edges⟩⟩
-      · rw [e]; simp [Cell.ref,tag,Nat.not_lt_of_ge (lower good back m),read,tagWidth,reclaim]
+      refine ⟨j.val,_,j.isLt,?_,actual_arm rfl hit,hit,fun _ => ⟨x,m,ws,rfl,?_,size,edges⟩⟩
+      · simp [tag,Nat.not_lt_of_ge (lower good back m),read,tagWidth,reclaim]
       · have w : word j.val = j := Fin.ext (Nat.mod_eq_of_lt j.isLt)
         rwa [w]
 

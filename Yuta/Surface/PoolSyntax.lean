@@ -1,6 +1,8 @@
-import Yuta.Surface.Paired
+import Yuta.Kernel.Paired
 import Yuta.Surface.Pool
 import Yuta.Surface.DeepCheck
+
+open Yuta (Paired)
 
 /- Data and static judgments shared by the selector and its soundness proof.
    No execution relation or memory safety proof is imported here. -/

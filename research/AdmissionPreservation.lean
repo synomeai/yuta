@@ -173,7 +173,7 @@ private theorem priceArms {key m rs p bs} (ms : Methods d g key m (rs.zip (p.zip
           obtain ⟨_,q,l⟩ := rest.2 more
           rw [Total.arms,sc]
           refine ⟨_,⟨_,rfl,_,p,_,q,rfl⟩,?_⟩
-          rw [sameRec (built other).1 (built sc).1 rfl]
+          rw [sameRec (Yuta.Typing.scopeOK other).2.2 (Yuta.Typing.scopeOK raw).2.2 rfl]
           exact .cons k l
 
 theorem _root_.Yuta.Metatheory.Evident.price (v : Grounds d) (x : Evident (Share d.data) t) :
@@ -199,7 +199,9 @@ theorem _root_.Yuta.Metatheory.Evident.price (v : Grounds d) (x : Evident (Share
       exact ⟨_,named mem name false⟩
     · intro u s
       cases s with
-      | global mem name => exact ⟨_,named mem name true,Usage.self _⟩
+      | global mem name =>
+        obtain ⟨_,at_,eq⟩ := sourceSlot mem
+        exact ⟨_,named at_ (eq.trans name) true,Usage.self _⟩
   | univ =>
     intro g a w j
     refine ⟨⟨_,by rw [Allow]; rfl⟩,fun p => ?_⟩
@@ -321,8 +323,8 @@ theorem _root_.Yuta.Metatheory.Evident.price (v : Grounds d) (x : Evident (Share
     · intro u s
       cases s with
       | intro other at_ pays =>
-        rw [found] at other; cases other
-        rw [tag] at at_; cases at_
+        cases (Yuta.Typing.Ordered.found found).symm.trans other
+        cases tag.symm.trans at_
         obtain ⟨_,p,k⟩ := xs.2 pays
         exact ⟨_,by rw [Allow,found]; exact ⟨_,rfl,_,tag,p⟩,k⟩
   | elim _ _ _ i k l =>
@@ -339,7 +341,7 @@ theorem _root_.Yuta.Metatheory.Evident.price (v : Grounds d) (x : Evident (Share
     · intro u s
       cases s with
       | elim other _ _ val alts bill =>
-        rw [el.found] at other; cases other
+        cases (Yuta.Typing.Ordered.found el.found).symm.trans other
         obtain ⟨_,p,m⟩ := x.2 val
         obtain ⟨_,q,n⟩ := bs.2 alts
         exact ⟨_,by rw [Allow,el.found]; exact ⟨_,rfl,⟨el.routes,el.arms⟩,_,o,_,p,_,q,rfl⟩,

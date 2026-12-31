@@ -20,29 +20,27 @@ theorem Resource.bind {x g : Nat} (res : Resource D ts a (view s) ns Γ ms)
   exact ⟨ss,xs,locals.shift (bind_shift (ns := ns)) clear,saved.shift bind_shift avoid,
     stock.keep rfl rfl fun q k m => ⟨put_ne (fresh q k m) _ _,put_ne (fresh q k m) _ _⟩⟩
 
-theorem retain {ds : List Nat} (locals : Locals D (view s) ss Γ) (saved : Saved ts (view s) ns ms xs)
-    (clear : ∀ d ∈ ds, Clear Γ d) (avoid : ∀ d ∈ ds, Avoid ms d) :
-    Locals D (view (assign s ds ys)) ss Γ ∧ Saved ts (view (assign s ds ys)) ns ms xs := by
+theorem Saved.retain {ds : List Nat} (saved : Saved ts (view s) ns ms xs)
+    (avoid : ∀ d ∈ ds, Avoid ms d) : Saved ts (view (Path.assign s ds ys)) ns ms xs := by
   induction ds generalizing s ys with
-  | nil => exact ⟨locals,saved⟩
+  | nil => exact saved
   | cons d ds ih =>
     cases ys with
-    | nil => exact ⟨locals,saved⟩
+    | nil => exact saved
     | cons y ys =>
       exact ih (s := Path.bind s d y.1 y.2) (ys := ys)
-        (locals.shift (bind_shift (ns := ns)) (clear d (by simp)))
-        (saved.shift bind_shift (avoid d (by simp))) (fun q m => clear q (by simp [m]))
-        (fun q m => avoid q (by simp [m]))
+        (saved.shift bind_shift (avoid d (by simp))) (fun q m => avoid q (by simp [m]))
 
 theorem Locals.assign {ds : List Nat} (h : Locals D (view s) ss Γ)
     (clear : ∀ q ∈ ds, Clear Γ q) (start : t.heap.start = s.heap.start)
     (val : t.val = (Path.assign s ds ys).val)
     (gen : t.gen = (Path.assign s ds ys).gen) : Locals D (view t) ss Γ := by
-  have moved := (retain (ys := ys) h (Saved.nil (ts := {}) (ns := [])) clear
-    (by simp [Avoid])).1
-  apply moved.keep
-  · simp only [view,(assign_eq _ _ _).1,start]
-  · exact fun _ _ _ => ⟨congrFun val _,congrFun gen _⟩
+  apply h.keep start
+  intro r key m
+  have ne : r ∉ ds := fun hit => clear r hit r key m rfl
+  change t.val r = s.val r ∧ t.gen r = s.gen r
+  rw [val,gen]
+  exact Prod.ext_iff.mp (assign_source (s := s) (vs := ys) ne)
 
 theorem Saved.renamed {ds : List Nat} {args : List Operand}
     (old : Saved ts (view s) ns ms xs)
@@ -71,10 +69,10 @@ theorem Resource.join {ds : List Nat} {args : List Operand}
     (nd : (a.roots.map Prod.fst).Nodup) (ok : rename ts a ds args = .ok b) :
     Resource D ts b (view (assign s ds (args.map (eval s)))) ns Γ (renameTargets ms ds args) := by
   obtain ⟨ss,xs,locals,saved,stock⟩ := res
-  obtain ⟨p,q⟩ := retain (ys := args.map (eval s)) locals saved clear avoid
   obtain ⟨used,tr,sub,lin⟩ := stock.rest
   obtain ⟨zs,roots,perm⟩ := rename_roots small fresh apart nd ok tr
-  refine ⟨ss,xs,p,saved.renamed q,stock.shared,stock.publicCells,stock.present,zs,roots,
+  refine ⟨ss,xs,locals.assign (ys := args.map (eval s)) clear (by rw [(assign_eq _ _ _).1]) rfl rfl,
+    saved.renamed (saved.retain avoid),stock.shared,stock.publicCells,stock.present,zs,roots,
     fun _ m => sub (perm.mem_iff.mp m),?_⟩
   simp only [view,(assign_eq _ _ _).1]
   exact linear_perm (perm.append_left _) lin

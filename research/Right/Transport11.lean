@@ -56,7 +56,7 @@ theorem Transfers.sigma {m n} (dom : Transfers s M ms X Y) (mem : Includes s Y X
 
 /-- Only the parameters are used for the types of constructor fields. -/
 theorem Transfers.fam {k xs ys f} (found : s.find k = some f)
-    (pars : Yuta.Admission.Many.Each Ev (ys.take f.params) (xs.take f.params)) :
+    (pars : Yuta.Paired Ev (ys.take f.params) (xs.take f.params)) :
     Transfers s M ms (.fam k xs) (.fam k ys) := by
   intro K w t h
   rw [At.eq] at h ⊢
@@ -68,18 +68,18 @@ theorem Transfers.fam {k xs ys f} (found : s.find k = some f)
     obtain ⟨rfl,all⟩ := e.ofFam
     cases found.symm.trans g
     exact .con (.refl _) a c g r (Rels.conv (F := Gives s M ms K) (fun h e e' => h.conv e e') fields
-      (Yuta.Admission.Many.Each.trans (E := Ev) (fun p q => p.trans q) pars (all.take _)).reverse (.refl Ev.refl _))
+      (Yuta.Paired.trans (E := Ev) (fun p q => p.trans q) pars (all.take _)).reverse (.refl Ev.refl _))
 
 #print axioms Transfers.fam
 /-- Keeping the un-erased common reduct is sufficient, even with
 dependent types. Erasing the annotations before joining is weaker. -/
-theorem common (D : _root_.Yuta.Typing.Declared s) {t u w K}
+theorem common (D : _root_.Yuta.Typing.Tidy s) {t u w K}
     (j : _root_.Yuta.Typing.Types s [] t X) (l : _root_.Yuta.Typing.Types s [] u Y) (eq : Yuta.Metatheory.Join t u) :
     At s M ms K w t X ↔ At s M ms K w u Y := by
-  have e : Ev t u := Even.of (Yuta.Admission.Many.eraseJoin eq)
+  have e := Ev.ofJoin eq
   obtain ⟨_,p,q⟩ := eq
-  have ty : Ev X Y := Even.of (Yuta.Admission.Many.eraseJoin (Yuta.Typing.typeUnique
-    (Yuta.Typing.multiType D.tidy j p) (Yuta.Typing.multiType D.tidy l q)))
+  have ty := Ev.ofJoin (Yuta.Typing.typeUnique
+    (Yuta.Typing.multiType D j p) (Yuta.Typing.multiType D l q))
   exact ⟨fun h => h.conv e.symm ty.symm,fun h => h.conv e ty⟩
 
 #print axioms common

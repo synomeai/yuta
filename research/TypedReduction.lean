@@ -40,19 +40,6 @@ theorem scopePar {row bits s} (loc : LocalRow key row) (h : branchScope key row 
   rw [← runPlug,← runPlug,b,f] at k
   exact k
 
-theorem armType (sc : RowScopes d) {p bs f j xs ty ix arm bits}
-    (el : Elimination d g key p m bs f) (subj : TypesWith Listed (asSig d) g (.intro key j xs) ty)
-    (v : Join ty (.fam key ix)) (a : bs[j]? = some arm) (r : p[j]? = some bits) :
-    TypesWith Listed (asSig d) g (apps arm (inputs key p m bs xs bits)) (apps m (ix ++ [.intro key j xs])) := by
-  obtain ⟨_,row,found,tag,args,h⟩ := subj.shape
-  rw [el.found] at found; cases found
-  have z : f.rows.zipIdx[j]? = some (row,j) := by simp [tag]
-  obtain ⟨_,scope,fn⟩ := selected el.methods (List.mem_of_getElem? (zipAt z (zipAt r a)))
-  obtain ⟨fields,closed⟩ := sc _ _ el.found row (List.mem_of_getElem? tag)
-  apply (applyArm el scope fields closed args fn).conv
-  unfold apps; rw [List.foldl_append,List.foldl_append]
-  exact ((h.trans v).fam m).app (.refl _)
-
 theorem parallelType (ok : d.scoped = true) {t a} (j : TypesWith Listed (asSig d) g t a) {u} (p : Par t u) :
     TypesWith Listed (asSig d) g u a :=
   (Sends.unit (signature ok)).links.parallelType (signature ok).tidy j p

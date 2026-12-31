@@ -1,4 +1,6 @@
 import Yuta.Surface.WasmMemory.PaintStep
+
+open Yuta (Paired)
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Mixed
 open Borrow
 variable {D : Schema} {h t : Heap} {ns bs : Bank} {ks : List IR.Kind} {vs : List Value}

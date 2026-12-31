@@ -114,7 +114,7 @@ theorem advance (info : c.info = ts.info) (calls : Calls (layout ts.defs) abi ap
     obtain ⟨ss,xs,locals,saved,stock⟩ := res
     cases saved with
     | @pending _ _ rows row ws left rest right hit ch loan saved =>
-      have eq := actual_arm (s := s) size hit
+      have eq := actual_arm (j := (eval s (.var v)).1) size hit
       cases step with
       | choose picked =>
         simp only [audit,eq] at auditOk
@@ -131,7 +131,7 @@ theorem advance (info : c.info = ts.info) (calls : Calls (layout ts.defs) abi ap
     obtain ⟨ss,xs,locals,saved,stock⟩ := res
     cases saved with
     | @pending _ _ rows row ws left rest right hit ch loan saved =>
-      have eq := actual_arm (s := s) size hit
+      have eq := actual_arm (j := (eval s (.var v)).1) size hit
       cases step with
       | endCase picked =>
         simp only [audit,eq] at auditOk

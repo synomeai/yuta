@@ -2,6 +2,17 @@ import Yuta.Kernel.ReducibleElimination
 
 -- Every typing rule respects the interpretation, for the whole syntax except
 -- global names, which are expanded beforehand.
+namespace Yuta.Typing
+open Yuta.Term Yuta.Metatheory
+
+/-- A reading respects conversion, is single-valued and assigns reducibility candidates. -/
+structure Tame (I : ReadingOf Expr) : Prop where
+  join : ∀ {A B P}, I A P → Join A B → I B P
+  same : ∀ {A P Q}, I A P → I A Q → P = Q
+  candidate : ∀ {A P}, I A P → Candidate P
+
+end Yuta.Typing
+
 namespace Yuta.Metatheory
 open Yuta.Term Expr
 
@@ -212,16 +223,9 @@ theorem SN.constructor {xs : List Expr} (h : ∀ x ∈ xs, SN x) (key : String) 
 
 theorem Reds.packParts {s x y s' x' y'} (h : Reds (.pack s x y) (.pack s' x' y')) :
     Reds s s' ∧ Reds x x' ∧ Reds y y' := by
-  generalize e : Expr.pack s x y = t at h
-  generalize e' : Expr.pack s' x' y' = u at h
-  induction h generalizing s x y with
-  | refl => subst e; cases e'; exact ⟨.refl,.refl,.refl⟩
-  | cons r _ ih =>
-    subst e
-    cases r with
-    | packS r => obtain ⟨a,b,c⟩ := ih rfl e'; exact ⟨.cons r a,b,c⟩
-    | packL r => obtain ⟨a,b,c⟩ := ih rfl e'; exact ⟨a,.cons r b,c⟩
-    | packR r => obtain ⟨a,b,c⟩ := ih rfl e'; exact ⟨a,b,.cons r c⟩
+  obtain ⟨_,_,_,eq,a,b,c⟩ := h.star.packParts
+  cases eq
+  exact ⟨a.reds,b.reds,c.reds⟩
 
 theorem Candidate.split {Q : Pred} (c : Candidate Q) {x m e} (sx : SN x) (sm : SN m) (se : SN e)
     (h : ∀ s u v, Reds x (.pack s u v) → Q (Yuta.Term.subst [v,u] e)) : Q (.split x m e) := by
@@ -288,6 +292,153 @@ theorem formation {F G : FamilyRule}
     | sigmaL r => exact .inl ⟨_,rfl,r⟩
     | sigmaR r => exact .inr ⟨_,rfl,r⟩
 
+/-- The two family semantics share these rules. The universe reads closed
+types with F, while G may also interpret an open family. -/
+private abbrev OpenReading (F G : FamilyRule) := Interpretation G F.level (fun _ => True)
+
+section
+variable {F G : FamilyRule}
+  (read : ∀ {n A}, F.level n A → SN A ∧ ∃ P, OpenReading F G A P ∧
+    ∀ m, n ≤ m → Interpretation F F.level (· < m) A P)
+  (tame : Yuta.Typing.Tame (OpenReading F G))
+include tame
+
+include read in
+theorem abstraction {g a i b e u k}
+    (l : ∀ s, Unary (OpenReading F G) s g → Member (OpenReading F G) (run s (.univ i)) (run s a))
+    (r : ∀ s, Unary (OpenReading F G) s (⟨b,a⟩::g) → Member (OpenReading F G) (run s u) (run s e)) :
+    ∀ s, Unary (OpenReading F G) s g → Member (OpenReading F G) (run s (.pi k b a u)) (run s (.lam k b a e)) := by
+  intro s v
+  simp only [runPi,runLam]
+  have m := Logical.Member.universe (l s v)
+  obtain ⟨sa,P,hP,_⟩ := read m
+  have body : ∀ x, P x → ∃ Q, OpenReading F G (Yuta.Term.subst [x] (run (up s) u)) Q ∧
+      Q (Yuta.Term.subst [x] (run (up s) e)) := by
+    intro x hx
+    obtain ⟨Q,q,m⟩ := r (Yuta.Metatheory.Sub.put s x) (v.snoc hP hx)
+    rw [Compute.beta,Compute.beta]; exact ⟨Q,q,m⟩
+  refine ⟨_,.pi (fun x Q => P x ∧ OpenReading F G (Yuta.Term.subst [x] (run (up s) u)) Q) hP
+    (fun x hx => (body x hx).imp fun _ h => ⟨hx,h.1⟩) fun _ _ h => h.2,?_⟩
+  rintro x hx Q ⟨_,q⟩
+  obtain ⟨Q',q',n⟩ := body x hx
+  cases tame.same q q'
+  obtain ⟨_,q₀,n₀⟩ := body _ ((tame.candidate hP).var 0)
+  exact (tame.candidate q).beta sa (reflectPlug ((tame.candidate q₀).strong n₀))
+    ((tame.candidate hP).strong hx) n
+
+theorem application {g f ty k b a e x} (w : Join ty (.pi k b a e))
+    (l : ∀ s, Unary (OpenReading F G) s g → Member (OpenReading F G) (run s ty) (run s f))
+    (r : ∀ s, Unary (OpenReading F G) s g → Args (OpenReading F G) [] (tel s [⟨b,a⟩]) [run s x]) :
+    ∀ s, Unary (OpenReading F G) s g → Member (OpenReading F G) (run s (Yuta.Term.subst [x] e)) (run s (.app f x)) := by
+  intro s v
+  obtain ⟨P,p,m⟩ := l s v
+  have p' := tame.join p (w.runBoth s)
+  rw [runPi] at p'
+  obtain ⟨P',R,a,t,q,rfl⟩ := p'.ofPi
+  cases r s v with
+  | cons x n _ =>
+    simp only [runEmpty,id_eq,onBinder] at x
+    cases tame.same a x
+    obtain ⟨Q,hQ⟩ := t _ n
+    refine ⟨Q,?_,by rw [runApp]; exact m _ n _ hQ⟩
+    rw [runSub]
+    exact q _ _ hQ
+
+include read in
+theorem pair {g ty i b c a body x y} (w : Join ty (.sigma b c a body))
+    (l : ∀ s, Unary (OpenReading F G) s g → Member (OpenReading F G) (run s (.univ i)) (run s ty))
+    (r : ∀ s, Unary (OpenReading F G) s g → Args (OpenReading F G) [] (tel s [⟨b,a⟩,⟨c,body⟩]) [run s x,run s y]) :
+    ∀ s, Unary (OpenReading F G) s g → Member (OpenReading F G) (run s ty) (run s (.pack ty x y)) := by
+  intro s v
+  have m := Logical.Member.universe (l s v)
+  obtain ⟨ss,P,hP,_⟩ := read m
+  refine ⟨P,hP,?_⟩
+  have j := w.runBoth s
+  have p' := tame.join hP j
+  rw [runSigma] at p' j
+  obtain ⟨P',R,a,t,q,rfl⟩ := p'.ofSigma
+  cases r s v with
+  | cons x n rest =>
+    cases rest with
+    | cons y k _ =>
+      simp only [runEmpty,id_eq,onBinder] at x y
+      cases tame.same a x
+      rw [runPack]
+      refine ⟨ss.triple ((tame.candidate x).strong n) ((tame.candidate y).strong k),?_⟩
+      intro s' x' y' red
+      obtain ⟨rs,rx,ry⟩ := red.packParts
+      refine ⟨rs.star.join.symm.trans j,(tame.candidate x).many n rx,fun Q hQ => ?_⟩
+      have e : Join (Yuta.Term.subst [_] (run (up s) body)) (Yuta.Term.subst [x'] (run (up s) body)) :=
+        rx.star.join.map (fun z => Yuta.Term.subst [z] (run (up s) body)) (fun h => (Par.same _).inst (.cons h .nil))
+      cases tame.same (tame.join y e) (q _ _ hQ)
+      exact (tame.candidate y).many k ry
+
+include read in
+theorem unpack {g x ty b c a u m lv e} (w : Join ty (.sigma b c a u))
+    (l : ∀ s, Unary (OpenReading F G) s g → Member (OpenReading F G) (run s ty) (run s x))
+    (r : ∀ s, Unary (OpenReading F G) s (.index ty::g) → Member (OpenReading F G) (run s (.univ lv)) (run s m))
+    (z : ∀ s, Unary (OpenReading F G) s (⟨c,u⟩::⟨b,a⟩::g) → Member (OpenReading F G) (run s (exposePair ty m)) (run s e)) :
+    ∀ s, Unary (OpenReading F G) s g → Member (OpenReading F G) (run s (Yuta.Term.subst [x] m)) (run s (.split x m e)) := by
+  intro s v
+  obtain ⟨P,p,hx⟩ := l s v
+  have motive : ∀ y, P y → F.level lv (Yuta.Term.subst [y] (run (up s) m)) := by
+    intro y hy
+    rw [Compute.beta]
+    exact Logical.Member.universe (r _ (v.snoc p hy))
+  obtain ⟨_,Q,hQ,_⟩ := read (motive _ hx)
+  refine ⟨Q,by rw [runSub]; exact hQ,?_⟩
+  have p' := tame.join p (w.runBoth s)
+  rw [runSigma] at p'
+  obtain ⟨P',R,ha,t,q,rfl⟩ := p'.ofSigma
+  replace ha : OpenReading F G _ P' := ha
+  replace q : ∀ y Q, R y Q → OpenReading F G _ Q := q
+  have body : ∀ y z' Q, P' y → R y Q → Q z' → ∃ B,
+      OpenReading F G (Yuta.Term.subst [.pack (run s ty) y z'] (run (up s) m)) B ∧
+        B (Yuta.Term.subst [z',y] (run (up (up s)) e)) := by
+    intro y z' Q hy hQ hz
+    have second := q _ _ hQ
+    rw [Compute.beta] at second
+    obtain ⟨B,hB,n⟩ := z (Yuta.Metatheory.Sub.put (Yuta.Metatheory.Sub.put s y) z') ((v.snoc ha hy).snoc second hz)
+    rw [← Compute.two] at hB n
+    rw [runExpose,unpack_expose] at hB
+    exact ⟨B,hB,n⟩
+  have cx := tame.candidate p
+  have v0 := (tame.candidate ha).var 0
+  obtain ⟨Q0,hQ0⟩ := t _ v0
+  obtain ⟨B0,hB0,n0⟩ := body _ _ _ v0 hQ0 ((tame.candidate (q _ _ hQ0)).var 0)
+  rw [runSplit]
+  refine (tame.candidate hQ).split (cx.strong hx) (reflectPlug (FamilyRule.levelIff.mp (motive _ (cx.var 0))).1)
+    (reflectPlug ((tame.candidate hB0).strong n0)) ?_
+  intro s' y z' red
+  obtain ⟨js,hy,hz⟩ := hx.2 _ _ _ red
+  obtain ⟨Q1,hQ1⟩ := t _ hy
+  obtain ⟨B,hB,n⟩ := body y z' Q1 hy hQ1 (hz _ hQ1)
+  have jt : Join (run s ty) s' := by
+    have := w.runBoth s
+    rw [runSigma] at this
+    exact this.trans js.symm
+  have e1 : Join (.pack (run s ty) y z') (run s x) :=
+    (jt.map (fun w => .pack w y z') (fun h => .pack h (.same _) (.same _))).trans red.star.join.symm
+  have e2 := e1.map (fun w => Yuta.Term.subst [w] (run (up s) m)) (fun h => (Par.same _).inst (.cons h .nil))
+  cases tame.same (tame.join hB e2) hQ
+  exact n
+
+end
+
+/-- Lift the fundamental lemma through a dependent telescope. -/
+theorem arguments {I : ReadingOf Expr} {R : Yuta.Typing.Resolution} {d g seen bs xs}
+    (fund : ∀ {t a}, Yuta.Typing.TypesWith R d g t a → ∀ s, Unary I s g → Member I (run s a) (run s t))
+    (j : Yuta.Typing.InstsWith R d g seen bs xs) (s : Sub) (v : Unary I s g) :
+    Args I (seen.map (run s)) (tel (raises s seen.length) bs) (xs.map (run s)) := by
+  induction bs generalizing seen xs with
+  | nil => cases j; exact .nil
+  | cons b bs ih =>
+    cases j with
+    | cons a k =>
+      obtain ⟨P,p,m⟩ := fund a s v
+      rw [runSub] at p
+      exact .cons p m (ih k)
+
 end Logical
 
 theorem Args.strong {I : Expr → Pred → Prop} (c : ∀ A P, I A P → Candidate P) {seen bs xs}
@@ -295,12 +446,5 @@ theorem Args.strong {I : Expr → Pred → Prop} (c : ∀ A P, I A P → Candida
   induction h with
   | nil => simp
   | cons a b _ ih => exact List.forall_mem_cons.mpr ⟨(c _ _ a).strong b,ih⟩
-
--- Binding a variable in a type of level l.
-theorem Level.open {M : Model} (good : M.Good) {l a P} (h : Level M l a) (p : Means M a P) :
-    SN a ∧ Candidate P ∧ ∀ m, l ≤ m → Interp M (Level M) (· < m) M.known a P := by
-  obtain ⟨s,Q,q,z⟩ := h.means
-  cases p.unique good q
-  exact ⟨s,q.candidate good,z⟩
 
 end Yuta.Metatheory

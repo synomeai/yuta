@@ -221,7 +221,7 @@ theorem introMeans {d : Sig} (sig : Yuta.Typing.Tidy d) {θ : SigMap} (ad : Adeq
     intro i
     have := Yuta.Typing.paramValues (n := f.params) (xs := Many.row i ys) (by simp [len]; exact kept.length lx)
     rw [rowImage,show Many.row i ys.reverse = (Many.row i ys).reverse from List.map_reverse ..,show r.fields.length = (Many.row i ys).length by simp [len],this]
-    simpa [Many.row,List.map_take] using Each.refl Conv.refl _
+    simpa [Many.row,List.map_take] using Paired.refl Conv.refl _
 
 variable {d : Sig} (R : Regular d) (shut : d.holes = []) {θ : SigMap} (cl : θ.Closed) (ad : Adequate d T θ G)
 include R shut cl ad
@@ -441,7 +441,7 @@ theorem fundamental (n : Nat) : ∀ t, mass t ≤ n → θ.act t = t → ∀ {g 
       obtain ⟨lt,_⟩ := List.getElem?_eq_some_iff.mp tag
       have hb := List.getElem?_eq_getElem (show j < bs.length by omega)
       have hp := List.getElem?_eq_getElem (show j < p.length by omega)
-      have here : ((row,j),p[j],bs[j]) ∈ f.shape.rows.zipIdx.zip (p.zip bs) := List.mem_of_getElem? (zipAt (i := j) (by simp [tag]) (zipAt hp hb))
+      have here : ((row,j),p[j],bs[j]) ∈ f.shape.rows.zipIdx.zip (p.zip bs) := caseMember tag hb hp
       obtain ⟨sc,scope,jb⟩ := Yuta.Typing.selected ja here
       have idle : Yuta.Typing.Idle f.params bs[j] := idleArm ja here
       obtain ⟨b₀,wb,jb⟩ := below R idle lz jb iz mz

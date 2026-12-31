@@ -16,15 +16,6 @@ private theorem skipIndex (ids : List Nat) (s : Sub) :
   funext i
   simp [gather,Option.map_map]
 
-private theorem tailLift (s : Sub) (n : Nat) (t : Expr) :
-    run s (lift (n+1) t) = run (s ∘ Nat.succ) (lift n t) := by
-  rw [← runShift,← runShift,runRun,runRun]
-  simp only [Function.comp_def,runVar,Nat.add_assoc,Nat.succ_eq_add_one]
-
-private theorem unlift (s : Sub) (t : Expr) :
-    run s (lift 1 t) = run (s ∘ Nat.succ) t := by
-  simpa [lift_zero] using tailLift s 0 t
-
 private theorem gatherAt (g : Ctx) (m : Nat) (s : Sub) (i : Nat)
     (bit : m.testBit i = true) (lt : i < g.length) :
     run (gather (dependencies g m) s) ((shrinkCtx g m).2 i) = s i := by
@@ -36,7 +27,7 @@ private theorem gatherAt (g : Ctx) (m : Nat) (s : Sub) (i : Nat)
     · cases i with
       | zero => simp [up,gather]
       | succ i =>
-        simp only [up,unlift]
+        simp only [up,runTail]
         rw [show ∀ ids, gather (0 :: ids) s ∘ Nat.succ = gather ids s from fun _ => rfl,
           skipIndex]
         exact ih _ (s ∘ Nat.succ) i (by simp [Nat.testBit_or,Nat.testBit_shiftRight,
@@ -48,54 +39,48 @@ private theorem gatherAt (g : Ctx) (m : Nat) (s : Sub) (i : Nat)
         exact ih _ (s ∘ Nat.succ) i
           (by simp [Nat.testBit_shiftRight,Nat.add_comm 1,bit]) (Nat.lt_of_succ_lt_succ lt)
 
-theorem Types.factor {d : Sig} {g t a m} (j : Types d g t a) (s : Sub)
+theorem Types.factor {R : Resolution} {d : Sig} {g t a m} (j : TypesWith R d g t a) (s : Sub)
     (cover : On (fun i => Nat.testBit m i = true) (footprint t)) :
     run (gather (dependencies g m) s) (run (shrinkCtx g m).2 t) = run s t := by
   rw [runRun]
   exact Types.agreeOn j fun i bit => gatherAt g m s i (cover i bit)
 
-private theorem mapsTail {d s g h b} (μ : Maps d s (b :: g) h) :
-    Maps d (s ∘ Nat.succ) g h := by
-  intro i a e
-  have j := μ (i+1) a (by simpa using e)
-  rw [tailLift] at j
-  exact j
-
-/-- Dependent domains are reindexed too. -/
-theorem Maps.restrict {d s g h} (μ : Maps d s g h) (w : Formed d g) (m : Nat) :
-    Maps d (gather (dependencies g m) s) (shrinkCtx g m).1 h := by
+/-- Restriction transports any judgment on the images. Only the source
+context must be formed, to reindex the types of retained declarations. -/
+theorem _root_.Yuta.Metatheory.ContextMap.restrict {J s g h} (μ : ContextMap J s g h)
+    {R : Resolution} {d : Sig} (w : FormedFor (TypesWith R d) g) (m : Nat) :
+    ContextMap J (gather (dependencies g m) s) (shrinkCtx g m).1 h := by
   induction w generalizing s m with
-  | nil => intro i b e; change ([] : Ctx)[i]? = some _ at e; simp at e
+  | nil => exact ContextMap.empty
   | @cons g l b _ ty ih =>
+    obtain ⟨tail,head⟩ := ContextMap.cons_iff.mp μ
     simp only [dependencies_cons,shrinkCtx_cons]
     split
     · let n := m >>> 1 ||| footprint b.ty
-      let r := gather (0 :: (dependencies g n).map Nat.succ) s
-      have tail : r ∘ Nat.succ = gather (dependencies g n) (s ∘ Nat.succ) :=
-        skipIndex _ _
-      change Maps d r (onBinder (shrinkCtx g n).2 b :: (shrinkCtx g n).1) h
-      intro i a e
-      cases i with
-      | zero =>
-        simp at e
-        subst a
-        have j := μ 0 b rfl
-        rw [unlift] at j
-        rw [unlift,tail]
-        simp only [onBinder]
-        rw [ty.factor (s ∘ Nat.succ) (m := n) (fun i bit => by simp [n,Nat.testBit_or,bit])]
-        exact j
-      | succ i =>
-        rw [tailLift]
-        have j := ih (mapsTail μ) n i a (by simpa using e)
-        rw [← tail] at j
-        exact j
+      change ContextMap J (gather (0 :: (dependencies g n).map Nat.succ) s)
+        (onBinder (shrinkCtx g n).2 b :: (shrinkCtx g n).1) h
+      rw [ContextMap.cons_iff]
+      change ContextMap J (gather ((dependencies g n).map Nat.succ) s) _ _ ∧
+        J h (s 0) (run (gather ((dependencies g n).map Nat.succ) s) (run (shrinkCtx g n).2 b.ty))
+      rw [skipIndex,Types.factor ty (s ∘ Nat.succ) (m := n) (fun i bit => by simp [n,Nat.testBit_or,bit])]
+      exact ⟨ih tail n,head⟩
     · rw [skipIndex]
-      exact ih (mapsTail μ) _
+      exact ih tail _
 end Yuta.Typing
 
 namespace Yuta.Admission
 open Yuta.Typing Yuta.Term Yuta.Metatheory
+
+/-- The same restricted substitution recovers both sides of the judgment,
+including variables occurring only in the annotation. -/
+theorem CheckedTerm.instantiate {D S t a} (j : CheckedTerm D S t a) (s : Sub) :
+    let (ids,_,x,A) := j.projectCtx
+    (run (Yuta.Typing.gather ids s) x, run (Yuta.Typing.gather ids s) A) = (run s (S.at_ t), run s (S.at_ a)) := by
+  obtain ⟨⟨_,ty⟩,_,_,body⟩ := j
+  let m := S.roots t a
+  exact Prod.ext (Types.factor body.typed (m := m) s (fun i bit => by
+    simp [m,Scope.roots,Nat.testBit_or,bit]))
+    (Types.factor ty (m := m) s (fun i bit => by simp [m,Scope.roots,Nat.testBit_or,bit]))
 
 private theorem originAt (g : Ctx) (m i : Nat) {a : Binder}
     (e : (shrinkCtx g m).1[i]? = some a) :
@@ -117,7 +102,7 @@ private theorem originAt (g : Ctx) (m i : Nat) {a : Binder}
 
 theorem Moved.restrict {D s g h} (μ : Moved D s g h) (w : Formed D.sig g) (m : Nat) :
     Moved D (Yuta.Typing.gather (dependencies g m) s) (shrinkCtx g m).1 h := by
-  refine ⟨μ.typed.restrict w m,μ.formed,?_,?_⟩
+  refine ⟨ContextMap.restrict μ.typed w m,μ.formed,?_,?_⟩
   · intro i copied
     unfold marks at copied
     split at copied

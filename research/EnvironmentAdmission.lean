@@ -102,7 +102,7 @@ theorem armsSpend {k m rs p xs ps}
     rw [arms] at a
     obtain ⟨s,h,u,j,w,t,e⟩ := a
     unfold yields at e; subst ps
-    exact .branch (fromSome h) (ih _ (by simp) _ j) (rec t fun y hy => ih _ (by simp [hy]))
+    exact .branch (Yuta.Typing.Ordered.scopeZero.mp (fromSome h)) (ih _ (by simp) _ j) (rec t fun y hy => ih _ (by simp [hy]))
 
 theorem spends {g t u} (p : Allow d g true t u) : Spends d g t u := by
   cases t <;> rw [Allow] at p
@@ -145,13 +145,13 @@ theorem spends {g t u} (p : Allow d g true t u) : Spends d g t u := by
     exact .split j (.refl _) (spends x) (spends t) (z rfl).1 (z rfl).2
   case intro =>
     obtain ⟨_,h,_,r,a⟩ := p
-    exact .intro (fromSome h) r
+    exact .intro (Yuta.Typing.Ordered.found (fromSome h)) r
       (actual.fold (go := fun x b => Allow d g b x) a (Spends d g) (Actuals d g)
         .nil (fun h rest => .cons h rest) (fun _ _ _ s => spends s))
   case elim =>
     obtain ⟨_,h,⟨l,r⟩,_,_,_,x,_,a,e⟩ := p
     unfold yields at e; subst u
-    exact .elim (fromSome h) l r (spends x) (armsSpend a fun _ _ _ s => spends s) (chargeBill _)
+    exact .elim (Yuta.Typing.Ordered.found (fromSome h)) l r (spends x) (armsSpend a fun _ _ _ s => spends s) (chargeBill _)
 termination_by sizeOf t
 decreasing_by
   all_goals first | decreasing_tactic | (have := List.sizeOf_lt_of_mem (by assumption); simp_wf; omega)

@@ -20,17 +20,8 @@ def required (q x : Q) (n : Nat) : Nat :=
 theorem amount (q x : Q) (n : Nat) :
     required q x n =
       if q = .many then min 1 (n * rank x) else n * rank x := by
-  unfold required
-  generalize n * rank x = j
-  induction j with
-  | zero => cases q <;> rfl
-  | succ j ih =>
-    cases q with
-    | none | once =>
-      simp only [account,uses,Flow.seq] at ih ⊢
-      simp at ih ⊢; omega
-    | many =>
-      simp [account,uses,Flow.seq] at ih ⊢; omega
+  rw [required,uses_eq]
+  cases q <;> simp [account]
 
 /-- A closure can leave some stock to its surrounding program. In
 particular, an untouched linear slot is not forced to be spent here. -/
@@ -348,40 +339,13 @@ ResourceBalance, not a simulation of arbitrary generated code. -/
 def call (q x : Q) (p : Addr) := perform (account q) p (rank x)
 
 theorem unfoldCalls (q x : Q) (p n : Nat) :
-    (List.replicate n (call q x p)).flatten = perform (account q) p (n * rank x) := by
-  induction n with
-  | zero => simp [perform]
-  | succ n ih =>
-    rw [List.replicate_succ,List.flatten_cons,ih,Nat.succ_mul,Nat.add_comm]
-    unfold call perform
-    generalize n * rank x = l
-    generalize rank x = k
-    induction k with
-    | zero => simp
-    | succ k ih => rw [Nat.succ_add,List.replicate_succ,List.replicate_succ,List.cons_append,ih]
+    (List.replicate n (call q x p)).flatten = perform (account q) p (n * rank x) :=
+  List.flatten_replicate_replicate
 
 theorem physical {s : State} {f : Rights} (v : Valid s.h s.a f)
     (q x : Q) (p n : Nat) (init : stock s p .held = (account q).initial) :
     safe s (List.replicate n (call q x p)).flatten ↔ required q x n ≤ (account q).initial := by
-  rw [unfoldCalls]
-  constructor
-  · intro ok
-    have h := (safety v _).mp ok p .held
-    rwa [performCost,init] at h
-  · intro h
-    cases z : n * rank x with
-    | zero => exact trivial
-    | succ j =>
-      have title (e : (account q).initial = 1) : own s p := by
-        intro eq; simp [stock,eq,e] at init
-      rw [amount,z] at h
-      cases q with
-      | none => simp [account] at h
-      | many => exact repeatWrite s p 0 _ (title rfl)
-      | once =>
-        have : j = 0 := by simp [account] at h; omega
-        subst j
-        exact ⟨title rfl,trivial⟩
+  rw [unfoldCalls,perform_safe v,init,required]
 
 /-- An independent account test per binding and per channel. The
 quantifiers do not require all channels to own one common address. -/

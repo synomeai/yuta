@@ -63,54 +63,37 @@ theorem projections_heap (d : Projections i code ys) {e : Last} {out : List Oper
           cases ok
           rfl
 
-theorem projections_safe {x : Cell} {env : List Nat} {limit : Nat} {out : List Operand}
-    {l : List Task} {fault : Fault} (d : Projections i code ys)
-    (scope : Deep.Check.code limit env code = true) (zero : 0 ∈ env)
-    (good : Good s.heap) (live : Resides s.heap x) (ref : Ref (view s) 0 x)
-    (size : i + code.length < x.width)
-    (steps : Steps c s (tasks (code,.give out)) t l) :
-    ¬ Stops c t l (.violation fault) := by
-  induction d generalizing s env with
+-- A completed execution fixes the final state and rules out a failure
+-- at every prefix, including a prefix ending before the first load.
+theorem Projections.prefix {z : State} {out e k} (pr : Projections i code ys)
+    (path : Steps c s (tasks (code,.give out)) t [.last e])
+    (steps : Steps c s (tasks (code,.give out)) z k) :
+    (∀ why, ¬ Stops c z k why) ∧ (∀ f, k = [.last f] → z = t ∧ f = e) := by
+  induction pr generalizing s with
   | nil =>
-    cases steps with
-    | nil => intro stop; cases stop
+    cases path with
     | cons one => cases one
-  | @cons i v code ys tail ih =>
-    simp only [projection,Deep.Check.code,Deep.Check.dest,Deep.Check.newNames,
-      Bool.and_eq_true,List.all_cons,List.contains_eq_mem] at scope
-    have ne : 0 ≠ v := by
-      intro eq
-      subst v
-      simp [zero] at scope
-    have len : i+1 < x.width := by simp only [List.length_cons] at size; omega
-    have rd := live_read good live ref len
-    let y := (s.heap.mem (addr (s.val 0) (i+1))).val
-    have ok : setExp c s v (.load (.var 0) (8*(i+1))) =
-        .ok (Path.bind s v y (s.heap.epoch y)) := by
-      simp [setExp,read,rd,next,y]
-    cases steps with
     | nil =>
-      intro stop
-      cases stop with
-      | set fail => rw [ok] at fail; contradiction
-    | cons one rest =>
+      cases steps with
+      | cons one => cases one
+      | nil =>
+        constructor
+        · intro _ stop; cases stop
+        · intro f eq; cases eq; exact ⟨rfl,rfl⟩
+  | cons _ ih =>
+    cases path with
+    | cons one tail =>
       cases one with
-      | set step =>
-        rw [ok] at step
-        cases step
-        refine ih (s := Path.bind s v y (s.heap.epoch y)) scope.2 (by simp [zero]) good live ?_ ?_ rest
-        · simpa [Ref,view,Path.bind,put_ne ne] using ref
-        · simp only [List.length_cons] at size; omega
-
-theorem unpack_safe {f : Body} {sig : IR.Sig} {x : Cell} {fault : Fault}
-    (ok : checkUnpack f sig = true) (scope : Deep.Check.locals f = true)
-    (good : Good s.heap) (live : Resides s.heap x) (ref : Ref (view s) 0 x)
-    (size : x.width = sig.captures.length+1) : ¬ Fails c f s (.violation fault) := by
-  obtain ⟨params,len,ys,eq,d⟩ := projections ok
-  simp only [Deep.Check.locals,Bool.and_eq_true] at scope
-  rintro ⟨_,_,steps,stop⟩
-  rw [eq] at steps
-  exact projections_safe d scope.1.1.2 (by simp [params]) good live ref (by omega) steps stop
+      | set ok =>
+        cases steps with
+        | nil =>
+          refine ⟨?_,by intro f eq; cases eq⟩
+          intro why stop
+          cases stop with
+          | set fail => rw [ok] at fail; contradiction
+        | cons step rest =>
+          cases step with
+          | set ok' => rw [ok] at ok'; cases ok'; exact ih tail rest
 
 -- Only the body selected by the function index may witness dispatch.
 def Dispatch (fs : Array Body) (infos : Array IR.Info) (invoke : Invoke) :=

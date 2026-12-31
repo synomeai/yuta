@@ -118,12 +118,8 @@ theorem inferEvident (d : Env) : ∀ n {live g t p}, infer d n live g t = .ok p 
             refine .elim (ih m) ?_ (ih x)
             have all := branchesEvident ih plans
             intro b mem
-            obtain ⟨i,lt,eq⟩ := List.getElem_of_mem mem
-            have lr : i < f.rows.length := coverage.2 ▸ lt
-            have lp : i < p.length := coverage.1 ▸ lr
-            have at_ : ((f.rows[i],i),p[i],b) ∈ f.rows.zipIdx.zip (p.zip bs) :=
-              List.mem_iff_getElem?.mpr ⟨i,by simp [List.getElem?_zip_eq_some,lt,lr,lp,eq]⟩
-            exact all _ at_
+            obtain ⟨c,hc,rfl⟩ := caseOfArm coverage.1 coverage.2 mem
+            exact all c hc
           · contradiction
         · contradiction
       · contradiction

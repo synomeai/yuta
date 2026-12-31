@@ -63,15 +63,6 @@ theorem Says.request {α} {P A B} {x : R α} (h : Says s P L v c x A B)
   refine ⟨u.mono gr.back,b.mono gr.back,?_⟩
   rwa [ext.act (u.mono gr.back),ext.act (b.mono gr.back)] at j
 
-theorem leafStop {args z} {x : R Expr} (h : Hints.atLeaf base x t args a v c = .error z) :
-    (∃ m, z = .wrong m) ∨ x v c = .error z := by
-  unfold Hints.atLeaf at h
-  split at h
-  · split at h
-    · cases h
-    · cases h; exact .inl ⟨_,rfl⟩
-  · rename_i e q; cases h; exact .inr q
-
 theorem ChecksBody.leaves (D : Declared s) (full : s.holes = [])
     (h : ChecksBody s readBody) (i : TypedSub s L θ v c)
     (world : v.w = base.w) (bodies : v.bodies = base.bodies)
@@ -89,11 +80,11 @@ theorem ChecksBody.leaves (D : Declared s) (full : s.holes = [])
       (by rw [e.act k]; exact ty)).member j
     rwa [e.act k,e.act live] at l
   | never q =>
-    rcases leafStop q with ⟨_,eq⟩ | run
+    rcases Hints.atLeaf_error q with ⟨_,eq⟩ | run
     · cases eq
     exact ((h (P := One θ) i.made ⟨k,by rintro _ ⟨rfl,_⟩; exact ty⟩).never run θ i.good rfl).elim
   | opened q plan fine _ ih =>
-    rcases leafStop q with ⟨_,eq⟩ | run
+    rcases Hints.atLeaf_error q with ⟨_,eq⟩ | run
     · cases eq
     obtain ⟨ku,kb,j⟩ := (h (P := One θ) i.made ⟨k,by rintro _ ⟨rfl,_⟩; exact ty⟩).request i.good rfl run
     obtain ⟨y,mem,z,J,η,ok,inc,e,m,g,same⟩ := shapesCover D full i.made i.good ku kb j plan fine

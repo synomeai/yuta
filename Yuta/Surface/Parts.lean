@@ -1,5 +1,7 @@
 import Yuta.Surface.Declarations
 
+open Yuta (Paired)
+
 /-! **Putting parts together.** A part is checked while some of its names are
 unknown: the holes of the Specs that it uses. Here the names of the part get
 terms in two steps. `θ` gives them terms in which the holes are still constants
@@ -11,7 +13,7 @@ namespace Surface.Reread
 open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
 open _root_.Yuta.Typing (Sig Declared Decl Types)
 open Yuta.Admission.Moves (Even El Ty Vals Shut Ev First Front SameTypes indicesFrom indicesSame indicesAt fieldsAt resultAt)
-open Yuta.Admission.Many (erase eraseJoin eraseSub Each)
+open Yuta.Admission.Many (erase eraseSub)
 
 /-! ### Terms that a filling does not change -/
 
@@ -122,26 +124,24 @@ theorem binderAfter (F : Fills τ) (B : Bare θ) (b : Binder) : (after τ θ).bi
 def Level (a b : Expr) : Prop := ∃ x y, Star a x ∧ Star b y ∧ erase x = erase y
 theorem Level.act (cl : τ.Steady) {a b} (h : Level a b) : Ev (τ.act a) (τ.act b) := by
   obtain ⟨x,y,p,q,e⟩ := h
-  have p := Even.of (eraseJoin (SigMap.join cl p))
-  have q := Even.of (eraseJoin (SigMap.join cl q))
-  rw [actErase (θ := τ) x e] at p
-  exact p.trans q.symm
+  have middle : Ev (τ.act x) (τ.act y) := by
+    unfold Ev; rw [actErase (θ := τ) x e]; exact .refl _
+  exact ((Ev.ofJoin (SigMap.join cl p)).trans middle).trans (Ev.ofJoin (SigMap.join cl q)).symm
 theorem Level.refl (a) : Level a a := ⟨a,a,.refl,.refl,rfl⟩
 /-- The same number of binders, whose types compute to the same. -/
-def Levels (bs cs : Ctx) : Prop := Each Level (bs.map Binder.ty) (cs.map Binder.ty)
-theorem Level.each (cl : τ.Steady) {xs ys} (h : Each Level xs ys) : Each Ev (xs.map τ.act) (ys.map τ.act) := by
-  induction h with | nil => exact .nil | cons e _ ih => exact .cons (e.act cl) ih
+def Levels (bs cs : Ctx) : Prop := Paired Level (bs.map Binder.ty) (cs.map Binder.ty)
+theorem Level.each (cl : τ.Steady) {xs ys} (h : Paired Level xs ys) : Paired Ev (xs.map τ.act) (ys.map τ.act) := by
+  exact h.mapBoth τ.act (fun e => e.act cl)
 theorem Levels.act (cl : τ.Steady) {bs cs} (h : Levels bs cs) : SameTypes (bs.map τ.binder) (cs.map τ.binder) := by
   have := Level.each cl h
   unfold SameTypes
   rw [List.map_map] at this ⊢
   rw [List.map_map] at this ⊢ <;> assumption
 
-theorem evSubst {xs ys : List Expr} (h : Each Ev xs ys) (t : Expr) : Ev (Yuta.Term.subst xs t) (Yuta.Term.subst ys t) := by
+theorem evSubst {xs ys : List Expr} (h : Paired Ev xs ys) (t : Expr) : Ev (Yuta.Term.subst xs t) (Yuta.Term.subst ys t) := by
   unfold Yuta.Admission.Moves.Ev
   rw [eraseSub,eraseSub]
-  refine Even.inst (.refl _) ?_
-  induction h with | nil => exact .nil | cons a _ ih => exact .cons a ih
+  exact Even.inst (.refl _) (Paired.map_iff.mpr h)
 
 theorem runWithin (t : Expr) : ∀ {n} {s r : Sub}, Yuta.Admission.within n t = true → (∀ i, i < n → s i = r i) → Yuta.Metatheory.run s t = Yuta.Metatheory.run r t := by
   have next : ∀ {n} {s r : Sub}, (∀ i, i < n → s i = r i) → ∀ i, i < n+1 → Yuta.Metatheory.up s i = Yuta.Metatheory.up r i := by
@@ -185,7 +185,7 @@ theorem Given.term {D L : Sig} {g hs σ u} (G : Given D L g hs τ σ) (s : still
   rw [SigMap.actSub G.fills.steady,G.fills.still _ s,← runPlug,
     runWithin u (s := σ) (r := plug ((List.range hs.length).map σ)) w (fun i l => by simp [plug,G.size,l]),runPlug,runPlug]
   refine evSubst ?_ u
-  have go : ∀ (ys : List Expr) (r : Sub), (∀ i h, ys[i]? = some h → Ev (r i) (τ.act h)) → Each Ev ((List.range ys.length).map r) (ys.map τ.act) := by
+  have go : ∀ (ys : List Expr) (r : Sub), (∀ i h, ys[i]? = some h → Ev (r i) (τ.act h)) → Paired Ev ((List.range ys.length).map r) (ys.map τ.act) := by
     intro ys
     induction ys with
     | nil => intros; exact .nil
@@ -394,12 +394,8 @@ theorem Ground.right (d : Declared L) (full : L.holes = []) : Right (after τ θ
           simp only [Function.comp_apply]
           rw [binders,actsAfter fl G.bare]
         rw [this,that]
-        refine ⟨by simpa using c.1,fun j x y a b => ?_⟩
-        rw [List.getElem?_map] at a b
-        obtain ⟨x,a',rfl⟩ := Option.map_eq_some_iff.mp a
-        obtain ⟨y,b',rfl⟩ := Option.map_eq_some_iff.mp b
-        have := c.2 j x y a' b'
-        exact ⟨Levels.act fl.steady this.1,Level.each fl.steady this.2⟩
+        exact c.mapBoth (fun p => (p.1.map τ.binder,p.2.map τ.act))
+          fun h => ⟨Levels.act fl.steady h.1,Level.each fl.steady h.2⟩
       · rw [indicesSame len,afterKnown u,binders]
         show SameTypes (indicesAt g' ((θ.fam k).args.map τ.act)) _
         rw [indicesFilled fl sd]; exact e.act fl.steady

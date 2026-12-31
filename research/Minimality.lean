@@ -113,9 +113,10 @@ theorem information {D : Fams} {S : Scope} (ok : Yuta.Typing.Ready D.sig) (ctx :
   intro profile answers distinguishes
   -- Correct answers alone force equality of the logical profiles.
   have preserve : ∀ see, answers see → Information.Keeps see profile := by
-    intro see h x y e
-    funext A v
-    exact propext ((Information.factor see _).mp (h A v) x y e)
+    intro see h
+    have keep := (Information.answers_iff see
+      (fun (q : Expr × Uses) x => AtType D S x q.1 q.2)).mp (fun q => h q.1 q.2)
+    simpa only [Information.Keeps, funext_iff, Prod.forall, profile] using keep
   have direct : answers profile := fun A v => ⟨fun report => report A v, fun _ => Iff.rfl⟩
   obtain ⟨least,forced⟩ := distinctions answers (M := fun _ => Expr → Uses → Prop)
     id profile profile direct preserve (fun _ _ => id)

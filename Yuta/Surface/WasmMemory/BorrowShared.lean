@@ -1,5 +1,7 @@
 import Yuta.Surface.WasmMemory.BorrowTable
 
+open Yuta (Paired)
+
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Borrow
 variable {D : Schema} {h u : Heap} {ns bs : Bank} {k : IR.Kind} {Γ Δ : List Fact}
   {v : Value} {s t : State} {d r i : Nat} {c : Context}
@@ -36,22 +38,6 @@ theorem Graph.project (compat : Compatible D L) (graph : Graph D base ns k n) :
       obtain ⟨own,eq⟩ := compat.edges _ _ _ _ _ _ _ shape hit atKind key
       exact ih i _ _ atKind read name own eq
 
-theorem assigned (nd : ds.Nodup) (slot : ds[i]? = some r) (value : vs[i]? = some v) :
-    eval (assign s ds vs) (.var r) = v := by
-  induction ds generalizing i s vs with
-  | nil => simp at slot
-  | cons d ds ih =>
-    cases vs with
-    | nil => simp at value
-    | cons x xs =>
-      change eval (assign (Path.bind s d x.1 x.2) ds xs) _ = _
-      cases i with
-      | zero =>
-        cases slot; cases value
-        rw [assign_source (List.nodup_cons.mp nd).1]
-        simp [eval,Path.bind]
-      | succ i => exact ih (List.nodup_cons.mp nd).2 slot value
-
 -- The ordinary graph supplies the shared locals of this invocation.
 theorem locals {env} (compat : Compatible D w.dataLayout)
     (given : Values D h.start ns ks vs) (slots : Slots w i ks env) :
@@ -60,8 +46,7 @@ theorem locals {env} (compat : Compatible D w.dataLayout)
   obtain ⟨lt,slot⟩ := slots _ _ m
   obtain ⟨v,value,typed⟩ := given.atIndex slot
   have eq : eval (w.start i h vs) (.var r) = v :=
-    assigned (i := r) (s := {heap := h}) (ds := List.range (w.body i).params)
-      List.nodup_range (by rw [List.getElem?_eq_getElem (by simpa using lt)]; simp) value
+    assign_param (s := {heap := h}) lt value
   simp only [eval,Prod.ext_iff] at eq
   simp only [view,Workers.start_heap,eq.1,eq.2]
   exact ⟨typed.1.project compat key false rfl,fun x mx e => typed.2.2 x mx e rfl⟩

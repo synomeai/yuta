@@ -86,3 +86,14 @@ export function caller({ functions, types, wasm, put, call, get }) {
     }
   };
 }
+
+// In batch mode a blank line makes no call. Keep empty fields between tabs.
+// Deliver each answer immediately so the command can stream its output.
+export function forEachCall(one, text, write) {
+  for (let start = 0; start < text.length;) {
+    const newline = text.indexOf("\n", start);
+    const end = newline < 0 ? text.length : newline;
+    if (end > start) write(one(text.slice(start, end).split("\t")));
+    start = end + 1;
+  }
+}

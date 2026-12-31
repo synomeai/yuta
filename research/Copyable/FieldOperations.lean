@@ -8,7 +8,7 @@ namespace Yuta.FamilyAlgebra
 open Yuta.Term Yuta.Typing Yuta.Admission Yuta.Metatheory Yuta.ResourceAlgebra
 open Yuta.ContractBasis Yuta.ResourceBalance
 open YutaUsage (Grant)
-open Surface (Paired)
+open Yuta (Paired)
 attribute [local simp] Paired.nil_iff Paired.cons_nil Paired.cons_iff
 
 variable {D : Fams} {S : Scope} {live : Bool} {xs : List Expr} {u : Uses}

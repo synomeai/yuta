@@ -31,10 +31,10 @@ theorem carry {e : Env} {abs : String → Bool} {θ : SigMap} (w : Sends d e abs
     {t u} (j : Spends d g t u) (ok : avoids abs t = true) :
     ∀ {s h F N}, P s g h F N → Live N u → Spends e h (run s (θ.act t)) (F u) := by
   have cl := w.closed
-  induction j using Spends.rec
+  induction j using Yuta.Typing.SpendsFor.rec
     (motive_2 := fun g modes xs u _ => (∀ x ∈ xs, avoids abs x = true) →
       ∀ {s h F N}, P s g h F N → Live N u → Actuals e h modes ((xs.map θ.act).map (run s)) (F u))
-    (motive_3 := fun g key cs u _ => (∀ z ∈ cs, avoids abs z.2.2 = true) →
+    (motive_3 := fun g n key cs u _ => n = 0 → (∀ z ∈ cs, avoids abs z.2.2 = true) →
       ∀ {s h F N}, P s g h F N → (∀ p ∈ u, Live N p.2) →
       Alternatives e h (θ.fam key) (transformCases s (θ.cases cs)) (through F u)) with
   | @var g i b found =>
@@ -43,7 +43,8 @@ theorem carry {e : Env} {abs : String → Bool} {θ : SigMap} (w : Sends d e abs
     exact (unpack p).vars _ _ found (l i (by simp [delta]))
   | @global a i key g mem eq =>
     intro s h F N p l
-    subst key
+    obtain ⟨entry,mem,name⟩ := sourceSlot mem
+    rw [← eq,← name]
     rw [SigMap.act,cl]
     exact (unpack p).globals _ _ mem (l _ (by simp [delta]))
   | univ => intro s h F N p _; rw [(unpack p).linear.empty]; simp only [SigMap.act,runUniv]; exact .univ
@@ -75,25 +76,28 @@ theorem carry {e : Env} {abs : String → Bool} {θ : SigMap} (w : Sends d e abs
     have v := (SigMap.join cl view).runBoth s
     rw [SigMap.act,runSigma] at v
     rw [SigMap.act,runSplit,(unpack p).linear.add]
-    exact .split (w.at sig term ok.1.1 (unpack p).typed) v (x ok.1.1 p n.left)
+    exact .split (act := id) (w.at sig term ok.1.1 (unpack p).typed) v (x ok.1.1 p n.left)
       (body ok.2 (next (next p _) _) n.right.bind.bind) l r
   | intro found tag _ args =>
     intro s h F N p n
-    obtain ⟨f',found',tag'⟩ := w.row found tag
+    obtain ⟨_,src,rfl⟩ := Yuta.Typing.Ordered.sourceFamily found
+    obtain ⟨f',found',tag'⟩ := w.row src tag
     rw [SigMap.act,runIntro]
-    refine .intro found' tag' ?_
+    refine .intro (Yuta.Typing.Ordered.found found') tag' ?_
     rw [fieldModes]
     exact args (by simpa [avoids] using ok) p n
   | elim found lp lb _ _ bill hx hs =>
     intro s h F N q n
     simp only [avoids,Bool.and_eq_true,Bool.not_eq_true',List.all_map,List.all_eq_true,
       Function.comp_apply,id_eq] at ok
-    obtain ⟨f',found',_,rows⟩ := w.families _ _ found
+    obtain ⟨_,src,rfl⟩ := Yuta.Typing.Ordered.sourceFamily found
+    obtain ⟨f',found',_,rows⟩ := w.families _ _ src
     simp only [ok.1.1.1,Bool.false_eq_true,ite_false] at rows
-    have z := hs (fun z mem => ok.1.2 _ (mem_zip_arm mem)) q (fun _ mem => n.right.arm (bill.pays mem))
+    have z := hs rfl (fun z mem => ok.1.2 _ (mem_zip_arm mem)) q (fun _ mem => n.right.arm (bill.pays mem))
+    simp only [Yuta.Typing.Ordered.decl] at z lp lb
     rw [SigMap.casesZip,← rows,transformZip] at z
     rw [SigMap.act,runElim,(unpack q).linear.add]
-    exact .elim found' (by simpa [rows] using lp) (by simpa [rows] using lb) (hx ok.2 q n.left) z
+    exact .elim (Yuta.Typing.Ordered.found found') (by simpa [Yuta.Typing.Ordered.decl,rows] using lp) (by simpa [Yuta.Typing.Ordered.decl,rows] using lb) (hx ok.2 q n.left) z
       ((unpack q).linear.bill bill)
   | nil =>
     rename_i _ s h F N p _
@@ -106,9 +110,12 @@ theorem carry {e : Env} {abs : String → Bool} {θ : SigMap} (w : Sends d e abs
       (xs (fun x mem => ok x (List.mem_cons_of_mem _ mem)) p n.right)
   | empty => exact .empty
   | branch scope _ _ arm rest =>
-    rename_i ok s h F N p n
-    exact .branch (b := θ.branch _) (SigMap.onScope cl scope) (arm (ok _ (List.mem_cons_self ..)) p (n _ (List.mem_cons_self ..)))
-      (rest (fun x mem => ok x (List.mem_cons_of_mem _ mem)) p fun q mem => n q (List.mem_cons_of_mem _ mem))
+    rename_i zero ok s h F N p n
+    cases zero
+    obtain ⟨_,sc,eq⟩ := Yuta.Typing.scopeTransport (qs' := []) (m' := .var 0) scope
+    rw [← eq]
+    exact .branch (b := θ.branch _) (Yuta.Typing.Ordered.scopeZero.mp (SigMap.onScope cl (Yuta.Typing.Ordered.scopeZero.mpr sc))) (arm (ok _ (List.mem_cons_self ..)) p (n _ (List.mem_cons_self ..)))
+      (rest rfl (fun x mem => ok x (List.mem_cons_of_mem _ mem)) p fun q mem => n q (List.mem_cons_of_mem _ mem))
 
 -- First transport variable-to-variable maps. This derives weakening
 -- without assuming substitution is already available for open images.

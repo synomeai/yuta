@@ -49,15 +49,13 @@ private theorem replayStep (s : Step m a n b) (valid : Valid m a f) :
       have tk : slice k noneHeld a p = some tag := by simp [slice,e,t]
       simpa [free,slice,e] using (Trace.more (.dispose (h := slice k base m) tk) .done)
   | @issue m a p v _ _ allocates =>
-    unfold alloc at allocates
-    split at allocates
-    · contradiction
-    next vacant =>
-      cases allocates
-      rw [slice_put,slice_put]
-      cases e : k p with
-      | false => exact .done
-      | true => exact .more (.issue (p := p) (v := v) (by simp [alloc,slice,e,vacant])) .done
+    obtain ⟨vacant,rfl,rfl⟩ := alloc_iff.mp allocates
+    rw [slice_put,slice_put]
+    cases e : k p with
+    | false => exact .done
+    | true =>
+      refine .more (.issue (p := p) (v := v) ?_) .done
+      simp [alloc_iff,slice,e,vacant]
 
 /-- Freeze all omitted cells and drop their tickets. -/
 private theorem replay (run : Trace m a n b) (valid : Valid m a f) :
@@ -104,20 +102,16 @@ theorem necessary (h : possible m n a) (changed : m p ≠ n p) (live : active m 
 /-- Only initially occupied cells can be put aside. A generation cannot
 decrease, so a retained cell stays present at every physical boundary. -/
 private noncomputable def needed (m n : Heap) (i : Addr) :=
-  decide (m i ≠ n i ∨ (m i).value = none)
+  decide (m i ≠ n i ∨ active m i = none)
 
 private theorem initialCut (run : Trace m a n b) (valid : Valid m a f) :
     slice (needed m n) noneHeld a = minimum m n := by
   funext i
   cases l : active m i with
-  | none =>
-    have z : a i = none := by
-      rcases valid i with ⟨z,_⟩ | ⟨_,z⟩; exact z; exact z.trans l
-    simp [slice,minimum,noneHeld,z,l]
+  | none => simp [slice,minimum,noneHeld,valid.absent l,l]
   | some g =>
     by_cases e : m i = n i
-    · have live : (m i).value ≠ none := by intro v; simp [active,v] at l
-      simp [slice,needed,minimum,noneHeld,← e,live]
+    · simp [slice,needed,minimum,noneHeld,← e,l]
     · simp [slice,needed,minimum,e,l,necessary ⟨f,b,valid,run⟩ e l]
 
 theorem least (run : Trace m a n b) (valid : Valid m a f) :
@@ -158,18 +152,14 @@ private theorem fixed {u x r} (start : Backed h m) (valid : Valid m a f)
   · rfl
   next e =>
     simp [ne_eq] at e
-    have lt : i < h.size := by
-      apply Classical.byContradiction; intro bad
-      exact e.2 (by simp [start i,bad])
-    obtain ⟨ok,_,lo⟩ := traceValid pre.trace valid
-    have hi := (traceValid post.trace ok).2.2 i
-    rw [← e.1] at hi
-    have same := Nat.le_antisymm hi (lo i)
+    obtain ⟨g,live⟩ := Option.ne_none_iff_exists'.mp e.2
+    obtain ⟨lt,cell⟩ := start.cell live
+    have same := pre.trace.genBetween post.trace valid (congrArg Cell.gen e.1.symm)
     have read := (pre.keep (Array.getElem?_eq_getElem lt)
       (by intro _ eq; cases eq; exact same)).1
     have now := (Array.getElem?_eq_some_iff.mp read).choose
-    change Cell.mk (m i).gen (m i).value = Cell.mk (x i).gen (x i).value
-    rw [same,start i,pre.backed i,ite_eq_left lt,ite_eq_left now]
+    change m i = Cell.mk (x i).gen (x i).value
+    rw [same,pre.backed,ite_eq_left now,cell]
 
 theorem safeLeast (start : Backed h m)
     (valid : Valid m a f) (run : Transition h m a s n b) :
@@ -209,14 +199,8 @@ theorem required_iff {lo hi : Nat} (run : Trace m a n b) (valid : Valid m a f)
   by_cases e : m p = n p
   · simp [minimum,e,active]
   rw [minimum,ite_eq_right e]
-  refine ⟨fun live => ⟨live,fun later => e ?_⟩,And.left⟩
-  simp only [active,start p,finish p] at live later
-  split at live <;> split at later <;> try contradiction
-  rename_i old now
-  have same := Option.some.inj (live.trans later.symm)
-  have value : (m p).value = (n p).value := by rw [start,finish,ite_eq_left old,ite_eq_left now]
-  change Cell.mk (m p).gen (m p).value = Cell.mk (n p).gen (n p).value
-  rw [value, show (m p).gen = (n p).gen from same]
+  exact ⟨fun live => ⟨live,fun later =>
+    e ((start.cell live).2.trans (finish.cell later).2.symm)⟩,And.left⟩
 
 open Yuta.Admission Surface.Machine in
 /-- Certification is about the particular physical view, not just the

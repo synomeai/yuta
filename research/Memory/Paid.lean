@@ -41,7 +41,7 @@ end
 
 variable {d : Column} {g : Ctx} {t : Expr} {r : Tree} {u : Uses}
 theorem erasePaid (closed : d.slots = []) (h : Spends d g t u) : ∃ r, Paid d g t r u := by
-  induction h using Spends.rec
+  induction h using SpendsFor.rec
     (motive_2 := fun g ms xs v _ => ∃ es, PaidArgs d g ms xs es v)
     (motive_3 := fun g n k cs ps _ => ∃ arms, PaidArms d g n k cs arms ps) with
   | var e => exact ⟨_,.var e⟩

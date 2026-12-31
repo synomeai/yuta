@@ -46,11 +46,13 @@ local ownership with a nonempty frame.
 1. `AutoRegion.Joint.Closure.Native.boundary`
    uses the index of each distinct address in insertion order. One
    induction in `interval` covers growth and reverse suffix removal.
-2. `History` distinguishes the full array, the retained prefix and the
-   retired suffix. The local model starts at generation zero. Each retired
-   box loses its ticket and advances to generation one. The final release
-   of the prefix has a witness, without claiming a particular order inside
-   the runtime destructor.
+2. `History` needs only distinct addresses and a prefix length within
+   bounds. `grow` and `trim` follow from `interval`. The suffix after
+   trimming (`History.retired`) and the prefix after final disposal
+   (`Lifetime.release`) both reach empty cells at generation one.
+   In each case `traceValid` and `Join.absent` imply loss of the ticket.
+   The final disposal trace is a witness and does not prescribe the
+   order used by the runtime destructor.
 3. `handoff` needs only distinct addresses and an in-range slot. It uses `transfer` and `writeValid`. A producer can own
    the shell before a retag, then pass the same generation to the array.
    A new logical slot therefore need not cause a native allocation.

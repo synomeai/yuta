@@ -100,7 +100,7 @@ theorem evalSplit {ty z w t motive} (tab : Tabled D)
       have stock := b2.push (A := B) body.tracks right (b1.push (A := A) mask left rem)
       have go := step.trans (.cons cut.par .refl)
       obtain ⟨f,y,T,ext,sound,star,point,run⟩ := sm _ ((Compute.Upto.star step).over (.single (.inl cut)))
-        rfl body (Yuta.Typing.Maps.snoc (Yuta.Typing.Maps.snoc maps ja) jd) stock h (ck.star tab go)
+        rfl body (Yuta.Metatheory.ContextMap.snoc (Yuta.Metatheory.ContextMap.snoc maps ja) jd) stock h (ck.star tab go)
       refine ⟨f,y,T,e.trans ext,sound,go.trans star,point,?_⟩
       intro names τ eq
       have pre := ext.prev eq

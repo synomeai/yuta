@@ -52,22 +52,26 @@ private theorem bounded {n t} (fix : fixedAt n t = true)
   rw [show mapVars (restrictVars n) 0 t = t from eq_of_beq fix] at r
   exact r
 
-private theorem mapped {α L} {xs : List α} {f : α → E Expr} {ys}
-    (live : ∀ x y, f x = .ok y → In L 0 y) (ok : xs.mapM f = .ok ys) :
-    ys.length = xs.length ∧ Ins L 0 ys := by
+theorem mapMValues {α β ε} {xs : List α} {f : α → Except ε β} {ys}
+    (ok : xs.mapM f = .ok ys) : xs.map f = ys.map Except.ok := by
   induction xs generalizing ys with
-  | nil => cases ok; exact ⟨rfl,trivial⟩
+  | nil => cases ok; rfl
   | cons x xs ih =>
     rw [List.mapM_cons] at ok
-    cases a : f x with
-    | error => rw [a] at ok; cases ok
-    | ok y =>
-      rw [a] at ok
-      cases b : xs.mapM f with
-      | error => rw [b] at ok; cases ok
-      | ok zs =>
-        rw [b] at ok; cases ok
-        exact ⟨congrArg Nat.succ (ih b).1,live _ _ a,(ih b).2⟩
+    cases a : f x <;> rw [a] at ok
+    · cases ok
+    cases b : xs.mapM f <;> simp only [Bind.bind,Except.bind,b] at ok <;> cases ok
+    simp only [List.map_cons,a,ih b]
+
+private theorem mappedIn {α L} {xs : List α} {f : α → E Expr} {ys : List Expr}
+    (live : ∀ x y, f x = .ok y → In L 0 y) (pairs : xs.map f = ys.map Except.ok) :
+    Ins L 0 ys := by
+  apply Ins.of
+  intro y member
+  have hit := List.mem_map_of_mem (f := Except.ok (ε := String)) member
+  rw [← pairs] at hit
+  obtain ⟨x,_,hx⟩ := List.mem_map.mp hit
+  exact live x y hx
 
 private theorem lookupMem {α : Type} {k : String} {x : α} :
     ∀ {xs : List (String × α)}, xs.lookup k = some x → (k,x) ∈ xs
@@ -78,12 +82,6 @@ private theorem lookupMem {α : Type} {k : String} {x : α} :
     · rename_i e; cases h; cases eq_of_beq e; exact .head _
     · exact .tail _ (lookupMem h)
 
-private theorem bindOk {α β} {x : E α} {f : α → E β} {r} (q : (x >>= f) = .ok r) :
-    ∃ y, x = .ok y ∧ f y = .ok r := by
-  cases x with
-  | error => cases q
-  | ok => exact ⟨_,rfl,q⟩
-
 theorem prepare_live {L v c h t a} (m : Made L v c) (q : prepare v c h = .ok (t,a)) :
     In L 0 t ∧ In L 0 a := by
   unfold prepare at q
@@ -91,10 +89,12 @@ theorem prepare_live {L v c h t a} (m : Made L v c) (q : prepare v c h = .ok (t,
   split at q
   · rename_i pass
     simp only [Bool.and_eq_true,Bool.not_eq_true'] at pass
-    obtain ⟨ys,ok,end_⟩ := bindOk q
+    obtain ⟨ys,ok,end_⟩ := bindOK.mp q
     cases end_
-    have good := mapped (L := L) (ok := ok)
-    have clean := good (by
+    have good := mapMValues ok
+    have size := congrArg List.length good
+    simp only [List.length_map,List.length_zipIdx] at size
+    have clean := mappedIn (L := L) (pairs := good) (by
       rintro ⟨slot,i⟩ y eq
       dsimp only at eq
       split at eq
@@ -106,10 +106,10 @@ theorem prepare_live {L v c h t a} (m : Made L v c) (q : prepare v c h = .ok (t,
               m.prepared.scoped eq (m.vars _ (lookupMem lookup)).1
           · cases eq
         · cases eq)
-    exact ⟨In.subst (by rw [Nat.zero_add,clean.1,List.length_zipIdx]; exact
-        (bounded pass.1.1.1 pass.1.2).mono m.plain) clean.2,
-      In.subst (by rw [Nat.zero_add,clean.1,List.length_zipIdx]; exact
-        (bounded pass.1.1.2 pass.2).mono m.plain) clean.2⟩
+    exact ⟨In.subst (by rw [Nat.zero_add,← size]; exact
+        (bounded pass.1.1.1 pass.1.2).mono m.plain) clean,
+      In.subst (by rw [Nat.zero_add,← size]; exact
+        (bounded pass.1.1.2 pass.2).mono m.plain) clean⟩
   · cases q
 
 #print axioms prepare_live

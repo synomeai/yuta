@@ -31,18 +31,12 @@ structure Arrow (d : Yuta.Typing.Sig) (h g : Ctx) (s : Yuta.Metatheory.Sub) : Pr
   types : Yuta.Typing.Maps d s g h
   structural : Pull d (marks g) (marks h) s
 
-theorem unit : Arrow d g g .var := by
-  refine ⟨?_,Structural.identity⟩
-  intro i b p
-  rw [idRun,id_eq]
-  exact .var p
+theorem unit : Arrow d g g .var :=
+  ⟨ContextMap.refl (fun e => .var e),Structural.identity⟩
 
 theorem comp (ok : Yuta.Typing.Tidy d) (f : Arrow d h g s) (q : Arrow d k h r) :
-    Arrow d k g (run r ∘ s) := by
-  refine ⟨?_,Structural.chain f.structural q.structural⟩
-  intro i b e
-  rw [← runRun]
-  exact Yuta.Typing.substitution ok (f.types i b e) q.types
+    Arrow d k g (run r ∘ s) :=
+  ⟨Yuta.Typing.Maps.comp ok f.types q.types,Structural.chain f.structural q.structural⟩
 
 theorem preserves (ok : Yuta.Typing.Tidy d) :
     Arrow d h g s ↔
@@ -50,15 +44,13 @@ theorem preserves (ok : Yuta.Typing.Tidy d) :
       (∀ a, Copyable d (marks g) a → Copyable d (marks h) (run s a)) := by
   constructor
   · intro f
-    exact ⟨fun _ _ j => Yuta.Typing.substitution ok j f.types,
+    exact ⟨(Yuta.Typing.Maps.iff_preserves ok).mp f.types,
       fun _ c => c.sub (transfer.mp f.structural)⟩
   · rintro ⟨j,c⟩
-    refine ⟨?_,transfer.mpr ?_⟩
-    · intro i b e
-      simpa only [runVar] using j _ _ (.var e)
-    · intro i e
-      have z := c (.var i) ((exactCopy ..).mp ((variableTest i).mpr e))
-      simpa only [runVar] using z
+    refine ⟨(Yuta.Typing.Maps.iff_preserves ok).mpr j,transfer.mpr ?_⟩
+    intro i e
+    have z := c (.var i) ((exactCopy ..).mp ((variableTest i).mpr e))
+    simpa only [runVar] using z
 
 theorem extendCopy :
     Pull d (marks (b::g)) (marks h) (Yuta.Metatheory.Sub.put s x) ↔
@@ -76,11 +68,11 @@ theorem extend :
     Arrow d h g s ∧ Yuta.Typing.Types d h x (run s b.ty) ∧ Gives d h b.mode x := by
   constructor
   · rintro ⟨j,p⟩
-    obtain ⟨j,t⟩ := Yuta.Typing.Maps.push_iff.mp j
+    obtain ⟨j,t⟩ := ContextMap.push_iff.mp j
     obtain ⟨p,c⟩ := extendCopy.mp p
     exact ⟨⟨j,p⟩,t,c⟩
   · rintro ⟨f,t,c⟩
-    exact ⟨Yuta.Typing.Maps.push_iff.mpr ⟨f.types,t⟩,extendCopy.mpr ⟨f.structural,c⟩⟩
+    exact ⟨ContextMap.push_iff.mpr ⟨f.types,t⟩,extendCopy.mpr ⟨f.structural,c⟩⟩
 
 def sectionAt (d : Yuta.Typing.Sig) (g : Ctx) (m : Grant) (a x : Expr) :=
   Arrow d g (⟨m,a⟩::g) (Yuta.Metatheory.Sub.put .var x)
@@ -97,15 +89,13 @@ theorem copySection (a : Expr) :
 
 /-- Given the projection (forgetting the newest slot), all lifts have a
 unique head. No well-formedness of the binder is inferred here. -/
-def forgetHead (s : Yuta.Metatheory.Sub) : Yuta.Metatheory.Sub := fun i => s (i+1)
-
-theorem universal (p : Arrow d h (b::g) r) (base : forgetHead r = s) :
+theorem universal (p : Arrow d h (b::g) r) (base : r ∘ Nat.succ = s) :
     ∃ x, (r = Yuta.Metatheory.Sub.put s x ∧ Yuta.Typing.Types d h x (run s b.ty) ∧ Gives d h b.mode x) ∧
       ∀ y, r = Yuta.Metatheory.Sub.put s y → y = x := by
   subst s
-  have e : r = Yuta.Metatheory.Sub.put (forgetHead r) (r 0) := by funext i; cases i <;> rfl
+  have e : r = Yuta.Metatheory.Sub.put (r ∘ Nat.succ) (r 0) := by funext i; cases i <;> rfl
   refine ⟨r 0,⟨e,?_⟩,fun y a => (congrFun a 0).symm⟩
-  exact (extend.mp (show Arrow d h (b::g) (Yuta.Metatheory.Sub.put (forgetHead r) (r 0)) by rw [← e]; exact p)).2
+  exact (extend.mp (show Arrow d h (b::g) (Yuta.Metatheory.Sub.put (r ∘ Nat.succ) (r 0)) by rw [← e]; exact p)).2
 
 -- In a tidy signature even the category of *all* typed substitutions
 -- can be tested using these single-slot sections.

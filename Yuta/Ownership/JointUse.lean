@@ -78,8 +78,7 @@ theorem RepOn.rename {σ : Nat → Nat} {live : Ptr → Prop}
   cases e : ps[j]? <;> rw [e] at transported <;> exact transported
 
 theorem RepOn.within (r : RepOn h g ps u) (le : Within v u) : RepOn h g ps v := by
-  intro j d
-  exact r j fun z => d (((le j 1).2 (by rw [z]; decide)).trans z)
+  exact fun j d => r j (YutaUsage.Q.nonzero (le j 1).1 d)
 
 theorem RepOn.substitute {D : Fams} {t out : Expr} {F : Uses → Uses}
     (T : Table D) (issued : Issued D S t) (bounds : Bounds D S F)
@@ -199,10 +198,7 @@ theorem exchange (fit : Layout edges P ps u h m a f) (back : BackedSize h.size m
   have atI : slots ps i = some (ref z) := by simp [slots,e]
   obtain ⟨k,ticket⟩ := (fit.assigned z).mpr
     ⟨i,ref z,l,paid,atI,rfl⟩
-  obtain ⟨gen,_,present⟩ := Research.Ownership.current fit.valid ticket
-  have lt : z < h.size := by
-    rw [back] at present
-    split at present <;> first | assumption | contradiction
+  have lt := (back.cell (fit.valid.exclusive ticket).2).1
   have step := IssuedMemory.refill m a z z
   obtain ⟨ok,_,fresh⟩ := Research.Ownership.reuse fit.valid ticket step
   refine ⟨lt,by simp [replace,lt],.more (.dispose ticket) (.more (.issue step) .done),
@@ -229,6 +225,12 @@ theorem projected {α : Type} (empty : α) (n : Nat) (u : Uses) (xs : List α) (
     split <;> rfl
   · rfl
 
+private theorem planUsed {n i : Nat} (mem : some i ∈ plan n u) : used u i := by
+  obtain ⟨j,e⟩ := List.mem_ofFn.mp mem
+  split at e
+  · cases e; simpa [Bridge.support,used] using ‹Bridge.support u j = true›
+  · contradiction
+
 -- A capture plan needs only a pointwise representation of paid names.
 -- Both array representations use exactly the same selection proof.
 theorem projectFor {B : Type} {g : List (WithBody B)}
@@ -237,22 +239,16 @@ theorem projectFor {B : Type} {g : List (WithBody B)}
     (cons : ∀ {x p xs qs}, R x p → E xs qs → E (x::xs) (p::qs))
     (r : ∀ j, used u j → R (g[j]?.getD .absent) (ps[j]?.getD none)) (n : Nat) :
     E (project .absent (plan n u) g) (project none (plan n u) ps) := by
-  have collect {xs : List (WithBody B)} {qs : List Ptr} (len : xs.length = qs.length)
-      (atSlot : ∀ j : Nat, R (xs[j]?.getD .absent) (qs[j]?.getD none)) : E xs qs := by
-    induction xs generalizing qs with
-    | nil => cases qs <;> first | exact nil | contradiction
-    | cons x xs ih =>
-      cases qs with
-      | nil => contradiction
-      | cons p qs => exact cons (atSlot 0) (ih (Nat.succ.inj len) fun i => atSlot (i+1))
-  apply collect (by simp [project])
-  intro j
-  rw [projected,projected]
-  split
-  · split
-    · exact r j (by assumption)
-    · exact absent
-  · exact absent
+  have paid : ∀ i, some i ∈ plan n u → used u i := fun _ => planUsed
+  revert paid
+  induction plan n u with
+  | nil => exact fun _ => nil
+  | cons j js ih =>
+    intro paid
+    refine cons ?_ (ih fun i m => paid i (.tail _ m))
+    cases j with
+    | none => exact absent
+    | some i => exact r i (paid i (.head _))
 
 theorem RepOn.project (r : RepOn h g ps u) (n : Nat) :
     Many h (Joint.project .absent (plan n u) g) (Joint.project none (plan n u) ps) :=
@@ -262,14 +258,9 @@ theorem RepOn.project (r : RepOn h g ps u) (n : Nat) :
 theorem projectedRoot {n z : Nat}
     (mem : some z ∈ Joint.project none (plan n u) ps) :
     ∃ i, used u i ∧ ps[i]?.getD none = some z := by
-  obtain ⟨i,atPos⟩ := List.mem_iff_getElem?.mp mem
-  change (Joint.project none (plan n u) ps)[i]? = some (some z) at atPos
-  rw [projected] at atPos
-  split at atPos <;> try contradiction
-  split at atPos
-  · rename_i d
-    exact ⟨i,d,Option.some.inj atPos⟩
-  · cases atPos
+  obtain ⟨_|i,hit,e⟩ := List.mem_map.mp mem
+  · contradiction
+  · exact ⟨i,planUsed hit,e⟩
 
 variable {D : Fams} {live : List Bool} {t T ty : Expr} {c : Code} {ρ : Yuta.Metatheory.Sub}
 -- Capture from a reusable lambda already excludes all locally owned

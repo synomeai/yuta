@@ -1,3 +1,6 @@
+import research.Relations
+import Yuta.Kernel.Paired
+
 /- B4.3b. A contract lists permitted (observation, next abstract state)
    pairs. Private states can remember strictly more than the contract. -/
 namespace PolicyRefinement
@@ -49,7 +52,7 @@ def Sim (p : Policy S A O) (q : Policy T B P) (In : A → B → Prop) (Out : O �
     (R : S → T → Prop) : Prop :=
   ∀ s t, R s t → ∀ a b, In a b → ∀ o s', p s a o s' → ∃ u t', q t b u t' ∧ Out o u ∧ R s' t'
 
-def seq (R : S → T → Prop) (Q : T → U → Prop) (s : S) (u : U) := ∃ t, R s t ∧ Q t u
+open Yuta.Relational (seq)
 
 theorem Sim.compose {p : Policy S A O} {q : Policy T B P} {r : Policy U C Q}
     {In : A → B → Prop} {In' : B → C → Prop} {Out : O → P → Prop} {Out' : P → Q → Prop}
@@ -65,26 +68,20 @@ def Hist (p : Policy S A O) : S → List (A × O) → Prop
   | _, [] => True
   | s, (a,o)::h => ∃ t, p s a o t ∧ Hist p t h
 
-inductive Along (R : A → B → Prop) : List A → List B → Prop
-  | nil : Along R [] []
-  | cons {a b as bs} : R a b → Along R as bs → Along R (a::as) (b::bs)
-
 -- Responses along a history, for any inputs the relation admits.
 theorem Sim.histories {p : Policy S A O} {q : Policy T B P} {In : A → B → Prop}
     {Out : O → P → Prop} {R : S → T → Prop} (sim : Sim p q In Out R)
     {s t} (r : R s t) {h : List (A × O)} (run : Hist p s h)
-    {bs : List B} (ins : Along (fun e b => In e.1 b) h bs) :
-    ∃ k, Hist q t k ∧ k.map Prod.fst = bs ∧ Along (fun e d => Out e.2 d.2) h k := by
-  induction h generalizing s t bs with
-  | nil => cases ins; exact ⟨[],trivial,rfl,.nil⟩
-  | cons e h ih =>
-    obtain ⟨a,o⟩ := e
-    cases ins with
-    | cons i rest =>
-      obtain ⟨s',step,run⟩ := run
-      obtain ⟨u,t',step',e,r'⟩ := sim s t r a _ i o s' step
-      obtain ⟨k,run',m,l⟩ := ih r' run rest
-      exact ⟨(_,u)::k,⟨t',step',run'⟩,by simp [m],.cons e l⟩
+    {bs : List B} (ins : Yuta.Paired (fun e b => In e.1 b) h bs) :
+    ∃ k, Hist q t k ∧ k.map Prod.fst = bs ∧ Yuta.Paired (fun e d => Out e.2 d.2) h k := by
+  induction ins generalizing s t with
+  | nil => exact ⟨[],trivial,rfl,.nil⟩
+  | @cons entry b _ _ i _ ih =>
+    obtain ⟨a,o⟩ := entry
+    obtain ⟨s',step,run⟩ := run
+    obtain ⟨u,t',step',e,r'⟩ := sim s t r a b i o s' step
+    obtain ⟨k,run',m,l⟩ := ih r' run
+    exact ⟨(b,u)::k,⟨t',step',run'⟩,congrArg (List.cons b) m,.cons e l⟩
 
 -- Versions with different operations: agreement survives a chain exactly on
 -- the operations that every version in the chain has.

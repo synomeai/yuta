@@ -21,7 +21,7 @@ theorem characterization (ok : Yuta.Typing.Ready D.sig) (f : Fn) :
 /-- Even all bounded observations from the closed entry, on every heap,
 miss deviations on a nonempty environment. -/
 theorem blind (ok : Yuta.Typing.Ready D.sig) {f : Fn} (good : Matches D t f) :
-    ∃ b, (∀ n h, old n (.term [] b h) = old n (.term [] f h)) ∧
+    ∃ b, (∀ n h, Driver.bounded layer n (.term [] b h) = Driver.bounded layer n (.term [] f h)) ∧
       ¬ ∃ D' t', Matches D' t' b := by
   obtain ⟨q,_,rfl⟩ := (characterization ok _).mp good
   let z := (emit q).apply []
@@ -31,7 +31,7 @@ theorem blind (ok : Yuta.Typing.Ready D.sig) {f : Fn} (good : Matches D t f) :
   · intro n h
     cases n with
     | zero => rfl
-    | succ i => simp only [old,body,layer,b,Fn.apply,List.isEmpty_nil,ite_true,z]
+    | succ i => simp only [Driver.bounded,layer,b,Fn.apply,List.isEmpty_nil,ite_true,z]
   · rintro ⟨_,_,_,_,gen⟩
     have fix := (Realize.behavior gen).2 [] [none]
     change Realize.returns z = Realize.returns
@@ -60,7 +60,7 @@ theorem safety (ok : Yuta.Typing.Ready D.sig) {f : Fn} (good : Matches D t f) :
 image at any inhabited source term. -/
 theorem no_black_box (ok : Yuta.Typing.Ready D.sig) {f : Fn} (good : Matches D t f)
     (P : Fn → Prop)
-    (invariant : ∀ u v, (∀ n h, old n (.term [] u h) = old n (.term [] v h)) → P u → P v) :
+    (invariant : ∀ u v, (∀ n h, Driver.bounded layer n (.term [] u h) = Driver.bounded layer n (.term [] v h)) → P u → P v) :
     ¬ ∀ v, P v ↔ Matches D t v := by
   intro iff
   obtain ⟨b,e,never⟩ := blind ok good

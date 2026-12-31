@@ -1,3 +1,4 @@
+import Yuta.Kernel.Paired
 import research.Memory.Construct
 namespace Yuta.Memory
 open Model Frag
@@ -9,12 +10,8 @@ inductive AtSlot (xs : Stack) : Option (Nat × YutaUsage.Grant) → Option Slot 
   | present : xs[i]? = some x → (x.mode = m ∨ x.mode = .index) →
       AtSlot xs (some (i,m)) (some x)
 
-inductive FitsAt (xs : Stack) : Env → Rho → Prop where
-  | nil : FitsAt xs [] []
-  | cons : AtSlot xs u z → FitsAt xs g r → FitsAt xs (u::g) (z::r)
-
 structure Layout (g : Env) (r : Rho) (xs : Stack) : Prop where
-  fit : FitsAt xs g r
+  fit : Paired (AtSlot xs) g r
   distinct : (sites g).Nodup
 
 structure Fixed (g : Env) (xs ys : Stack) : Prop where

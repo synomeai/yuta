@@ -46,7 +46,7 @@ theorem spendList {seen modes xs f u v}
       cases use with
       | @cons _ _ w _ _ _ _ paidX rest =>
         obtain ⟨next,fn⟩ := stepTele head fn
-        have call := Spends.app fn (.refl _) paid (Actuals.cons (x := x) (u := w) (b := b.mode) paidX .nil)
+        have call := Yuta.Typing.SpendsFor.app fn (.refl _) paid (Yuta.Typing.ActualsFor.cons (x := x) (u := w) (b := b.mode) paidX .nil)
         rw [plusZero] at call
         rw [← plusAssoc]
         simpa [apps] using ih tail rest next call
@@ -77,7 +77,7 @@ theorem growCosts {f : Family} (el : Elimination d g key p m bs f)
         cases r with
         | false =>
           rw [grow] at scope
-          have a := appendActual pre (Actuals.cons (x := x) (b := (field.binding key).mode) (u := w) px .nil)
+          have a := appendActual pre (Yuta.Typing.ActualsFor.cons (x := x) (b := (field.binding key).mode) (u := w) px .nil)
           rw [plusZero,plusAssoc,plusComm (calls _ _),← plusAssoc] at a
           have next := ih (vs := vs ++ [x]) (v := plus v (times (field.binding key).mode.weight w))
             scope tail (by simpa [Branch.push,Branch.arg] using a)
@@ -89,11 +89,11 @@ theorem growCosts {f : Family} (el : Elimination d g key p m bs f)
             rw [grow] at scope
             let y := Expr.elim key p m bs x
             have py : mode.consumes = true → Spends d g y (plus w k) :=
-              fun h => .elim el.found el.routes el.arms (px h) arms bill
+              fun h => .elim (Yuta.Typing.Ordered.found el.found) el.routes el.arms (px h) arms bill
             have px' : (keep mode).consumes = true → Spends d g x w :=
               fun h => px (keepConsumes h)
-            have a := appendActual pre (Actuals.cons (b := keep mode) (u := w) (x := x)
-              px' (Actuals.cons (b := mode) py .nil))
+            have a := appendActual pre (Yuta.Typing.ActualsFor.cons (b := keep mode) (u := w) (x := x)
+              px' (Yuta.Typing.ActualsFor.cons (b := mode) py .nil))
             rw [plusZero,scaleAdd,← plusAssoc (times (keep mode).weight w),
               show plus (times (keep mode).weight w) (times mode.weight w) = times mode.weight w from
                 funext fun i => keepDemand mode (w i),
@@ -101,20 +101,6 @@ theorem growCosts {f : Family} (el : Elimination d g key p m bs f)
             have next := ih (vs := vs ++ [x,y]) (v := plus v (times mode.weight w))
               scope tail (by simpa [Branch.push,Branch.arg,Binder.descend,Binder.index,calls] using a)
             simpa [inputs,plusAssoc,y,Field.binding] using next
-
-theorem branchPaid {cs : Cases} {k} {ps} (ok : Alternatives d g key cs ps) (bill : ∀ p ∈ ps, Pays p.1 p.2 k) {row j bits arm s}
-    (mem : ((row,j),bits,arm) ∈ cs) (scope : branchScope key row bits m = .ok s) :
-    ∃ w, Spends d g arm w ∧ Pays s.recursive w k := by
-  induction cs generalizing ps with
-  | nil => contradiction
-  | cons c cs ih =>
-    cases ok with
-    | branch h term rest =>
-      rcases List.mem_cons.mp mem with eq | tail
-      · cases eq
-        rw [sameRec (built scope).1 (built h).1 rfl]
-        exact ⟨_,term,bill _ (List.mem_cons_self ..)⟩
-      · exact ih rest (fun p m => bill p (List.mem_cons_of_mem _ m)) tail
 
 theorem payBranch (sc : RowScopes d) {j : Nat} {xs f w ps k bits fn} {row : Row}
     (el : Elimination d g key p m bs f)
@@ -124,10 +110,9 @@ theorem payBranch (sc : RowScopes d) {j : Nat} {xs f w ps k bits fn} {row : Row}
     (arms : Alternatives d g key (f.rows.zipIdx.zip (p.zip bs)) ps) (bill : Bill ps k)
     (arm : bs[j]? = some fn) (route : p[j]? = some bits) :
     ∃ v, Spends d g (apps fn (inputs key p m bs xs bits)) v ∧ Within v (plus w k) := by
-  have z : f.rows.zipIdx[j]? = some (row,j) := by simp [tag]
-  have mem := List.mem_of_getElem? (zipAt z (zipAt route arm))
+  have mem := caseMember tag arm route
   obtain ⟨s,scope,fn⟩ := selected el.methods mem
-  obtain ⟨_,pay,cap⟩ := branchPaid arms (fun _ => bill.pays) mem scope
+  obtain ⟨_,pay,cap⟩ := Yuta.Typing.branchPaid arms (fun _ => bill.pays) mem (Yuta.Typing.Ordered.scopeZero.mp scope)
   obtain ⟨growOK,_⟩ := built scope
   have init : BranchPrefix (Inst d g) {} [] [] := ⟨rfl,rfl,.nil⟩
   have typed := (argumentsGrow el (seen := []) growOK
@@ -138,66 +123,30 @@ theorem payBranch (sc : RowScopes d) {j : Nat} {xs f w ps k bits fn} {row : Row}
   refine ⟨_,spendList typed use (s.goal key j row m) ?_ pay,withinCharge cap w⟩
   simpa [expectedTele] using fn
 
-theorem payStep (sc : RowScopes d) {j xs f a n ps k u}
-    (el : Elimination d g key p m bs f)
-    (subj : infer d n true g (.intro key j xs) = .ok a)
-    (arms : Alternatives d g key (f.rows.zipIdx.zip (p.zip bs)) ps) (bill : Bill ps k)
-    (red : step (.elim key p m bs (.intro key j xs)) = some u) :
-    ∃ v, Spends d g u v ∧ Within v (plus a.use k) := by
-  obtain ⟨row,tag,args,_⟩ := introInfo el.found subj
-  have src : Actuals d g ((row.fields.map (Field.binding key)).map Binder.mode) xs a.use := by
-    cases counts d n subj with
-    | intro found got paid =>
-      rw [el.found] at found
-      cases found
-      rw [tag] at got
-      cases got
-      exact paid
-  have idx := List.getElem?_eq_some_iff.mp tag
-  have ja : j < bs.length := by rw [el.arms]; exact idx.choose
-  have jr : j < p.length := by rw [el.routes]; exact idx.choose
-  have arm := List.getElem?_eq_getElem ja
-  have route := List.getElem?_eq_getElem jr
-  have z : f.rows.zipIdx[j]? = some (row,j) := by simp [tag]
-  have mem := List.mem_of_getElem? (zipAt z (zipAt route arm))
-  obtain ⟨_,scope,_⟩ := selected el.methods mem
-  obtain ⟨_,len⟩ := built scope
-  rw [dispatch arm route (len.trans (by simpa using (Yuta.Typing.instLength args).symm))] at red
-  cases red
-  exact payBranch sc el tag args src arms bill arm route
+theorem armCosts {d g key p m bs j xs u bits arm A} (sc : RowScopes d)
+    (ty : TypesWith Listed (asSig d) g (.elim key p m bs (.intro key j xs)) A)
+    (use : Spends d g (.elim key p m bs (.intro key j xs)) u)
+    (a : bs[j]? = some arm) (r : p[j]? = some bits) :
+    ∃ v, Spends d g (apps arm (inputs key p m bs xs bits)) v ∧ Within v u := by
+  obtain ⟨_,_,el,subj⟩ := ty.elimInfo
+  obtain ⟨_,_,found,tag,args,_⟩ := subj.shape
+  rw [el.found] at found; cases found
+  cases use with
+  | elim f _ _ h arms bill =>
+    have lookup := Yuta.Typing.Ordered.found el.found
+    cases lookup.symm.trans f
+    cases h with
+    | intro fi t src =>
+      cases lookup.symm.trans fi
+      cases tag.symm.trans t
+      exact payBranch sc el tag args src arms bill a r
+#print axioms armCosts
 
 theorem inferPayment (sc : RowScopes d) {n x a u}
     (ok : infer d n true g (.elim key p m bs x) = .ok a)
     (red : step (.elim key p m bs x) = some u) : ∃ v, Spends d g u v ∧ Within v a.use := by
-  cases x with
-  | intro k j xs =>
-    by_cases eq : key = k
-    · subst k
-      cases n with
-      | zero => rw [infer] at ok; contradiction
-      | succ n =>
-        simp only [infer,bindOK] at ok
-        obtain ⟨_,found,h⟩ := ok
-        split at h
-        · rename_i coverage
-          simp at coverage
-          simp only [bindOK] at h
-          obtain ⟨_,mot,_,land,_,conv,_,subj,_,ty,h⟩ := h
-          split at h
-          · split at h
-            · rename_i r
-              have e := eq_of_beq r
-              subst_vars
-              rw [bindOK] at h
-              obtain ⟨_,arms,h⟩ := h
-              cases h
-              exact payStep sc ⟨found,coverage.1,coverage.2,
-                ⟨_,convert (.conv (sound d n mot) (.computed land)) conv⟩,methods (sound d n) arms⟩ subj (countMethods (counts d n) arms) (chargeBill _) red
-            · contradiction
-          · contradiction
-        · contradiction
-    · simp [step,eq,guard] at red; contradiction
-  | _ => simp [step] at red
+  obtain ⟨_,_,_,_,rfl,arm,route,_,rfl⟩ := stepElim red
+  exact armCosts sc (sound d n ok) (counts d n ok) arm route
 
 theorem iotaSafety {q : Request} {x u} (ok : q.check d (.elim key p m bs x) = .ok ())
     (red : step (.elim key p m bs x) = some u) :

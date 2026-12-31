@@ -52,7 +52,7 @@ usage preorder forces equality, so no ticket has to be created or moved. -/
 theorem Input.within {ps h m a f} (source : Input D S P u g ps h m a f ρ live)
     (le : Within v u) : Input D S P v g ps h m a f ρ live := by
   have support : ∀ i, used v i → used u i :=
-    fun i read z => read (((le i 1).2 (by rw [z]; decide)).trans z)
+    fun i => YutaUsage.Q.nonzero (le i 1).1
   refine ⟨source.fr.use id (fun _ => support),source.perm,?_,source.env.within le,
     source.fit.within source.last le,source.back⟩
   intro i l before after eq paid

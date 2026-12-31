@@ -13,7 +13,6 @@ open Yuta.Term Yuta.Metatheory Expr
 open Yuta.Admission.Many (Under)
 open Yuta.Metatheory.Compute (Stars starApp starPack starSplit starElim)
 
-mutual
 inductive Drop : Expr → Expr → Prop where
   | univ : Drop (.univ l) (.univ l)
   | var : Drop (.var i) (.var i)
@@ -24,30 +23,16 @@ inductive Drop : Expr → Expr → Prop where
   | app : Drop f f' → Drop x x' → Drop (.app f x) (.app f' x')
   | pack : Drop s s' → Drop x x' → Drop y y' → Drop (.pack s x y) (.pack s' x' y')
   | split : Drop x x' → Drop m m' → Drop t t' → Drop (.split x m t) (.split x' m' t')
-  | fam : Drops X X' → Drop (.fam key X) (.fam key X')
-  | intro : Drops X X' → Drop (.intro key j X) (.intro key j X')
-  | elim : Drop m m' → Drops B B' → Drop x x' → Drop (.elim key p m B x) (.elim key p m' B' x')
+  | fam : Paired Drop X X' → Drop (.fam key X) (.fam key X')
+  | intro : Paired Drop X X' → Drop (.intro key j X) (.intro key j X')
+  | elim : Drop m m' → Paired Drop B B' → Drop x x' → Drop (.elim key p m B x) (.elim key p m' B' x')
   | drop : bits.all (!·) = true → Under bits.length b t → Drop t t' → Drop (.elim key [bits] m [b] x) t'
-inductive Drops : List Expr → List Expr → Prop where
-  | nil : Drops [] []
-  | cons : Drop x x' → Drops X X' → Drops (x::X) (x'::X')
-end
+
+abbrev Drops := Paired Drop
 
 theorem Drop.same (t : Expr) : Drop t t := by
   induction t using Expr.rec (motive_2 := fun xs => Drops xs xs) <;> constructor <;> assumption
-theorem Drops.same (xs : List Expr) : Drops xs xs := by
-  induction xs <;> constructor <;> first | assumption | apply Drop.same
-theorem Drops.size {xs ys} (h : Drops xs ys) : xs.length = ys.length := by
-  induction xs generalizing ys <;> cases h <;> simp_all <;> solve_by_elim
-theorem Drops.get {xs ys} (h : Drops xs ys) {j : Nat} {x} (e : xs[j]? = some x) : ∃ y, ys[j]? = some y ∧ Drop x y := by
-  induction xs generalizing ys j with
-  | nil => simp at e
-  | cons a xs ih =>
-    cases h with
-    | cons h t =>
-      cases j with
-      | zero => simp at e; subst x; exact ⟨_,rfl,h⟩
-      | succ j => exact ih t e
+instance : Std.Refl Drop := ⟨Drop.same⟩
 
 theorem Drop.act (P : Sub → Sub → Prop) (v : ∀ {s r}, P s r → ∀ i, Drop (s i) (r i))
     (u : ∀ {s r}, P s r → P (up s) (up r)) {t w} (h : Drop t w) {s r} (e : P s r) : Drop (run s t) (run r w) := by
@@ -73,32 +58,14 @@ theorem Drop.sub {t w} (h : Drop t w) {s r : Sub} (e : ∀ i, Drop (s i) (r i)) 
   | succ i => exact (a i).shifted 1
 theorem Drop.inst {t w xs ys} (h : Drop t w) (l : Drops xs ys) : Drop (Yuta.Term.subst xs t) (Yuta.Term.subst ys w) := by
   rw [← runPlug,← runPlug]
-  apply h.sub
-  intro i
-  unfold plug
-  cases e : xs[i]? with
-  | none =>
-    have k := List.getElem?_eq_none_iff.mp e
-    rw [l.size] at k
-    rw [List.getElem?_eq_none k,l.size]; exact .var
-  | some x => obtain ⟨_,k,v⟩ := l.get e; rw [k]; exact v
-theorem Drop.spine {t w xs ys} (h : Drop t w) (l : Drops xs ys) : Drop (apps t xs) (apps w ys) := by
-  induction xs generalizing ys t w with
-  | nil => cases l; exact h
-  | cons x xs ih => cases l with | cons a b => exact ih (w := .app w _) (.app h a) b
+  exact h.sub (plugRel (fun _ => .var) l.size (fun _ _ e => l.atIndex e))
+
+theorem Drop.spine {t w xs ys} (h : Drop t w) (l : Drops xs ys) : Drop (apps t xs) (apps w ys) :=
+  relateApps Drop.app h l
+
 theorem Drops.args {m m' bs bs' xs xs'} (a : Drop m m') (b : Drops bs bs') (c : Drops xs xs') (key p bits) :
-    Drops (inputs key p m bs xs bits) (inputs key p m' bs' xs' bits) := by
-  induction xs generalizing xs' bits with
-  | nil => cases c; exact .nil
-  | cons x xs ih =>
-    cases c with
-    | cons h t =>
-      cases bits with
-      | nil => exact .nil
-      | cons bit bits =>
-        cases bit
-        · exact .cons h (ih t bits)
-        · exact .cons h (.cons (.elim a b h) (ih t bits))
+    Drops (inputs key p m bs xs bits) (inputs key p m' bs' xs' bits) :=
+  relateInputs c bits (fun h => .elim a b h)
 
 /-! ### A binder that is not used stays unused -/
 
@@ -253,7 +220,6 @@ theorem Drop.diamond {a b c} (h : Drop a b) (q : Drop a c) : ∃ z, Drop b z ∧
 /-- What a step of computation and the new rule have in common. -/
 def Meets (b c : Expr) := ∃ e z, Drop b e ∧ Star e z ∧ Star c z
 
-theorem Stars.size {xs ys : List Expr} (h : Stars xs ys) : xs.length = ys.length := by induction h <;> simp_all
 
 theorem starPi {k b a a' t t'} (p : Star a a') (q : Star t t') : Star (.pi k b a t) (.pi k b a' t') :=
   (p.map (.pi k b · t) (fun h => .pi h (.same _))).trans (q.map (.pi k b a' ·) (fun h => .pi (.same _) h))
@@ -264,18 +230,10 @@ theorem starLam {k b a a' t t'} (p : Star a a') (q : Star t t') : Star (.lam k b
 theorem starInst {t t' xs ys} (p : Star t t') (q : Stars xs ys) : Star (Yuta.Term.subst xs t) (Yuta.Term.subst ys t') :=
   (p.map (Yuta.Term.subst xs) (fun h => h.inst (.same _))).trans (q.under (Yuta.Term.subst · t') (fun h => (Par.same _).inst h))
 theorem starSpine {t t' xs ys} (p : Star t t') (q : Stars xs ys) : Star (apps t xs) (apps t' ys) :=
-  (p.map (apps · xs) (fun h => h.spine (.same _))).trans (q.under (apps t' ·) (fun h => (Par.same _).spine h))
+  relateApps starApp p q
 theorem starArgs {m m' bs bs' xs xs'} (a : Star m m') (b : Stars bs bs') (c : Stars xs xs') (key p bits) :
-    Stars (inputs key p m bs xs bits) (inputs key p m' bs' xs' bits) := by
-  induction c generalizing bits with
-  | nil => exact .nil
-  | cons h _ ih =>
-    cases bits with
-    | nil => exact .nil
-    | cons bit bits =>
-      cases bit
-      · exact .cons h (ih bits)
-      · exact .cons h (.cons (starElim a b h) (ih bits))
+    Stars (inputs key p m bs xs bits) (inputs key p m' bs' xs' bits) :=
+  relateInputs c bits (fun h => starElim a b h)
 
 theorem Drop.par {a b c} (h : Par a b) (q : Drop a c) : Meets b c := by
   induction h using Par.rec (motive_2 := fun xs ys _ => ∀ {zs}, Drops xs zs → ∃ es ws, Drops ys es ∧ Stars es ws ∧ Stars zs ws) generalizing c with
@@ -351,11 +309,11 @@ theorem Drop.par {a b c} (h : Par a b) (q : Drop a c) : Meets b c := by
         obtain ⟨_,_,d,l,r⟩ := i a
         obtain ⟨_,_,e,s,t⟩ := j b
         obtain ⟨_,_,f,u,v⟩ := k c
-        obtain ⟨_,arm₁,e₁⟩ := e.get arm
-        obtain ⟨_,arm₂,s₁⟩ := s.get arm₁
+        obtain ⟨_,arm₁,e₁⟩ := e.atIndex arm
+        obtain ⟨_,arm₂,s₁⟩ := s.atIndex arm₁
         refine ⟨_,_,e₁.spine (Drops.args d e f _ _ _),starSpine s₁ (starArgs l s u _ _ _),
           (starElim r t (v.under _ .intro)).trans (.cons (.iota (.same _) (.same _) (.same _) arm₂ route ?_) .refl)⟩
-        rw [len,f.size,Stars.size u]
+        rw [len,f.size,u.size]
     | drop f w d =>
       obtain ⟨_,w',e⟩ := Under.raise w d
       obtain ⟨_,_,g,s,t⟩ := j (.cons e .nil)
@@ -439,15 +397,11 @@ theorem Even.map (p : Even a b) (f : Expr → Expr) (l : ∀ {u v}, Par u v → 
     (r : ∀ {u v}, Drop u v → Drop (f u) (f v)) : Even (f a) (f b) := by
   obtain ⟨_,x,y⟩ := p
   exact ⟨_,x.map f l r,y.map f l r⟩
-open Yuta.Admission.Many (Each)
-theorem dropsAlong (h : Drop a b) (vs) : ∀ us, Drops (us ++ a::vs) (us ++ b::vs)
-  | [] => .cons h (.same vs)
-  | u::us => .cons (.same u) (dropsAlong h vs us)
-theorem Even.along {xs ys} (h : Each Even xs ys) (F : List Expr → Expr) (p : ∀ {us vs}, Pars us vs → Par (F us) (F vs))
+theorem Even.along {xs ys} (h : Paired Even xs ys) (F : List Expr → Expr) (p : ∀ {us vs}, Pars us vs → Par (F us) (F vs))
     (d : ∀ {us vs}, Drops us vs → Drop (F us) (F vs)) : Even (F xs) (F ys) :=
   h.along .refl .trans F fun us {_ _} vs e => e.map (fun x => F (us ++ x::vs))
-    (fun q => p (Pars.at q us vs)) fun q => d (dropsAlong q vs us)
-theorem Even.inst {a b xs ys} (p : Even a b) (q : Each Even xs ys) : Even (Yuta.Term.subst xs a) (Yuta.Term.subst ys b) :=
+    (fun q => p (Pars.at q us vs)) fun q => d ((Paired.same (E := Drop) us).append (.cons q (.same vs)))
+theorem Even.inst {a b xs ys} (p : Even a b) (q : Paired Even xs ys) : Even (Yuta.Term.subst xs a) (Yuta.Term.subst ys b) :=
   (p.map (Yuta.Term.subst xs) (fun h => h.inst (.same _)) fun h => h.inst (.same _)).trans
     (.along q (fun xs => Yuta.Term.subst xs b) (fun h => (Par.same _).inst h) fun h => (Drop.same _).inst h)
 theorem Even.app {f g x y} (p : Even f g) (q : Even x y) : Even (.app f x) (.app g y) :=
@@ -456,12 +410,6 @@ theorem Even.app {f g x y} (p : Even f g) (q : Even x y) : Even (.app f x) (.app
 
 /-! ### What the new rule leaves as it is -/
 
-theorem eachPars : ∀ {xs ys}, Pars xs ys → Each Even xs ys
-  | [],_,h => by cases h; exact .nil
-  | _::_,_,h => by cases h with | cons a b => exact .cons (.of a.join) (eachPars b)
-theorem eachDrops : ∀ {xs ys}, Drops xs ys → Each Even xs ys
-  | [],_,h => by cases h; exact .nil
-  | _::_,_,h => by cases h with | cons a b => exact .cons ⟨_,.drop a .refl,.refl⟩ (eachDrops b)
 theorem Even.par (h : Par a b) : Even a b := .of h.join
 theorem Even.drop (h : Drop a b) : Even a b := ⟨_,.drop h .refl,.refl⟩
 
@@ -473,14 +421,14 @@ theorem Drift.keeps {I : Expr → Prop} (p : ∀ {t u}, I t → Par t u → I u)
   | par h _ ih => exact ih (p i h)
   | drop h _ ih => exact ih (d i h)
 
-theorem Drift.fam {k xs t} (h : Drift (.fam k xs) t) : ∃ ys, t = .fam k ys ∧ Each Even xs ys := by
-  refine h.keeps (I := fun t => ∃ ys, t = .fam k ys ∧ Each Even xs ys) ?_ ?_ ⟨_,rfl,.refl .refl _⟩
-  · rintro _ _ ⟨ys,rfl,m⟩ q; cases q with | fam q => exact ⟨_,rfl,m.trans .trans (eachPars q)⟩
-  · rintro _ _ ⟨ys,rfl,m⟩ q; cases q with | fam q => exact ⟨_,rfl,m.trans .trans (eachDrops q)⟩
-theorem Drift.intro {k j xs t} (h : Drift (.intro k j xs) t) : ∃ ys, t = .intro k j ys ∧ Each Even xs ys := by
-  refine h.keeps (I := fun t => ∃ ys, t = .intro k j ys ∧ Each Even xs ys) ?_ ?_ ⟨_,rfl,.refl .refl _⟩
-  · rintro _ _ ⟨ys,rfl,m⟩ q; cases q with | intro q => exact ⟨_,rfl,m.trans .trans (eachPars q)⟩
-  · rintro _ _ ⟨ys,rfl,m⟩ q; cases q with | intro q => exact ⟨_,rfl,m.trans .trans (eachDrops q)⟩
+theorem Drift.fam {k xs t} (h : Drift (.fam k xs) t) : ∃ ys, t = .fam k ys ∧ Paired Even xs ys := by
+  refine h.keeps (I := fun t => ∃ ys, t = .fam k ys ∧ Paired Even xs ys) ?_ ?_ ⟨_,rfl,.refl .refl _⟩
+  · rintro _ _ ⟨ys,rfl,m⟩ q; cases q with | fam q => exact ⟨_,rfl,m.trans .trans (q.mono Even.par)⟩
+  · rintro _ _ ⟨ys,rfl,m⟩ q; cases q with | fam q => exact ⟨_,rfl,m.trans .trans (q.mono Even.drop)⟩
+theorem Drift.intro {k j xs t} (h : Drift (.intro k j xs) t) : ∃ ys, t = .intro k j ys ∧ Paired Even xs ys := by
+  refine h.keeps (I := fun t => ∃ ys, t = .intro k j ys ∧ Paired Even xs ys) ?_ ?_ ⟨_,rfl,.refl .refl _⟩
+  · rintro _ _ ⟨ys,rfl,m⟩ q; cases q with | intro q => exact ⟨_,rfl,m.trans .trans (q.mono Even.par)⟩
+  · rintro _ _ ⟨ys,rfl,m⟩ q; cases q with | intro q => exact ⟨_,rfl,m.trans .trans (q.mono Even.drop)⟩
 theorem Drift.pi {k m x y t} (h : Drift (.pi k m x y) t) : ∃ x' y', t = .pi k m x' y' ∧ Even x x' ∧ Even y y' := by
   refine h.keeps (I := fun t => ∃ x' y', t = .pi k m x' y' ∧ Even x x' ∧ Even y y') ?_ ?_ ⟨_,_,rfl,.refl _,.refl _⟩
   · rintro _ _ ⟨_,_,rfl,p,q⟩ h; cases h with | pi r s => exact ⟨_,_,rfl,p.trans (.par r),q.trans (.par s)⟩
@@ -497,7 +445,7 @@ theorem Drift.head {h} (p : Drift a b) (e : Canonical.head a = some h) : Canonic
   refine p.keeps (I := (Canonical.head · = some h)) ?_ ?_ e
   · intro _ _ i q; exact Canonical.Star.head (.cons q .refl) i
   · intro _ _ i q; cases q <;> simp_all [Canonical.head]
-theorem dropVars {n : Nat} {xs : List Expr} {t} (p : Drop (apps (.var n) xs) t) : ∃ ys, t = apps (.var n) ys ∧ Each Even xs ys := by
+theorem dropVars {n : Nat} {xs : List Expr} {t} (p : Drop (apps (.var n) xs) t) : ∃ ys, t = apps (.var n) ys ∧ Paired Even xs ys := by
   induction xs using Many.fromEnd generalizing t with
   | nil => cases p; exact ⟨[],rfl,.nil⟩
   | snoc xs x ih =>
@@ -507,8 +455,8 @@ theorem dropVars {n : Nat} {xs : List Expr} {t} (p : Drop (apps (.var n) xs) t) 
     | app p q =>
       obtain ⟨ys,rfl,m⟩ := ih p
       exact ⟨ys ++ [_],by simp [apps],m.append (.cons (.drop q) .nil)⟩
-theorem Drift.vars {n xs t} (h : Drift (apps (.var n) xs) t) : ∃ ys, t = apps (.var n) ys ∧ Each Even xs ys := by
-  refine h.keeps (I := fun t => ∃ ys, t = apps (.var n) ys ∧ Each Even xs ys) ?_ ?_ ⟨_,rfl,.refl .refl _⟩
+theorem Drift.vars {n xs t} (h : Drift (apps (.var n) xs) t) : ∃ ys, t = apps (.var n) ys ∧ Paired Even xs ys := by
+  refine h.keeps (I := fun t => ∃ ys, t = apps (.var n) ys ∧ Paired Even xs ys) ?_ ?_ ⟨_,rfl,.refl .refl _⟩
   · rintro _ _ ⟨ys,rfl,m⟩ q
     obtain ⟨zs,rfl,r⟩ := Many.starVars (.cons q .refl)
     exact ⟨_,rfl,m.trans .trans (r.mono .of)⟩
@@ -529,8 +477,8 @@ theorem Drop.erased {t u} (h : Drop t u) : Drop (Many.erase t) (Many.erase u) :=
 
 theorem Even.run (h : Even a b) (s : Sub) : Even (Yuta.Metatheory.run s a) (Yuta.Metatheory.run s b) :=
   h.map (Yuta.Metatheory.run s) (fun h => h.sub fun _ => .same _) fun h => h.sub fun _ => .same _
-theorem Even.fam {k xs ys} (h : Each Even xs ys) : Even (.fam k xs) (.fam k ys) := .along h (.fam _) (fun h => .fam h) fun h => .fam h
-theorem Even.intro {k j xs ys} (h : Each Even xs ys) : Even (.intro k j xs) (.intro k j ys) := .along h (.intro _ _) (fun h => .intro h) fun h => .intro h
+theorem Even.fam {k xs ys} (h : Paired Even xs ys) : Even (.fam k xs) (.fam k ys) := .along h (.fam _) (fun h => .fam h) fun h => .fam h
+theorem Even.intro {k j xs ys} (h : Paired Even xs ys) : Even (.intro k j xs) (.intro k j ys) := .along h (.intro _ _) (fun h => .intro h) fun h => .intro h
 theorem Even.elim {k p m bs x y} (h : Even x y) : Even (.elim k p m bs x) (.elim k p m bs y) :=
   h.map (.elim _ _ _ _) (fun h => .elim (.same _) (.same _) h) fun h => .elim (.same _) (.same _) h
 theorem Even.split {m t x y} (h : Even x y) : Even (.split x m t) (.split y m t) :=
@@ -545,12 +493,12 @@ theorem Even.sigma {k b k' b' a a' t t'} (h : Even (.sigma k b a t) (.sigma k' b
   obtain ⟨_,_,rfl,a,b⟩ := l.sigma
   obtain ⟨_,_,e,c,d⟩ := r.sigma
   cases e; exact ⟨a.trans c.symm,b.trans d.symm⟩
-theorem Even.ofFam {k l xs ys} (h : Even (.fam k xs) (.fam l ys)) : k = l ∧ Each Even xs ys := by
+theorem Even.ofFam {k l xs ys} (h : Even (.fam k xs) (.fam l ys)) : k = l ∧ Paired Even xs ys := by
   obtain ⟨_,l,r⟩ := h
   obtain ⟨_,rfl,a⟩ := l.fam
   obtain ⟨_,e,b⟩ := r.fam
   cases e; exact ⟨rfl,a.trans .trans (b.symm .symm)⟩
-theorem Even.ofIntro {k l i j xs ys} (h : Even (.intro k i xs) (.intro l j ys)) : k = l ∧ i = j ∧ Each Even xs ys := by
+theorem Even.ofIntro {k l i j xs ys} (h : Even (.intro k i xs) (.intro l j ys)) : k = l ∧ i = j ∧ Paired Even xs ys := by
   obtain ⟨_,l,r⟩ := h
   obtain ⟨_,rfl,a⟩ := l.intro
   obtain ⟨_,e,b⟩ := r.intro
@@ -616,10 +564,10 @@ members of a type holds for all of them. -/
     rwa [Many.eraseRun,Many.eraseRun,e] at this
   inst {xs ys} t k := by
     rw [runSub,runSub,k.size]
-    exact .inst (.refl _) (Many.eachMap k)
+    exact .inst (.refl _) (Paired.map_iff.mpr k)
   app h k := by simp only [runApp]; exact .app h k
-  fam k := by simp only [runFam]; exact .fam (Many.eachMap k)
-  intro k := by simp only [runIntro]; exact .intro (Many.eachMap k)
+  fam k := by simp only [runFam]; exact .fam (Paired.map_iff.mpr k)
+  intro k := by simp only [runIntro]; exact .intro (Paired.map_iff.mpr k)
   elim h := by simp only [runElim]; exact .elim h
   split h := by simp only [runSplit]; exact .split h
   ofPi h := by
@@ -632,10 +580,10 @@ members of a type holds for all of them. -/
     rw [runSub,runSub]; exact .inst h.sigma.2 (.cons k .nil)
   ofFam h := by
     simp only [runFam] at h
-    exact ⟨h.ofFam.1,Many.mapEach h.ofFam.2⟩
+    exact ⟨h.ofFam.1,Paired.map_iff.mp h.ofFam.2⟩
   ofIntro h := by
     simp only [runIntro] at h
-    exact ⟨h.ofIntro.1,h.ofIntro.2.1,Many.mapEach h.ofIntro.2.2⟩
+    exact ⟨h.ofIntro.1,h.ofIntro.2.1,Paired.map_iff.mp h.ofIntro.2.2⟩
   ofUniv h := by simp only [runUniv] at h; exact h.levels
   head {a _ b _} p e f := by
     have k : ∀ {t h}, Canonical.head t = some h → Canonical.head (Yuta.Metatheory.run closing t) = some h := by

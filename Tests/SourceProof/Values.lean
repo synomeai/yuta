@@ -1,6 +1,8 @@
 import Yuta.Surface.Values
 import Tests.SourceProof.Meaning
 
+open Yuta (Paired)
+
 /-! Values of the source and closed kernel terms. `At K v t A` says that the
 value `v` is what the term `t` of the type `A` says: the same constructor with
 such fields, a pair of such parts, or a function that gives such results for
@@ -10,7 +12,7 @@ proof of an equation says nothing, whatever term it is. -/
 namespace Surface.Reread
 open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
 open _root_.Yuta.Typing (Sig Declared Decl)
-open Yuta.Admission.Many (erase eraseSub Each)
+open Yuta.Admission.Many (erase eraseSub)
 open Yuta.Admission.Moves (Even El Ty Vals Shut Ev First indicesAt fieldsAt resultAt raisesPlug)
 open Meaning (evalAt applyAt)
 
@@ -46,10 +48,10 @@ theorem Rel.conv (hF : ∀ {v t A t' A'}, F v t A → Ev t' t → Ev A' A → F 
   | con a b c d f g => exact .con (e'.trans a) (e.trans b) c d f g
   | fn a b => exact .fn (e'.trans a) (hF b e e')
 theorem Rels.conv (hF : ∀ {v t A t' A'}, F v t A → Ev t' t → Ev A' A → F v t' A') : ∀ {vs seen seen' bs ys ys'}, Rels s M F vs seen bs ys →
-    Each Ev seen' seen → Each Ev ys' ys → Rels s M F vs seen' bs ys'
+    Paired Ev seen' seen → Paired Ev ys' ys → Rels s M F vs seen' bs ys'
   | _,_,_,_,_,_,.nil,_,.nil => .nil
   | _,_,_,_,_,_,.cons a b,e,.cons p q => .cons (a.conv hF p (by
-      simp only [Ev,eraseSub]; exact Even.inst (.refl _) (Yuta.Admission.Many.eachMap e))) (b.conv hF (.cons p e) q)
+      simp only [Ev,eraseSub]; exact Even.inst (.refl _) (Paired.map_iff.mpr e))) (b.conv hF (.cons p e) q)
 theorem Rels.retype (hF : ∀ {v t A t' A'}, F v t A → Ev t' t → Ev A' A → F v t' A') : ∀ {vs seen bs cs ys}, Rels s M F vs seen bs ys →
     Yuta.Admission.Moves.SameTypes bs cs → Rels s M F vs seen cs ys
   | _,_,[],[],_,.nil,_ => .nil

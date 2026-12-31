@@ -1,4 +1,6 @@
 import Yuta.Surface.WasmMemory.MixedReturn
+
+open Yuta (Paired)
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Mixed
 open Borrow
 variable {args : List Operand}

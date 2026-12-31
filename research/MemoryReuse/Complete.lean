@@ -19,15 +19,8 @@ theorem less {f} (a : Acc Next (.active f)) : Acc Next (step (.active f)) := a.i
 
 abbrev Ready := {s // Acc Next s}
 local instance : WellFoundedRelation Ready where
-  rel x y := Next x.val y.val
-  wf := by
-    constructor
-    rintro ⟨s,a⟩
-    induction a with
-    | intro s w ih =>
-      constructor
-      rintro ⟨t,b⟩ e
-      exact ih t e
+  rel := InvImage Next Subtype.val
+  wf := ⟨fun x => InvImage.accessible Subtype.val x.property⟩
 
 def collect (s : State) (a : Acc Next s) : List Heap :=
   match s with
@@ -76,19 +69,20 @@ theorem unique_merge {h i j} (dis : ¬ (live h i ∧ live h j)) : unique h (merg
   unfold merge at e
   split at e <;> split at e <;> subst_vars <;> first | rfl | exact (dis ⟨ha,hb⟩).elim | exact (dis ⟨hb,ha⟩).elim
 
+private theorem le_peak (tr : List Heap) (cost : Heap → Nat) (k : Nat) :
+    k ≤ tr.foldr (fun h n => max (cost h) n) 0 ↔ k = 0 ∨ ∃ h ∈ tr, k ≤ cost h := by
+  induction tr with
+  | nil => simp
+  | cons h t ih =>
+    rw [List.foldr_cons,show ∀ n, k ≤ max (cost h) n ↔ k ≤ cost h ∨ k ≤ n by intro n; omega,ih]
+    simp [or_left_comm]
+
 theorem included {tr i} (e : seen tr i) : i ∈ ids tr := by
   obtain ⟨h,m,l⟩ := e
   obtain ⟨b,hb⟩ := Option.isSome_iff_exists.mp l
   apply List.mem_range.mpr
   apply Nat.lt_of_lt_of_le (List.getElem?_eq_some_iff.mp (getCell hb)).choose
-  clear l hb
-  induction tr with
-  | nil => contradiction
-  | cons x xs ih =>
-    rw [List.foldr_cons]
-    rcases List.mem_cons.mp m with rfl|m
-    · exact Nat.le_max_left _ _
-    · exact Nat.le_trans (ih m) (Nat.le_max_right _ _)
+  exact (le_peak tr List.length _).mpr (.inr ⟨h,m,Nat.le_refl _⟩)
 
 def candidates (tr : List Heap) : List (Nat × Nat) :=
   let keys := ids tr
@@ -120,13 +114,8 @@ def Feasible (p : Program) (i j : Nat) :=
     ∃ m, size (atStep p n) j ≤ size (atStep p m) i
 
 theorem width_iff (tr : List Heap) (i k : Nat) :
-    k ≤ width tr i ↔ k = 0 ∨ ∃ h ∈ tr, k ≤ size h i := by
-  induction tr with
-  | nil => simp [width]
-  | cons h t ih =>
-    change k ≤ max (size h i) (width t i) ↔ _
-    rw [show (k ≤ max (size h i) (width t i)) ↔ k ≤ size h i ∨ k ≤ width t i by omega,ih]
-    simp [or_left_comm]
+    k ≤ width tr i ↔ k = 0 ∨ ∃ h ∈ tr, k ≤ size h i :=
+  le_peak tr (fun h => size h i) k
 
 def trace (p : Program) (ok : Stops (init p)) := collect _ (finite ok)
 def analyze (p : Program) (ok : Stops (init p)) := candidates (trace p ok)
@@ -216,11 +205,9 @@ theorem exact_layout (p : Program) (ok : Stops (init p)) (i j : Nat) :
       ∀ h ∈ trace p ok, size h j ≤ width (trace p ok) i ∧
         restore i j h.length (slot h i j) = h := by
   rw [analyze,criterion]
-  constructor
-  · rintro ⟨lt,a,b,q⟩
-    exact ⟨lt,a,b,fun h m => ⟨(q h m).1,recover (q h m).2⟩⟩
-  · rintro ⟨lt,a,b,q⟩
-    exact ⟨lt,a,b,fun h m => ⟨(q h m).1,(recover_iff (Nat.ne_of_lt lt)).mp (q h m).2⟩⟩
+  apply and_congr_right
+  intro lt
+  simp only [recover_iff (Nat.ne_of_lt lt)]
 
 /-- The only program-specific premise of the analysis is termination. -/
 theorem certify {sig t p} (g : Guarantees sig t p) : Stops (init p) := by

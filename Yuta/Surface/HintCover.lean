@@ -5,27 +5,6 @@ coverage obligation as a comparison inside each branch. -/
 namespace Surface.Reread.Hints
 open Yuta.Term Yuta.Metatheory
 
-private theorem mapRows {α β} {f : α → Except Stop β} {xs : List α} {ys}
-    (q : xs.mapM f = .ok ys) : ∀ x ∈ xs, ∃ y ∈ ys, f x = .ok y := by
-  induction xs generalizing ys with
-  | nil => simp
-  | cons x xs ih =>
-    rw [List.mapM_cons] at q
-    cases a : f x with
-    | error => rw [a] at q; cases q
-    | ok y =>
-      rw [a] at q
-      cases b : xs.mapM f with
-      | error => rw [b] at q; cases q
-      | ok zs =>
-        rw [b] at q; cases q
-        intro u i
-        cases i with
-        | head => exact ⟨y,.head _,a⟩
-        | tail _ i =>
-          obtain ⟨z,j,e⟩ := ih b _ i
-          exact ⟨z,.tail _ j,e⟩
-
 /-- Specification of an individual comparison, with no lookup. -/
 def atLeaf (base : View) (x : R Expr) (t : Expr) (args : List Expr) (a : Expr) : R Unit := fun v c =>
   match x v c with
@@ -67,18 +46,34 @@ theorem leaves_cover {base n x args a v c ls t}
             | .error e => Except.error e
             | .ok (_,s) => leaves m x args a v {s with next := c.next}
           obtain ⟨rs,q,rfl⟩ := rowResult (ls := ls) (rows := ss.mapM row) ok
+          have mapRows : ∀ s ∈ ss, ∃ y ∈ rs, row s = .ok y := by
+            intro s member
+            have hit := List.mem_map_of_mem (f := row) member
+            rw [mapMValues q] at hit
+            obtain ⟨y,hy,r⟩ := List.mem_map.mp hit
+            exact ⟨y,hy,r.symm⟩
           refine .opened (by simp only [atLeaf,run]) p (fun s i => ?_) (fun s i e z => ?_)
-          · obtain ⟨_,_,r⟩ := mapRows q s i
+          · obtain ⟨_,_,r⟩ := mapRows s i
             unfold row at r
             split at r
             · exact .inl ‹_›
             · cases r
             · exact .inr ⟨_,‹_›⟩
-          · obtain ⟨ys,j,r⟩ := mapRows q s i
+          · obtain ⟨ys,j,r⟩ := mapRows s i
             unfold row at r
             rw [z] at r
             exact ih m (Nat.lt_succ_self _) r (fun l k => test l (List.mem_flatten.mpr ⟨ys,j,k⟩))
     · cases ok
+
+theorem atLeaf_error {base x t args a v c z}
+    (h : atLeaf base x t args a v c = .error z) :
+    (∃ m, z = .wrong m) ∨ x v c = .error z := by
+  unfold atLeaf at h
+  split at h
+  · split at h
+    · cases h
+    · cases h; exact .inl ⟨_,rfl⟩
+  · rename_i e q; cases h; exact .inr q
 
 theorem atLeaf_ok {base x t args a v c y} (ok : atLeaf base x t args a v c = .ok y) :
     ∃ r, x v c = .ok (r,y.2) ∧ Compared base t ⟨args,a,r,y.2⟩ := by

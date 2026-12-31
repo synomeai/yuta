@@ -1,6 +1,8 @@
 import Yuta.Surface.PlacedEntries
 import Yuta.Kernel.Runs
 
+open Yuta (Paired)
+
 /-! A successful certificate supplies the declaration and linking
 premises of the program argument. The theorem about the meaning of a
 body is separate. Candidate lookup is confined to the reader. -/
@@ -9,7 +11,7 @@ attribute [local csimp] Yuta.Term.Shared.comparison_eq
 open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
 open _root_.Yuta.Typing (Sig Declared Decl Types TypeOf)
 open Yuta.Admission.Moves (Even El Ty Vals Shut Ev First Front SameTypes indicesFrom indicesAt fieldsAt resultAt)
-open Yuta.Admission.Many (erase eraseJoin Each)
+open Yuta.Admission.Many (erase eraseJoin)
 
 structure Shown (P : Prop) : Type where
   proof : P
@@ -22,6 +24,18 @@ def every {α : Type} {P : α → Prop} : (l : List α) → (∀ a ∈ l, Sure (
     let ⟨h⟩ ← f a (.head _)
     let ⟨k⟩ ← every l fun b m => f b (.tail _ m)
     some ⟨fun b m => by cases m with | head => exact h | tail _ m => exact k b m⟩
+
+/-- Certify exactly the completed entries. The callback can use both the
+table membership and the equation identifying the completed function. -/
+def everyDone {P : String → FnInfo → Prop} (xs : List (String × FnEntry))
+    (check : ∀ k e, (k,e) ∈ xs → ∀ f, e.state = .done f → Sure (P k f)) :
+    Sure (∀ q ∈ xs, ∀ f, q.2.state = .done f → P q.1 f) :=
+  every xs fun (k,e) i => do
+    match st : e.state with
+    | .pending | .busy => some ⟨fun _ h => by cases st.symm.trans h⟩
+    | .done f =>
+      let ⟨ok⟩ ← check k e i f st
+      some ⟨fun _ h => by cases st.symm.trans h; exact ok⟩
 
 /-! ### Names of declarations -/
 
@@ -133,10 +147,8 @@ def known? (v : View) (b : ∀ k, v.bodies k = none) (fs : Yuta.Typing.Ordered.E
     | some (_,f) => do
       let ⟨l⟩ ← sure (i.sort.length ≤ f.indices.length)
       some ⟨a,fun _ _ h => by rw [q] at h; cases h; exact l⟩
-  let ⟨fns⟩ ← every (P := fun p : String × FnEntry => ∀ f, p.2.state = .done f → plainB f.key = true ∧ inB 0 f.ty = true) v.w.fns fun p _ =>
-    match q : p.2.state with
-    | .done f => do let ⟨h⟩ ← sure (plainB f.key = true ∧ inB 0 f.ty = true); some ⟨fun _ e => by cases e; exact h⟩
-    | .pending | .busy => some ⟨fun _ e => by cases e⟩
+  let ⟨fns⟩ ← everyDone (P := fun _ f => plainB f.key = true ∧ inB 0 f.ty = true)
+    v.w.fns fun _ _ _ _ _ => sure _
   some ⟨{
     bodies := fun k i t h => by rw [b] at h; cases h
     defs := fun k t h => have ⟨a,b⟩ := defs _ (lookupMem h); ⟨plainOf a,inOf _ b⟩
@@ -270,32 +282,30 @@ def level? (a b : Expr) : Sure (Level a b) :=
   | .ok x,.ok y => if h : (erase x == erase y) = true then some ⟨x,y,(Compute.correct p).1,(Compute.correct q).1,eq_of_beq h⟩ else none
   | _,_ => none
 theorem idSteady : (({} : SigMap)).Steady := ⟨fun _ _ => runGlobal ..,fun _ _ h => (by cases h),fun _ => ⟨Nat.le_refl _,fun _ _ h => (by simp at h)⟩,fun _ => rfl⟩
-def levels? : (xs ys : List Expr) → Sure (Each Level xs ys)
+@[specialize] private def paired? {α : Type} {R : α → α → Prop} (check : ∀ a b, Sure (R a b)) :
+    (xs ys : List α) → Sure (Paired R xs ys)
   | [],[] => some ⟨.nil⟩
-  | x::xs,y::ys => do let ⟨a⟩ ← level? x y; let ⟨b⟩ ← levels? xs ys; some ⟨.cons a b⟩
-  | _::_,[] | [],_::_ => none
-def rows? : (xs ys : List (Ctx × List Expr)) → Sure (RowsBy Level xs ys)
-  | [],[] => some ⟨rfl,fun _ _ _ h => by simp at h⟩
   | x::xs,y::ys => do
+    let ⟨a⟩ ← check x y
+    let ⟨b⟩ ← paired? check xs ys
+    some ⟨.cons a b⟩
+  | _::_,[] | [],_::_ => none
+
+def levels? : (xs ys : List Expr) → Sure (Paired Level xs ys) := paired? level?
+
+def rows? : (xs ys : List (Ctx × List Expr)) → Sure (RowsBy Level xs ys) :=
+  paired? fun x y => do
     let ⟨a⟩ ← levels? (x.1.map Binder.ty) (y.1.map Binder.ty)
     let ⟨b⟩ ← levels? x.2 y.2
-    let ⟨c⟩ ← rows? xs ys
-    some ⟨by simp [c.1],fun j u w h k => by
-      cases j with
-      | zero => cases h; cases k; exact ⟨a,b⟩
-      | succ j => exact c.2 j u w h k⟩
-  | _::_,[] | [],_::_ => none
+    some ⟨a,b⟩
+
 /-- Equal once computed, up to the annotations. -/
 def even? (a b : Expr) : Sure (Ev a b) := do
   let ⟨h⟩ ← level? a b
   some ⟨by have := h.act idSteady; rwa [SigMap.actId,SigMap.actId] at this⟩
 
 def types? (bs cs : Ctx) : Sure (SameTypes bs cs) :=
-  let rec go : (xs ys : List Expr) → Sure (Each Ev xs ys)
-    | [],[] => some ⟨.nil⟩
-    | x::xs,y::ys => do let ⟨a⟩ ← even? x y; let ⟨b⟩ ← go xs ys; some ⟨.cons a b⟩
-    | _::_,[] | [],_::_ => none
-  go _ _
+  paired? even? (bs.map Binder.ty) (cs.map Binder.ty)
 
 /-! ### Types -/
 
@@ -425,9 +435,8 @@ theorem entryScope {D : Sig} (closed : D.holes = [])
     all_goals
       first | refine (all ctx.length bs ?_).1 | refine (all ctx.length bs ?_).2
       intro x mem
-      obtain ⟨i,lt,rfl⟩ := List.getElem_of_mem mem
-      exact c _ (List.mem_of_getElem? (zipAt (i := i) (List.getElem?_eq_getElem (by simp; omega))
-        (zipAt (List.getElem?_eq_getElem (by omega)) (List.getElem?_eq_getElem lt))))
+      obtain ⟨z,hz,rfl⟩ := caseOfArm routes arms mem
+      exact c z hz
   | conv _ _ ih => exact ih
   | empty => rename_i h; cases h
   | branch _ _ _ _ a b =>
@@ -506,10 +515,8 @@ def ground? (own : Terms) (hs : List Expr) (v : View) (d : Kernel) (nb : ∀ k, 
       let ⟨h⟩ ← opens? d hs [] [] ((f.indices.take i.sort.length).map fun a => θ.binder (.index a)) (i.sort.map θ.act)
         ((f.indices.take i.sort.length).zipIdx.map fun (a,n) => d.writeAt n a) (i.sort.map d.entry)
       some ⟨fun _ _ e => by cases e; exact h⟩
-  let ⟨fns⟩ ← every (P := fun p : String × FnEntry => ∀ f, p.2.state = .done f → OpenIn d hs (θ.glob f.key) (θ.act f.ty)) v.w.fns fun p _ =>
-    match p.2.state with
-    | .done f => do let ⟨h⟩ ← member? d hs f.key (θ.glob f.key) (θ.act f.ty); some ⟨fun _ e => by cases e; exact h⟩
-    | .pending | .busy => some ⟨fun _ e => by cases e⟩
+  let ⟨fns⟩ ← everyDone (P := fun _ f => OpenIn d hs (θ.glob f.key) (θ.act f.ty))
+    v.w.fns fun _ _ _ f _ => member? d hs f.key (θ.glob f.key) (θ.act f.ty)
   let ⟨globals⟩ ← every (P := fun x : Yuta.Term.Entry => plainB x.name = true ∧ (x.source = .external → In Plain 0 x.binding.ty ∧ OpenIn d hs (θ.glob x.name) (θ.act x.binding.ty))) v.w.env.globals fun x _ => do
     let ⟨a⟩ ← sure (plainB x.name = true)
     if e : (x.source matches .external) = true then
@@ -816,42 +823,24 @@ def Told (L : Sig) (ps : List Piece) (p : Piece) (f : FnInfo) (m : String) (g : 
   (∃ pos, b = .name pos "refl" [] ∧ "refl" ∉ g.params.map Param.name ∧ Ends L (marksOf ps) g.params.length (p.map.act f.ty)) ∨
   ∃ q ∈ ps, ∃ f', (∃ k e, (k,e) ∈ q.world.fns ∧ e.state = .done f') ∧ Read q.mods q.world f' m g b ∧ Ev (p.map.glob f.key) (q.map.glob f'.key) ∧ Ev (p.map.act f.ty) (q.map.act f'.ty)
 
-/-- Look for the function among the entries of the part `q`. -/
-def within? (H : Piece → Hints) (L : Sig) (ps : List Piece) (p : Piece) (f : FnInfo) (m : String) (g : FnDecl) (b : Syn) (q : Piece) (mq : q ∈ ps) (v : View) :
-    (es : List (String × FnEntry)) → (∀ x ∈ es, x ∈ q.world.fns) → Sure (Told L ps p f m g b)
-  | [],_ => none
-  | (k,e)::es,sub =>
-    let one : Sure (Told L ps p f m g b) := if named v g.name k then match st : e.state with
-      | .done f' => do
-        let ⟨a⟩ ← even? (p.map.act f.ty) (q.map.act f'.ty)
-        let ⟨c⟩ ← even? (p.map.glob f.key) (q.map.glob f'.key)
-        let ⟨r⟩ ← read? (H q) q.mods q.world e f' m g b
-        some ⟨.inr ⟨q,mq,f',⟨k,e,sub _ (.head _),st⟩,r,c,a⟩⟩
-      | _ => none
-      else none
-    match one with
-    | some r => some r
-    | none => within? H L ps p f m g b q mq v es fun x m => sub x (.tail _ m)
-def elsewhere? (H : Piece → Hints) (L : Sig) (ps : List Piece) (p : Piece) (f : FnInfo) (m : String) (g : FnDecl) (b : Syn) :
-    (qs : List Piece) → (∀ q ∈ qs, q ∈ ps) → Sure (Told L ps p f m g b)
-  | [],_ => none
-  | q::qs,sub =>
-    let here : Sure (Told L ps p f m g b) := match q.mods.find? (·.name == m) with
-      | none => none
-      | some mod => within? H L ps p f m g b q (sub q (.head _)) (viewOf q.mods q.world mod [] false) q.world.fns fun _ h => h
-    match here with
-    | some r => some r
-    | none => elsewhere? H L ps p f m g b qs fun x m => sub x (.tail _ m)
-
 /-- Look for the part that read the body: first `p`, then the others. -/
 def told? (H : Piece → Hints) (L : Sig) (ps : List Piece) (eqs : List String) (em : ∀ k ∈ eqs, (marksOf ps).eq k) (p : Piece) (mem : p ∈ ps) (key : String) (e : FnEntry) (me : (key,e) ∈ p.world.fns) (f : FnInfo) (st : e.state = .done f)
     (m : String) (g : FnDecl) (b : Syn) : Sure (Told L ps p f m g b) :=
   let own : Unit → Sure (Told L ps p f m g b) := fun _ => do
     let ⟨r⟩ ← read? (H p) p.mods p.world e f m g b
     some ⟨.inr ⟨p,mem,f,⟨key,e,me,st⟩,r,.refl _,.refl _⟩⟩
-  let compare : Sure (Told L ps p f m g b) := match own () with
-    | some r => some r
-    | none => elsewhere? H L ps p f m g b ps fun _ h => h
+  let compare : Sure (Told L ps p f m g b) := own () <|> ps.attach.findSome? fun ⟨q,mq⟩ => do
+    let mod ← q.mods.find? (·.name == m)
+    let v := viewOf q.mods q.world mod [] false
+    q.world.fns.attach.findSome? fun ⟨(k,e),entry⟩ => do
+      guard (named v g.name k)
+      match st : e.state with
+      | .done f' =>
+        let ⟨a⟩ ← even? (p.map.act f.ty) (q.map.act f'.ty)
+        let ⟨c⟩ ← even? (p.map.glob f.key) (q.map.glob f'.key)
+        let ⟨r⟩ ← read? (H q) q.mods q.world e f' m g b
+        some ⟨.inr ⟨q,mq,f',⟨k,e,entry,st⟩,r,c,a⟩⟩
+      | _ => none
   match z : b with
   | .name pos x ts =>
     if h : (x = "refl" ∧ ts.isEmpty = true) ∧ "refl" ∉ g.params.map Param.name ∧ proofB eqs g.params.length (p.map.act f.ty) = true then
@@ -941,27 +930,21 @@ def certify (l : Kernel) (ps : List Placing) (srcs : List Spec) :=
 
 /-- The function that `x` means in the module `m`, in a part that saw it. -/
 def meant? (ps : List Piece) (m x : String) : Option {r : Piece × FnInfo // ∃ v, Joined ps r.1.map (startOf r.1.world) m v ∧ Names v x r.2} :=
-  let rec go : (qs : List Piece) → (∀ q ∈ qs, q ∈ ps) → Option {r : Piece × FnInfo // ∃ v, Joined ps r.1.map (startOf r.1.world) m v ∧ Names v x r.2}
-    | [],_ => none
-    | p::qs,sub =>
-      let here : Option {r : Piece × FnInfo // ∃ v, Joined ps r.1.map (startOf r.1.world) m v ∧ Names v x r.2} := match q : p.mods.find? (·.name == m) with
+  ps.attach.findSome? fun ⟨p,mem⟩ =>
+    match q : p.mods.find? (·.name == m) with
+    | none => none
+    | some mod =>
+      let v := viewOf p.mods p.world mod [] false
+      match o : ownerOf v x with
+      | none => none
+      | some (m',d) => match h : p.world.fns.find? fun p => p.1 == baseOf v m' d with
         | none => none
-        | some mod =>
-          let v := viewOf p.mods p.world mod [] false
-          match o : ownerOf v x with
-          | none => none
-          | some (m',d) => match h : p.world.fns.find? fun p => p.1 == baseOf v m' d with
-            | none => none
-            | some (key,e) => match st : e.state with
-              | .done f => if t : d.tparams.isEmpty = true then
-                  some ⟨(p,f),v,⟨p,sub p (.head _),rfl,rfl,mod,List.mem_of_find?_eq_some q,eq_of_beq (List.find?_some (p := fun n : Spec => n.name == m) q),_,_,_,rfl⟩,
-                    m',d,key,e,o,List.mem_of_find?_eq_some h,st,by rw [ite_eq_left t]; exact eq_of_beq (List.find?_some (p := fun p : String × FnEntry => p.1 == baseOf v m' d) h)⟩
-                else none
-              | _ => none
-      match here with
-      | some r => some r
-      | none => go qs fun x m => sub x (.tail _ m)
-  go ps fun _ h => h
+        | some (key,e) => match st : e.state with
+          | .done f => if t : d.tparams.isEmpty = true then
+              some ⟨(p,f),v,⟨p,mem,rfl,rfl,mod,List.mem_of_find?_eq_some q,eq_of_beq (List.find?_some (p := fun n : Spec => n.name == m) q),_,_,_,rfl⟩,
+                m',d,key,e,o,List.mem_of_find?_eq_some h,st,by rw [ite_eq_left t]; exact eq_of_beq (List.find?_some (p := fun p : String × FnEntry => p.1 == baseOf v m' d) h)⟩
+            else none
+          | _ => none
 
 /-! ### The parts of a program
 

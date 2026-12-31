@@ -127,10 +127,10 @@ theorem leaf_to_machine {m x : String} {src r : Expr} {v : Val}
     obtain ⟨answer,z,b,load,view,proj⟩ := obs
     obtain ⟨p,settled⟩ := Compute.correct answer
     obtain ⟨u,a,q⟩ := path
-    obtain ⟨xs,eq,size,_⟩ := Machine.introParts (q.trans (Machine.meets a p settled))
+    obtain ⟨xs,eq,parts⟩ := Yuta.Metatheory.Star.introFields (q.trans (Machine.meets a p settled))
     subst r
     refine ⟨_,k,j,_,z,rfl,at_,load,?_⟩
-    have size : xs.length = ps.length := size.trans (congrArg List.length (List.append_nil (α := Expr) ps))
+    have size : xs.length = ps.length := parts.size.symm.trans (congrArg List.length (List.append_nil (α := Expr) ps))
     have shown : Yuta.Observation.payload w.env.kernel.families limit (.intro k j xs) = .ok (.node k j []) := by
       have next : limit = (limit - 1) + 1 := by decide
       rw [next,Yuta.Observation.payload]

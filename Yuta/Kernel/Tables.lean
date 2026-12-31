@@ -228,11 +228,7 @@ def union {L : Fams} (l : Log L) : {D : Fams} → Log D → Option (Union D L)
 variable {D : Fams} {S : Scope}
 
 theorem Moved.then {r q g h k} (ok : Ready D.sig) (a : Moved D r g h) (b : Moved D q h k) : Moved D (run q ∘ r) g k := by
-  have t : Yuta.Typing.Maps D.sig (run q ∘ r) g k := by
-    intro i z e
-    have := substitution ok.tidy (a.typed i z e) b.typed
-    rwa [runRun] at this
-  refine ⟨t,b.formed,fun i m => ?_,fun i l => ?_⟩
+  refine ⟨Yuta.Typing.Maps.comp ok.tidy a.typed b.typed,b.formed,fun i m => ?_,fun i l => ?_⟩
   · exact (a.images i m).sub b.images
   · exact (a.shown i l).sub ok (mapsHas a.typed i l) b
 

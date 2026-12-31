@@ -47,9 +47,8 @@ theorem proveSelect {D : Fams} {T : Expr} (tab : Tabled D) (deep : Under D T) : 
       have sig := tab.table.2.ready.tidy
       obtain ⟨row,s,tag',sc,body,_,size,_⟩ := Yuta.Typing.armParts sig E subj view rfl arm route
       cases tag.symm.trans tag'
-      have z : f.shape.rows.zipIdx[j]? = some (actualRow,j) := by simp [tag']
       obtain ⟨e,v,atTag,method,pay,part⟩ :=
-        paid.pick (fun _ => bill.pays) (zipAt z (zipAt route a)) sc
+        paid.pick (fun _ => bill.pays) (caseAt tag' a route) sc
       obtain ⟨modes,cost⟩ := scopeRoute (j := j) (sig.fams _ _ E.found).1
         (List.mem_of_getElem? tag') E.size sc
       obtain ⟨ready,reserve⟩ := branchReady stock part pay method.tracks

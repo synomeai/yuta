@@ -139,32 +139,9 @@ theorem Same.three {a a' b b' c c'} (f : Expr → Expr → Expr → Expr) (h : S
   exact ((Join.map h (f · (θ.act b) (θ.act c)) l).trans (Join.map k (f (θ.act a') · (θ.act c)) m)).trans
     (Join.map w (f (θ.act a') (θ.act b') ·) r)
 
-inductive Alike (R : Expr → Expr → Prop) : List Expr → List Expr → Prop where
-  | nil : Alike R [] []
-  | cons : R x y → Alike R xs ys → Alike R (x::xs) (y::ys)
-
-theorem Alike.join {xs ys} (h : Alike (Same θ) xs ys) (f : List Expr → Expr)
+theorem sameList {xs ys} (h : Paired (Same θ) xs ys) (f : List Expr → Expr)
     (k : ∀ {us vs}, Pars us vs → Par (f us) (f vs)) : Join (f (xs.map θ.act)) (f (ys.map θ.act)) := by
-  induction h generalizing f with
-  | nil => exact Join.refl _
-  | @cons x y xs ys a _ ih =>
-    exact (Join.map a (fun w => f (w::xs.map θ.act)) (fun r => k (.cons r (.same _)))).trans
-      (ih (fun ws => f (θ.act y::ws)) (fun r => k (.cons (.same _) r)))
-
-theorem stepStar {k p m bs x u} (h : step (.elim k p m bs x) = some u) : Star (.elim k p m bs x) u := by
-  cases x <;> simp only [step,reduceCtorEq] at h
-  rename_i i j xs
-  simp only [Option.bind_eq_bind,Option.bind_eq_some_iff,beq_iff_eq] at h
-  have g : ∀ (c : Prop) [Decidable c] v, (guard c : Option Unit) = some v → c := by
-    intro c _ v h; by_cases e : c
-    · exact e
-    · simp [guard,e] at h
-  obtain ⟨_,e,b,hb,bits,hp,_,l,h⟩ := h
-  have e := g _ _ e; subst e
-  have l := g _ _ l
-  simp only [Option.pure_def,Option.some.injEq] at h
-  subst h
-  exact .cons (.iota (.same _) (.same _) (.same _) hb hp l) .refl
+  exact Join.ofArgs (h.mapBoth θ.act (fun p => p)) f k
 
 /-- The three contexts in which both head reduction and unfolding descend. -/
 structure HeadCongruence (R : Expr → Expr → Prop) : Prop where
@@ -201,7 +178,7 @@ theorem weakOf {R : Expr → Expr → Prop} (eqv : Equivalence R)
       rw [weak]
       simp only
       split
-      · rename_i e; exact eqv.trans h (eqv.trans (reduce (stepStar e)) (ih _))
+      · rename_i e; exact eqv.trans h (eqv.trans (reduce (.one (headPar e))) (ih _))
       · exact h
     | global k =>
       rw [weak]
@@ -259,7 +236,7 @@ theorem Tells.both {a b : Count Bool} {P Q : Prop} (h : Tells a P) (k : Tells b 
   h.bind (fun p n r => ⟨p,k n r⟩) .pureFalse
 
 theorem pairwiseTells {R : Expr → Expr → Prop} {go} (h : ∀ a b, Tells (go a b) (R a b)) :
-    ∀ xs ys, Tells (pairwise go xs ys) (Alike R xs ys)
+    ∀ xs ys, Tells (pairwise go xs ys) (Paired R xs ys)
   | [],[] => .pureTrue .nil
   | x::xs,y::ys => fun n r => by
     obtain ⟨a,b⟩ := Tells.both (h x y) (pairwiseTells h xs ys) n r
@@ -302,11 +279,11 @@ theorem partsTells {go} (h : ∀ a b, Tells (go a b) (Same θ a b)) (a b) : Tell
   · refine .ite (fun p => ?_) fun _ => .pureFalse
     subst p
     exact (pairwiseTells h _ _).imp fun x => by
-      simpa [Same,SigMap.act] using x.join (.fam (θ.fam _)) (fun p => .fam p)
+      simpa [Same,SigMap.act] using sameList x (.fam (θ.fam _)) (fun p => .fam p)
   · refine .ite (fun ⟨p,q⟩ => ?_) fun _ => .pureFalse
     subst p; subst q
     exact (pairwiseTells h _ _).imp fun x => by
-      simpa [Same,SigMap.act] using x.join (.intro (θ.fam _) _) (fun p => .intro p)
+      simpa [Same,SigMap.act] using sameList x (.intro (θ.fam _) _) (fun p => .intro p)
   · refine .ite (fun ⟨p,q⟩ => ?_) fun _ => .pureFalse
     subst p; subst q
     refine (Tells.both (h _ _) (Tells.both (h _ _) (pairwiseTells h _ _))).imp fun ⟨x,m,b⟩ => ?_
@@ -314,7 +291,7 @@ theorem partsTells {go} (h : ∀ a b, Tells (go a b) (Same θ a b)) (a b) : Tell
     simp only [SigMap.act]
     exact ((Join.map x (.elim _ _ _ _ ·) (fun q => .elim (.same _) (.same _) q)).trans
       (Join.map m (.elim _ _ · _ _) (fun q => .elim q (.same _) (.same _)))).trans
-      (b.join (.elim _ _ _ · _) (fun q => .elim (.same _) q (.same _)))
+      (sameList b (.elim _ _ _ · _) (fun q => .elim (.same _) q (.same _)))
   · exact .pureFalse
 
 /-- A successful comparison respects any equivalence preserved by weak reduction,

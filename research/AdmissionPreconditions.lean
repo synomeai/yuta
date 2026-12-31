@@ -193,7 +193,7 @@ theorem recoverQueries {V : Type} (see : Expr → V) :
     Yuta.Information.Factors (fun x (q : Expr × Uses) => AtType D S x q.1 q.2) see ↔
       ∀ x y, see x = see y → Same (scan ok ctx x) (scan ok ctx y) := by
   let ask := fun (q : Expr × Uses) x => AtType D S x q.1 q.2
-  rw [Yuta.Information.profile_iff see ask, ← Yuta.Information.answers_iff see ask]
+  rw [Yuta.Information.profile_iff see (fun x q => ask q x), ← Yuta.Information.answers_iff see ask]
   simpa only [Prod.forall, ask] using minimal ok ctx see
 
 /-- Uniformity includes the identity world. Testing only complete

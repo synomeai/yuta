@@ -104,7 +104,7 @@ theorem evalApply {vs} (tab : Tabled D) (sm : Smaller D (.app t x))
           (Yuta.Metatheory.run (Yuta.Metatheory.Sub.put sub x) src) := by rw [← Compute.beta]; exact .beta
       have stock := bound.push (A := a) paid.tracks fit st
       obtain ⟨c,val,w,ext,sound,red,pt,ev⟩ :=
-        sm _ (.single (.inl step)) rfl paid (Yuta.Typing.Maps.snoc maps actual) stock ok
+        sm _ (.single (.inl step)) rfl paid (Yuta.Metatheory.ContextMap.snoc maps actual) stock ok
           (check.star tab (.cons step.par .refl))
       refine ⟨c,val,w,ext,sound,.cons step.par red,pt,?_⟩
       intro names ty eq

@@ -147,7 +147,7 @@ theorem factor (see : X → M) (P : X → Prop) :
 
 /-- A separate answer for each question exists exactly when equal
 observations agree on every question. No choice of a joint decoder is needed. -/
-theorem factorFamily {I : Type} (see : X → M) (ask : I → X → Prop) :
+theorem factorFamily (see : X → M) (ask : I → X → Prop) :
     (∀ i, ∃ answer : M → Prop, ∀ x, answer (see x) ↔ ask i x) ↔
     ∀ x y, see x = see y → ∀ i, ask i x ↔ ask i y := by
   constructor
@@ -158,17 +158,15 @@ theorem factorFamily {I : Type} (see : X → M) (ask : I → X → Prop) :
 theorem answers_iff (send : X → M) (ask : I → X → Prop) :
     (∀ i, ∃ test : M → Prop, ∀ x, test (send x) ↔ ask i x) ↔
       Keeps send (fun x i => ask i x) := by
-  rw [together]
-  refine forall_congr' fun i => (factor send (ask i)).trans ?_
-  exact ⟨fun h x y e => propext (h x y e), fun h x y e => Iff.of_eq (h x y e)⟩
+  rw [factorFamily]
+  simp only [Keeps,funext_iff,eq_iff_iff]
 
-/-- A single decoder for all predicates can be built without classical
-choice. Equality of profiles uses function and proposition extensionality. -/
-theorem profile_iff (send : X → M) (ask : I → X → Prop) :
-    Factors (fun x i => ask i x) send ↔ Keeps send (fun x i => ask i x) := by
-  refine ⟨Factors.keeps, fun keeps => ⟨fun m i => answer send (ask i) m, ?_⟩⟩
+/-- Decode the whole truth profile without choosing representatives. -/
+theorem profile_iff (send : X → M) (profile : X → I → Prop) :
+    Factors profile send ↔ Keeps send profile := by
+  refine ⟨Factors.keeps, fun keeps => ⟨fun m i => answer send (fun x => profile x i) m, ?_⟩⟩
   intro x
-  exact funext fun i => propext (answer_iff send (ask i)
+  exact funext fun i => propext (answer_iff send (fun y => profile y i)
     (fun y z e => Iff.of_eq (congrFun (keeps y z e) i)) x)
 
 /-- The result of a second stage must be independent of the first stage's
@@ -185,10 +183,22 @@ theorem staged (send : X → M) (next : M → N) (see : X → Y) :
   · rintro ⟨r,hr,k⟩ x y e
     exact (hr x).symm.trans ((k (emit send x) (emit send y) e).trans (hr y))
 
+/-- A result modulo an equivalence descends to input classes precisely
+when equivalent inputs have equivalent results. -/
+theorem map_iff (src : Setoid X) (dst : Setoid Y) (f : X → Y) :
+    Factors (fun x => Quotient.mk dst (f x)) (Quotient.mk src) ↔
+      ∀ x y, src.r x y → dst.r (f x) (f y) := by
+  rw [lift_iff]
+  exact forall_congr' fun _ => forall_congr' fun _ => imp_congr_right fun _ => mk_iff dst
+
+/-- The quotient is least among sufficient observations. Mapping classes
+to classes needs neither a representative nor an answer for unreachable codes. -/
+theorem leastQuotient (send : X → M) (see : X → Y) :
+    Keeps send see ↔ Factors (minimal see) (minimal send) :=
+  (map_iff (indist send) (indist see) id).symm
+
 theorem least (send : X → M) (see : X → Y) :
     Keeps send see ↔ Factors (minimal see) (emit send) := by
-  rw [decode_iff]
-  exact ⟨fun h x y e => (minimal_iff ..).mpr (h x y e),
-    fun h x y e => (minimal_iff ..).mp (h x y e)⟩
+  rw [leastQuotient send see, quotient_iff, decode_iff]
 
 end Yuta.Information

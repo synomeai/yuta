@@ -65,7 +65,7 @@ def simpleExpr : Exp → Bool
   | _ => true
 
 def sources (D : Schema) (Γ : List Fact) (L : List Fact) (a : Marks) (xs : List Operand) :
-    Except String (Evidence (Surface.Paired (Source D Γ L) a xs)) :=
+    Except String (Evidence (Yuta.Paired (Source D Γ L) a xs)) :=
   match a,xs with
   | [],[] => pure ⟨.nil⟩
   | (k,b)::ks,x::xs => do

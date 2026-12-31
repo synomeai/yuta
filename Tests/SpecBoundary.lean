@@ -12,6 +12,6 @@ run_cmd do
   for m in env.header.moduleNames do
     if m.getRoot == `Yuta then
       unless [`Yuta.Kernel.Syntax, `Yuta.Kernel.Grades, `Yuta.Kernel.Mode,
-              `Yuta.Kernel.Families, `Yuta.Kernel.Reduction, `Yuta.Kernel.Typing,
+              `Yuta.Kernel.Families, `Yuta.Kernel.Paired, `Yuta.Kernel.Reduction, `Yuta.Kernel.Typing,
               `Yuta.Kernel.Induction, `Yuta.Kernel.Terms, `Yuta.Kernel.DataRules].contains m do
         throwError "the rules import {m}"

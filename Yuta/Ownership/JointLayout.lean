@@ -344,17 +344,9 @@ theorem layoutStep {n : Nat} (ad : Admit D S true t u)
 theorem lastNext (last : ∀ i, P.names[i]? = some (.linear) → Last (plus u v) i)
     (head : YutaUsage.Fits mode d) :
     ∀ j, (P.bind ⟨inheritMode P mode src,A⟩).names[j]? = some (.linear) →
-      Last (Yuta.Metatheory.push d v) j := by
-  rintro (_|i) l
-  · change some (inheritMode P mode src) = some (.linear) at l
-    simp only [Option.some.injEq,inherit_linear] at l
-    rw [l.1] at head
-    apply lastOfOnce
-    rw [head.exact rfl]
-    rfl
-  · have tailLast := IssuedMemory.partLast last (plusComm u v) i l
-    intro before after eq paid
-    exact tailLast (tail before) (tail after) (congrArg tail eq) paid
+      Last (Yuta.Metatheory.push d v) j :=
+  IssuedMemory.bindLast (v := Yuta.Metatheory.push d v) last head
+    (fun l => (inherit_linear.mp l).1)
 
 /-- A single result for both an open subderivation and a full checked
 term. Only the next binder's declared mode and its use in the continuation

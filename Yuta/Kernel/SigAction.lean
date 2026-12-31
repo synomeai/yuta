@@ -7,6 +7,12 @@ import Yuta.Kernel.Expansion
 substitution, reduction, conversion and the branch layout. -/
 namespace Yuta.Metatheory
 open Yuta.Term
+/-- Attaching branch numbers, routes and bodies preserves any row invariant. -/
+theorem rowsZip {P : Row → Prop} {rs : List Row} (h : ∀ row ∈ rs, P row) (p : Routes) (bs : List Expr) :
+    ∀ z ∈ rs.zipIdx.zip (p.zip bs), P z.1.1 := by
+  intro z mem
+  exact h _ (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp (List.of_mem_zip mem).1))
+
 namespace SigMap
 
 variable {θ η : SigMap}

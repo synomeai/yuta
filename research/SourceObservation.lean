@@ -33,15 +33,11 @@ def advance (src : Input) (a : Command) : Option Input :=
 
 abbrev system := History.model read advance
 abbrev code := save system
-theorem exactHistory {x y : Input} :
-    code x = code y ↔ ∀ cmds, History.ask read advance x cmds = History.ask read advance y cmds :=
-  History.test read advance
-
 theorem lowerBound {C : Type} (f : Input → C)
     (answer : C → List Command → Option (Err Public))
     (ok : ∀ x as, answer (f x) as = History.ask read advance x as)
     {x y} (eq : f x = f y) : code x = code y :=
-  exactHistory.mpr fun as => by rw [← ok,← ok,eq]
+  (History.test read advance).mpr fun as => by rw [← ok,← ok,eq]
 
 theorem runResult (x : Input) (key : String) (args : List String) :
     ((reduced system).view (code x) >>= fun p => p.run key args) =

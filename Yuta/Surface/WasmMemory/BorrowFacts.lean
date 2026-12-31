@@ -1,5 +1,7 @@
 import Yuta.Surface.WasmMemory.BorrowHeap
 
+open Yuta (Paired)
+
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Borrow
 section
 variable {D : Schema} {h u : Heap} {ns bs : Bank} {k : IR.Kind} {Γ Δ : List Fact}
