@@ -1,0 +1,829 @@
+--- Yuta/Kernel/OneContext/Walk.lean
++++ Yuta/Kernel/OneContext/Walk.lean
+@@ -7,6 +7,9 @@
+ /-! The checker. One walk over a written term finds its type with the bodies in
+ their places, and what it pays for the names. It accepts exactly what the rules
+ accept. -/
++-- Source compatibility with consumers of Issued.cost.den.
++abbrev UK2.Uses.den (u : UK2.Uses) := u
++
+ namespace OneContext
+ open UK2 UK3 Expr Param
+ open YutaUsage (Mode Fits Calls)
+@@ -15,11 +18,33 @@
+ 
+ variable {D : Fams} {S : Scope} {g : Ctx}
+ 
+-local macro "paid" : tactic => `(tactic| first
+-  | rfl
+-  | (subst_vars; simp only [Sparse.denAdd,Sparse.denTimes,Sparse.denTail,Sparse.denOne,denSpent]; done)
+-  | (subst_vars; rfl))
++open M1.Total (Real reject)
++@[inline] def give {α : Type} (x : α) : Via id (yields x) := Via.done x rfl
++
++def captures (r : Ctx) (u : Uses) : Decidable (Capture r u) :=
++  @decidable_of_iff _ (∀ i : Fin r.length, r[i.val].mode.weight.get 0 = .many ∨ (u i.val).get 0 = 0)
++    ⟨fun h i b e => by obtain ⟨l,rfl⟩ := List.getElem?_eq_some_iff.mp e; exact h ⟨i,l⟩,
++     fun h i => h i.val _ (List.getElem?_eq_getElem i.isLt)⟩ inferInstance
++
++def piResult {p' : Rule Expr} (a : Real p') {f : Mode → Rule Uses} (b : ∀ x, Via id (f x)) : Via id (viaPi p' f) := by
++  unfold viaPi
++  refine .ask a ?_
++  intro x
++  cases x <;> first | exact b _ | exact .impossible (by simp [reject])
++
++def pairResult {p' : Rule Expr} (a : Real p') {f : Mode → Mode → Expr → Expr → Rule Uses}
++    (b : ∀ x y s t, Via id (f x y s t)) : Via id (viaPair p' f) := by
++  unfold viaPair
++  refine .ask a ?_
++  intro x
++  cases x <;> first | exact b _ _ _ _ | exact .impossible (by simp [reject])
+ 
++def reusable (r : Ctx) (s : Uses) : Decidable (Reusable r s) :=
++  @decidable_of_iff _ (∀ i : Fin r.length, (s i.val).get 0 ≠ 0 →
++      r[i.val].mode.weight.get 0 = .many ∧ Fits r[i.val].mode (s i.val))
++    ⟨fun h i b e => by obtain ⟨l,rfl⟩ := List.getElem?_eq_some_iff.mp e; exact h ⟨i,l⟩,
++     fun h i => h i.val _ (List.getElem?_eq_getElem i.isLt)⟩ inferInstance
++
+ /-! ## Evidence -/
+ 
+ theorem copiesNF {d free a} (sn : SN a) : copies d free (nf a sn) = true ↔ Copyable d free a := by
+@@ -470,61 +495,54 @@
+ depends on `live`, which the type of an enclosing head may decide, so it waits
+ for that. -/
+ structure Good (D : Fams) (S : Scope) (t : Expr)
+-    (pay : Σ β : Type, β → Uses := ⟨Sparse,Sparse.den⟩) (A : Type := Unit) where
++    (A : Type := Unit) where
+   out : Expr
+   eq : out = S.at_ t
+   ty : Expr
+   typed : Types D.sig S.ctx out ty
+   formed : TypeOf D.sig S.ctx ty
+   payload : A
+-  use : (live : Bool) → Via pay.2 (Admit D S live t)
++  modes : Thunk (Via id (Admit D S false t)) × Thunk (Via id (Admit D S true t))
+ 
+-@[inline] def Good.ans {t pay A} (r : Good D S t pay A) : Answer D.sig S.ctx r.out := .yes r.ty r.typed r.formed
+-theorem Good.has {t pay A} (r : Good D S t pay A) : Has D.sig S.ctx (S.at_ t) := ⟨r.ty,r.eq ▸ r.typed⟩
++@[inline] def decideModes {t} (f : ∀ live, Via id (Admit D S live t)) :
++    Thunk (Via id (Admit D S false t)) × Thunk (Via id (Admit D S true t)) :=
++  (Thunk.mk fun _ => f false, Thunk.mk fun _ => f true)
+ 
++@[inline] def Good.atMode {t A} (g : Good D S t A) :
++    ∀ live, Via id (Admit D S live t)
++  | false => g.modes.1.get
++  | true => g.modes.2.get
++
++@[inline] def Good.ans {t A} (r : Good D S t A) : Answer D.sig S.ctx r.out := .yes r.ty r.typed r.formed
++theorem Good.has {t A} (r : Good D S t A) : Has D.sig S.ctx (S.at_ t) := ⟨r.ty,r.eq ▸ r.typed⟩
++
+ -- A parent can request the delayed payload independently of live. Keeping
+ -- it outside Via lets even a failed usage check be projected unchanged.
+-@[inline] def Good.withPayload {t pay A B} (g : Good D S t pay A) (x : B) :
+-    Good D S t pay B := ⟨g.out,g.eq,g.ty,g.typed,g.formed,x,g.use⟩
++@[inline] def Good.withPayload {t A B} (g : Good D S t A) (x : B) :
++    Good D S t B := ⟨g.out,g.eq,g.ty,g.typed,g.formed,x,g.modes⟩
+ 
+--- Attach a result to the very same successful sparse bill. A consumer can
+--- use a function as payload to defer expensive work past the budget gate.
+-@[inline] def Good.withResult {t} {A : Type} (g : Good D S t) (a : A) :
+-    Good D S t ⟨Sparse × A,fun z => z.1.den⟩ :=
+-  ⟨g.out,g.eq,g.ty,g.typed,g.formed,(),fun live =>
+-    ⟨(g.use live).run.map (·,a),fun u => by
+-      rw [Option.map_map]
+-      exact (g.use live).iff_run u⟩⟩
+-
+-theorem Good.withResult_run {t} {A : Type} (g : Good D S t) (a : A) (live : Bool) :
+-    ((g.withResult a).use live).run = (g.use live).run.map (fun s => (s,a)) := rfl
+-
+-theorem Good.withResult_fst {t} {A : Type} (g : Good D S t) (a : A) (live : Bool) :
+-    ((g.withResult a).use live).run.map Prod.fst = (g.use live).run := by
+-  rw [Good.withResult_run]
+-  cases (g.use live).run <;> rfl
+ -- End shared Good witness.
+ 
+ inductive Walk (D : Fams) (S : Scope) (t : Expr) where
+   | yes (g : Good D S t)
+   | no (bad : ¬ Fine D S t)
+ 
+-/-- Observe just a successful usage result. The sparse representation and
++/-- Observe just a successful usage result. The representation and
+ the closure used to compute it are private to a particular walk. -/
+ def Walk.bill {t} (live : Bool) : Walk D S t → Option Uses
+   | .no _ => none
+-  | .yes g => (g.use live).run.map Sparse.den
++  | .yes g => (g.atMode live).run.map id
+ 
+ theorem Walk.bill_iff {live t u} (w : Walk D S t) :
+     w.bill live = some u ↔ Has D.sig S.ctx (S.at_ t) ∧ Admit D S live t u := by
+   cases w with
+   | no bad => exact iff_of_false (by simp [bill]) fun h => bad ⟨h.1,live,u,h.2⟩
+-  | yes g => exact ((g.use live).iff_run u).trans (and_iff_right g.has).symm
++  | yes g => exact ((g.atMode live).iff_run u).trans (and_iff_right g.has).symm
+ 
+-@[inline] def finish {t out : Expr} (eq : out = S.at_ t) (ans : Answer D.sig S.ctx out) (use : Has D.sig S.ctx out → (live : Bool) → Paid (Admit D S live t)) :
++@[inline] def finish {t out : Expr} (eq : out = S.at_ t) (ans : Answer D.sig S.ctx out) (use : Has D.sig S.ctx out → (live : Bool) → Via id (Admit D S live t)) :
+     Walk D S t := match ans with
+   | .no bad => .no fun h => bad (eq ▸ h.1)
+-  | .yes a j u => .yes ⟨out,eq,a,j,u,(),use ⟨a,j⟩⟩
++  | .yes a j u => .yes ⟨out,eq,a,j,u,(),decideModes (use ⟨a,j⟩)⟩
+ 
+ /-- The walk of a type. -/
+ inductive Sorted (D : Fams) (S : Scope) (a : Expr) where
+@@ -566,8 +584,8 @@
+ @[inline] def paidApp {f x : Expr} (no : IsLambda f = false) (f' : Good D S f) (x' : Good D S x)
+     (head : Thunk (M1.Total.Real (Head D.sig S.ctx f'.out))) : Walk D S (.app f x) :=
+     finish (out := .app f'.out x'.out) (by rw [atApp no,f'.eq,x'.eq]) (settle ok w (applyChecked ok w f'.ans x'.ans)) fun _ live =>
+-      recast (piR head.get fun b => seq (f'.use live) fun u' u _ => seq (x'.use (live && b.consumes)) fun v' v _ =>
+-        guardR (givesAt ok w b x'.eq ⟨_,x'.typed⟩) fun _ => done (x := plus u (times b.weight v)) (u'.add (v'.times b.weight)) (by subst_vars; simp only [Sparse.denAdd,Sparse.denTimes])) (by
++      recast (piResult head.get fun b => seq (f'.atMode live) fun _ u _ => seq (x'.atMode (live && b.consumes)) fun _ v _ =>
++        guardR (givesAt ok w b x'.eq ⟨_,x'.typed⟩) fun _ => give (plus u (times b.weight v))) (by
+         intro z
+         constructor
+         · intro h
+@@ -586,9 +604,9 @@
+     (head : Thunk (M1.Total.Real (Normal D.sig S.ctx a'.out))) : Walk D S (.pack a x y) :=
+     finish (out := .pack a'.out x'.out y'.out) (by rw [atPack,a'.eq,x'.eq,y'.eq])
+       (packChecked ok w (.yes l j) x'.ans y'.ans) fun _ live =>
+-      recast (pairR head.get fun b c _ _ => seq (a'.use false) fun _ _ _ => seq (x'.use (live && b.consumes)) fun u' u _ =>
+-        seq (y'.use (live && c.consumes)) fun v' v _ => guardR (givesAt ok w b x'.eq ⟨_,x'.typed⟩) fun _ => guardR (givesAt ok w c y'.eq ⟨_,y'.typed⟩) fun _ =>
+-        done (x := plus (times b.weight u) (times c.weight v)) ((u'.times b.weight).add (v'.times c.weight)) (by subst_vars; simp only [Sparse.denAdd,Sparse.denTimes])) (by
++      recast (pairResult head.get fun b c _ _ => seq (a'.atMode false) fun _ _ _ => seq (x'.atMode (live && b.consumes)) fun _ u _ =>
++        seq (y'.atMode (live && c.consumes)) fun _ v _ => guardR (givesAt ok w b x'.eq ⟨_,x'.typed⟩) fun _ => guardR (givesAt ok w c y'.eq ⟨_,y'.typed⟩) fun _ =>
++        give (plus (times b.weight u) (times c.weight v))) (by
+         intro z
+         constructor
+         · intro h
+@@ -616,7 +634,7 @@
+ 
+ omit ok w in
+ def univW (l : Nat) : Walk D S (.univ l) :=
+-  .yes ⟨.univ l,by unfold Scope.at_; rw [place],.univ (l+1),.univ,⟨_,.univ⟩,(),fun live => recast (done (x := zero) .none (by paid)) fun z =>
++  .yes ⟨.univ l,by unfold Scope.at_; rw [place],.univ (l+1),.univ,⟨_,.univ⟩,(),decideModes fun live => recast (give zero) fun z =>
+     ⟨fun e => by unfold yields at e; subst e; exact .univ,fun h => by cases h; rfl⟩⟩
+ 
+ omit ok w in
+@@ -625,26 +643,26 @@
+     have t := k.typed i c e
+     have l : i < S.names.length := k.length ▸ (List.getElem?_eq_some_iff.mp e).choose
+     let p := c.at_ k.depth
+-    .yes ⟨p.1,by unfold Scope.at_; rw [place]; exact t.2.1.symm,p.2,t.2.2.1,t.2.2.2,(),fun live => recast (done (x := delta i) (.one i) (by paid)) fun z =>
++    .yes ⟨p.1,by unfold Scope.at_; rw [place]; exact t.2.1.symm,p.2,t.2.2.1,t.2.2.2,(),decideModes fun live => recast (give (delta i)) fun z =>
+       ⟨fun e => by unfold yields at e; subst e; exact .var l,fun h => by cases h; rfl⟩⟩
+   | none => .no fun ⟨_,_,_,h⟩ => by
+     cases h with | var h => rw [List.getElem?_eq_none_iff,k.length] at e; omega
+ 
+ /- `A` is `S.at_ a`, already computed: the walk never puts the bodies in place again. -/
+ def piW {k b a e A} (eq : A = S.at_ a) (ty : TypeOf D.sig S.ctx A) (l : Nat) (j : Types D.sig S.ctx A (.univ l))
+-    (use : (live : Bool) → Paid (Admit D S live a)) : Sorted D (S.bind ⟨b,A⟩) e → Walk D S (.pi k b a e)
++    (use : (live : Bool) → Via id (Admit D S live a)) : Sorted D (S.bind ⟨b,A⟩) e → Walk D S (.pi k b a e)
+   | .no bad => .no fun h => bad (by subst eq; exact (finePi h).2)
+-  | .yes e' te r j' => .yes ⟨.pi k b A e'.out,by subst eq; rw [atPi,e'.eq],.univ (max l r),.pi j j',⟨_,.univ⟩,(),fun _ =>
+-      recast (guardR (asksR ok w ⟨b,A⟩ ty) fun _ => seq (use false) fun _ _ _ => seq (e'.use false) fun _ _ _ => done (x := zero) .none (by paid)) (by
++  | .yes e' te r j' => .yes ⟨.pi k b A e'.out,by subst eq; rw [atPi,e'.eq],.univ (max l r),.pi j j',⟨_,.univ⟩,(),decideModes fun _ =>
++      recast (guardR (asksR ok w ⟨b,A⟩ ty) fun _ => seq (use false) fun _ _ _ => seq (e'.atMode false) fun _ _ _ => give zero) (by
+         subst eq
+         exact fun z => ⟨fun ⟨q,_,p,_,p',e⟩ => by unfold yields at e; subst e; exact .pi q p p',fun h => by cases h with | pi q p p' => exact ⟨q,_,p,_,p',rfl⟩⟩)⟩
+ 
+ def sigmaW {b c a e A} (eq : A = S.at_ a) (ty : TypeOf D.sig S.ctx A) (l : Nat) (j : Types D.sig S.ctx A (.univ l))
+-    (use : (live : Bool) → Paid (Admit D S live a)) : Sorted D (S.bind ⟨b,A⟩) e → Walk D S (.sigma b c a e)
++    (use : (live : Bool) → Via id (Admit D S live a)) : Sorted D (S.bind ⟨b,A⟩) e → Walk D S (.sigma b c a e)
+   | .no bad => .no fun h => bad (by subst eq; exact (fineSigma h).2)
+-  | .yes e' te r j' => .yes ⟨.sigma b c A e'.out,by subst eq; rw [atSigma,e'.eq],.univ (max l r),.sigma j j',⟨_,.univ⟩,(),fun _ =>
++  | .yes e' te r j' => .yes ⟨.sigma b c A e'.out,by subst eq; rw [atSigma,e'.eq],.univ (max l r),.sigma j j',⟨_,.univ⟩,(),decideModes fun _ =>
+       recast (guardR (asksR ok w ⟨b,A⟩ ty) fun _ => guardR (asksR ok (g := ⟨b,A⟩::S.ctx) (formedOn w ty) ⟨c,e'.out⟩ ⟨_,j'⟩) fun _ =>
+-        seq (use false) fun _ _ _ => seq (e'.use false) fun _ _ _ => done (x := zero) .none (by paid)) (by
++        seq (use false) fun _ _ _ => seq (e'.atMode false) fun _ _ _ => give zero) (by
+         have o := e'.eq
+         generalize e'.out = E at o ⊢
+         subst eq o
+@@ -657,30 +675,29 @@
+     | .isFalse n => .isFalse fun f => n (f h)
+   else .isTrue fun x => absurd x h
+ 
+-def closeR (live : Bool) (S : Scope) (k : Calls) (b : Mode) (s : Sparse) (v : Uses) (e : v = s.den) :
++def closeR (live : Bool) (S : Scope) (k : Calls) (b : Mode) (v : Uses) :
+     Decidable (live = true → Fits b (v 0) ∧ (k = .many → Capture S.frame (tail v))) :=
+-  whenR fun _ => both (by subst e; infer_instance) fun _ => whenR fun _ => by
+-    subst e; exact Sparse.denTail s ▸ captureR S.frame s.tail
++  whenR fun _ => both (by infer_instance) fun _ => whenR fun _ => captures S.frame (tail v)
+ 
+ @[inline] def lamW {k b a e A} (eq : A = S.at_ a) (ty : TypeOf D.sig S.ctx A) (l : Nat) (j : Types D.sig S.ctx A (.univ l))
+-    (use : (live : Bool) → Paid (Admit D S live a)) : Walk D (S.bind ⟨b,A⟩) e → Walk D S (.lam k b a e)
++    (use : (live : Bool) → Via id (Admit D S live a)) : Walk D (S.bind ⟨b,A⟩) e → Walk D S (.lam k b a e)
+   | .no bad => .no fun h => bad (by subst eq; exact (fineLam h).2)
+   | .yes e' => .yes ⟨.lam k b A e'.out,by subst eq; rw [atLam,e'.eq],.pi k b A e'.ty,.lam j e'.typed,
+-      (by obtain ⟨_,this⟩ := e'.formed; exact ⟨_,.pi j this⟩),(),fun live =>
+-      recast (guardR (asksR ok w ⟨b,A⟩ ty) fun _ => seq (use false) fun _ _ _ => seq (e'.use live) fun v' v e =>
+-        guardR (closeR live S k b v' v e) fun _ => done (x := tail v) v'.tail (by paid)) (by
++      (by obtain ⟨_,this⟩ := e'.formed; exact ⟨_,.pi j this⟩),(),decideModes fun live =>
++      recast (guardR (asksR ok w ⟨b,A⟩ ty) fun _ => seq (use false) fun _ _ _ => seq (e'.atMode live) fun _ v _ =>
++        guardR (closeR live S k b v) fun _ => give (tail v)) (by
+         subst eq
+         exact fun z => ⟨fun ⟨q,_,p,_,p',c,e⟩ => by unfold yields at e; subst e; exact .lam q p p' c,
+          fun h => by cases h with | lam q p p' c => exact ⟨q,_,p,_,p',c,rfl⟩⟩)⟩
+ 
+ @[inline] def redexW {k b a e x A X} (eq : A = S.at_ a) (eq' : X = S.at_ x) (ty : TypeOf D.sig S.ctx A) (j : Types D.sig S.ctx X A)
+-    (use : (live : Bool) → Paid (Admit D S live a)) (use' : (live : Bool) → Paid (Admit D S live x)) :
++    (use : (live : Bool) → Via id (Admit D S live a)) (use' : (live : Bool) → Via id (Admit D S live x)) :
+     Walk D (S.put b X) e → Walk D S (.app (.lam k b a e) x)
+   | .no bad => .no fun h => bad (by subst eq'; exact (fineRedex h).2.2)
+-  | .yes e' => .yes ⟨e'.out,by subst eq'; rw [atRedex,e'.eq],e'.ty,e'.typed,e'.formed,(),fun live =>
++  | .yes e' => .yes ⟨e'.out,by subst eq'; rw [atRedex,e'.eq],e'.ty,e'.typed,e'.formed,(),decideModes fun live =>
+       recast (guardR (asksR ok w ⟨b,A⟩ ty) fun _ => guardR (givesR ok w b (x := X) ⟨_,j⟩) fun _ => seq (use false) fun _ _ _ =>
+-        seq (use' (live && b.consumes)) fun v' v _ => seq (e'.use live) fun u' u _ =>
+-        guardR (c := live = true → Fits b (u 0)) (whenR fun _ => by subst_vars; infer_instance) fun _ => done (x := plus (times b.weight v) (tail u)) ((v'.times b.weight).add u'.tail) (by paid)) (by
++        seq (use' (live && b.consumes)) fun _ v _ => seq (e'.atMode live) fun _ u _ =>
++        guardR (c := live = true → Fits b (u 0)) (whenR fun _ => by subst_vars; infer_instance) fun _ => give (plus (times b.weight v) (tail u))) (by
+         subst eq eq'
+         exact fun z => ⟨fun ⟨q,g,_,p,_,p',_,r,c,e⟩ => by unfold yields at e; subst e; exact .redex q ty j g p p' r c,
+          fun h => by
+@@ -695,8 +712,8 @@
+   | .yes m' _ l n,.yes t' => finish (out := .split x'.out m'.out t'.out)
+       (by rw [atSplit (.index (.sigma b c A B)) ⟨b,A⟩ ⟨c,B⟩,x'.eq,m'.eq,t'.eq])
+       (splitAnswer ok w j ty (.yes l n) t'.ans) fun h live =>
+-      recast (seq (x'.use live) fun u' u _ => seq (m'.use false) fun _ _ _ => seq (t'.use live) fun v' v _ =>
+-        guardR (c := live = true → Fits b (v 1) ∧ Fits c (v 0)) (whenR fun _ => by subst_vars; infer_instance) fun _ => done (x := plus u (tail (tail v))) (u'.add v'.tail.tail) (by paid)) fun z =>
++      recast (seq (x'.atMode live) fun _ u _ => seq (m'.atMode false) fun _ _ _ => seq (t'.atMode live) fun _ v _ =>
++        guardR (c := live = true → Fits b (v 1) ∧ Fits c (v 0)) (whenR fun _ => by subst_vars; infer_instance) fun _ => give (plus u (tail (tail v)))) fun z =>
+         ⟨fun ⟨_,p,_,q,_,r,c,e⟩ => by unfold yields at e; subst e; exact .split (x'.eq ▸ j) ty p q r c,
+          fun a => by
+           obtain ⟨_,_,_,p,q,r,c,e⟩ := splitAt ok w (x'.eq ▸ j) ty
+@@ -730,11 +747,11 @@
+   | _,.nil => fun _ m => nomatch m
+   | _,.cons x xs => List.forall_mem_cons.mpr ⟨⟨_,x.typed⟩,allHas xs⟩
+ 
+-def handsR (ok : Ready D.sig) (w : Formed D.sig S.ctx) (live : Bool) : (ms : List Mode) → {xs : List Expr} → Each (Good D S) xs → Paid (Hands D S live ms xs)
+-  | [],_,.nil => recast (done (x := zero) .none (by paid)) fun z => ⟨fun e => by unfold yields at e; subst e; exact .nil,fun h => by cases h; rfl⟩
++def handsR (ok : Ready D.sig) (w : Formed D.sig S.ctx) (live : Bool) : (ms : List Mode) → {xs : List Expr} → Each (Good D S) xs → Via id (Hands D S live ms xs)
++  | [],_,.nil => recast (give zero) fun z => ⟨fun e => by unfold yields at e; subst e; exact .nil,fun h => by cases h; rfl⟩
+   | [],_,.cons _ _ | _::_,_,.nil => impossible fun _ h => nomatch h
+-  | b::ms,_,.cons x xs => recast (seq (x.use (live && b.consumes)) fun u' u _ => guardR (givesAt ok w b x.eq ⟨_,x.typed⟩) fun _ =>
+-      seq (handsR ok w live ms xs) fun v' v _ => done (x := plus (times b.weight u) v) ((u'.times b.weight).add v') (by paid)) fun z =>
++  | b::ms,_,.cons x xs => recast (seq (x.atMode (live && b.consumes)) fun _ u _ => guardR (givesAt ok w b x.eq ⟨_,x.typed⟩) fun _ =>
++      seq (handsR ok w live ms xs) fun _ v _ => give (plus (times b.weight u) v)) fun z =>
+       ⟨fun ⟨_,p,g,_,r,e⟩ => by unfold yields at e; subst e; exact .cons p g r,fun h => by cases h with | cons p g r => exact ⟨_,p,g,_,r,rfl⟩⟩
+ 
+ theorem growAny {key : String} {m m' : Expr} {fs : List Field} {bits : List Bool} {s s' o : Branch} (r : s.recursive = s'.recursive)
+@@ -759,20 +776,20 @@
+   exact ⟨o,scopeOf x y p,q⟩
+ 
+ def branchesR (live : Bool) (n : Nat) (k : String) : (rs : List (Row × Nat)) → (p : Routes) → {xs : List Expr} → Each (Good D S) xs →
+-    Via denPlans (Branches D S live n k (rs.zip (p.zip xs)))
++    Via id (Branches D S live n k (rs.zip (p.zip xs)))
+   | [],_,_,_ => none' (by simp)
+   | _::_,[],_,_ => none' (by simp)
+   | _::_,_::_,_,.nil => none' (by simp)
+-  | (r,j)::rs,bits::p,_,.cons x xs => recast (ask (M1.Total.Real.lookup (branchScope n k [] r bits (.univ 0)).toOption) fun s => seq (x.use live) fun u' u _ =>
+-      seq (branchesR live n k rs p xs) fun ps' ps _ => done (x := (s.recursive,u)::ps) ((s.recursive,u')::ps') (by paid)) fun z =>
++  | (r,j)::rs,bits::p,_,.cons x xs => recast (ask (M1.Total.Real.lookup (branchScope n k [] r bits (.univ 0)).toOption) fun s => seq (x.atMode live) fun _ u _ =>
++      seq (branchesR live n k rs p xs) fun _ ps _ => give ((s.recursive,u)::ps)) fun z =>
+       ⟨fun ⟨_,s,_,a,_,b,e⟩ => by unfold yields at e; subst e; exact .branch (M1.Total.fromSome s) a b,
+        fun h => by
+         cases h with
+         | branch s a b =>
+           obtain ⟨o,s',e⟩ := scopeAny (qs' := []) (m' := .univ 0) s
+           exact ⟨o,by unfold found; rw [s']; rfl,_,a,_,b,by rw [e]; rfl⟩⟩
+-where none' {cs : Cases} (e : cs = []) : Via denPlans (Branches D S live n k cs) :=
+-  recast (done (x := []) [] (by paid)) fun z => by subst e; exact ⟨fun e => by unfold yields at e; subst e; exact .empty,fun h => by cases h; rfl⟩
++where none' {cs : Cases} (e : cs = []) : Via id (Branches D S live n k cs) :=
++  recast (give []) fun z => by subst e; exact ⟨fun e => by unfold yields at e; subst e; exact .empty,fun h => by cases h; rfl⟩
+ 
+ section
+ variable (ok : Ready D.sig) (w : Formed D.sig S.ctx)
+@@ -782,15 +799,15 @@
+   | .no bad => .no fun h => bad (fineFam h)
+   | .yes ws => finish (out := .fam k (outs ws)) (by rw [atFam,outsEq]) (familyAnswer ok w k _ (answers ws)) fun _ live =>
+       recast (ask (M1.Total.Real.lookup (D.sig.find k)) fun f => seq (handsR ok w false (f.shape.indices.map fun _ => .index) ws) fun _ _ _ =>
+-        guardR (filledAt ok w (outsEq ws) (allHas ws) (D.need k)) fun _ => done (x := zero) .none (by paid)) fun z =>
++        guardR (filledAt ok w (outsEq ws) (allHas ws) (D.need k)) fun _ => give zero) fun z =>
+         ⟨fun ⟨_,f,_,h,q,e⟩ => by unfold yields at e; subst e; exact .fam f h q,fun h => by cases h with | fam f h q => exact ⟨_,f,_,h,q,rfl⟩⟩
+ 
+ @[inline] def introW (k : String) (i : Nat) {xs : List Expr} : Goods D S xs → Walk D S (.intro k i xs)
+   | .no bad => .no fun h => bad (fineIntro h)
+   | .yes ws => finish (out := .intro k i (outs ws)) (by rw [atIntro,outsEq]) (constructorAnswer ok w k i _ (answers ws)) fun _ live =>
+       recast (ask (M1.Total.Real.lookup (D.sig.find k)) fun f => ask (M1.Total.Real.lookup f.shape.rows[i]?) fun r =>
+-        seq (handsR ok w live ((r.fields.map (Field.binding k)).map Binder.mode) ws) fun u' u _ =>
+-        guardR (filledAt ok w (outsEq ws) (allHas ws) (D.need k)) fun _ => done (x := u) u' (by paid)) fun z =>
++        seq (handsR ok w live ((r.fields.map (Field.binding k)).map Binder.mode) ws) fun _ u _ =>
++        guardR (filledAt ok w (outsEq ws) (allHas ws) (D.need k)) fun _ => give u) fun z =>
+         ⟨fun ⟨_,f,_,r,_,h,q,e⟩ => by unfold yields at e; subst e; exact .intro f r h q,
+          fun h => by cases h with | intro f r h q => exact ⟨_,f,_,r,_,h,q,rfl⟩⟩
+ 
+@@ -801,8 +818,8 @@
+   | .yes m',.yes ws,.yes x' => finish (out := .elim k p m'.out (outs ws) x'.out) (by rw [atElim,outsEq,m'.eq,x'.eq])
+       (settle ok w (elimAnswer ok w k p _ _ _ m'.ans (answers ws) x'.ans)) fun _ live =>
+       recast (ask (M1.Total.Real.lookup (D.sig.find k)) fun f => guardR (c := p.length = f.shape.rows.length ∧ bs.length = f.shape.rows.length) inferInstance fun _ =>
+-        seq (m'.use false) fun _ _ _ => seq (x'.use live) fun u' u _ => seq (branchesR live f.params k f.shape.rows.zipIdx p ws) fun ps' ps _ =>
+-        done (x := plus u (spent ps)) (u'.add (spentOf ps')) (by paid)) fun z =>
++        seq (m'.atMode false) fun _ _ _ => seq (x'.atMode live) fun _ u _ => seq (branchesR live f.params k f.shape.rows.zipIdx p ws) fun _ ps _ =>
++        give (plus u (spent ps))) fun z =>
+         ⟨fun ⟨_,f,⟨l,l'⟩,_,a,_,b,_,c,e⟩ => by unfold yields at e; subst e; exact .elim f l l' a b c,
+          fun h => by cases h with | elim f l l' a b c => exact ⟨_,f,⟨l,l'⟩,_,a,_,b,_,c,rfl⟩⟩
+ end
+@@ -1021,7 +1038,7 @@
+       match a₁.1.forget.sorted ok n.formed with
+       | .no bad => .no fun h => bad (finePi h).1
+       | .yes a' _ l j =>
+-        attach (piW ok n.formed a'.eq ⟨l,j⟩ l j a'.use
++        attach (piW ok n.formed a'.eq ⟨l,j⟩ l j a'.atMode
+           ((under (n.bind ok ⟨b,a'.out⟩ ⟨l,j⟩) e (by simp_wf; omega)).forget.sorted ok
+             (formedOn n.formed (b := ⟨b,_⟩) ⟨l,j⟩))) fun _ _ => writeAbsent (t := .pi k b a e) trivial
+     (answer,a₁.2)
+@@ -1031,7 +1048,7 @@
+       match a₁.1.forget.sorted ok n.formed with
+       | .no bad => .no fun h => bad (fineSigma h).1
+       | .yes a' _ l j =>
+-        attach (sigmaW ok n.formed a'.eq ⟨l,j⟩ l j a'.use
++        attach (sigmaW ok n.formed a'.eq ⟨l,j⟩ l j a'.atMode
+           ((under (n.bind ok ⟨b,a'.out⟩ ⟨l,j⟩) e (by simp_wf; omega)).forget.sorted ok
+             (formedOn n.formed (b := ⟨b,_⟩) ⟨l,j⟩))) fun _ _ => writeAbsent (t := .sigma b c a e) trivial
+     (answer,a₁.2)
+@@ -1049,7 +1066,7 @@
+         match under (n.bind ok ⟨b,a'.out⟩ ⟨l,j⟩) e (by simp_wf; omega) with
+         | .no bad => .no fun h => bad (by rw [a'.eq]; exact (fineLam h).2)
+         | .yes body =>
+-          attach (lamW ok n.formed a'.eq ⟨l,j⟩ l j a'.use (.yes body.good)) fun on _ =>
++          attach (lamW ok n.formed a'.eq ⟨l,j⟩ l j a'.atMode (.yes body.good)) fun on _ =>
+             writeLam ok.tidy a'.eq (body.full on)
+     (answer,a₁.2)
+   | .app (.lam k b a e) x,go,under,st =>
+@@ -1068,7 +1085,7 @@
+             match under (n.put (m := b) v ⟨l,j⟩) e (by simp_wf; omega) with
+             | .no bad => .no fun h => bad (by rw [x'.good.eq]; exact (fineRedex h).2.2)
+             | .yes body =>
+-              attach (redexW ok n.formed a'.eq x'.good.eq ⟨l,j⟩ v a'.use x'.good.use (.yes body.good)) fun on _ =>
++              attach (redexW ok n.formed a'.eq x'.good.eq ⟨l,j⟩ v a'.atMode x'.good.atMode (.yes body.good)) fun on _ =>
+                 writeRedex x'.good.eq (body.full on) (x'.full on)
+     (answer,x₁.2)
+   | .app (.var i) x,go,_,st => regular ok n rfl go st
+@@ -1270,29 +1287,29 @@
+ theorem forgetWalk (ok : Ready D.sig) (n : Known D S) (t : Expr) :
+     (walkBoth ok n t).forget = OneContext.walk ok n t := project_eq true ok n t
+ 
+-/-- One walk returns the sparse bill and the original delayed machine output.
++/-- One walk returns the usage and the original delayed machine output.
+ Neither a failed bill nor projection to usage forces the code. -/
+ @[inline] def Checked.withCode {t} (w : Checked true D S t) (live : Bool) :
+-    Option (Sparse × Thunk (Surface.Machine.Direct.Output D.sig S.sub t)) :=
++    Option (Uses × Thunk (Surface.Machine.Direct.Output D.sig S.sub t)) :=
+   match w with
+   | .no _ => none
+-  | .yes v => ((v.good.withResult (Visit.code v)).use live).run
++  | .yes v => (v.good.atMode live).run.map (fun s => (s, Visit.code v))
+ 
+ -- Attaching code neither consults the budget nor recomputes the child.
+ theorem withCode_attach (g : Good D S t) (make) (live : Bool) :
+     (attach (emit := true) (.yes g) make).withCode live =
+-      (g.use live).run.map (fun s => (s,Thunk.mk fun _ => make rfl g.has)) :=
+-  Good.withResult_run g _ live
++      (g.atMode live).run.map (fun s => (s,Thunk.mk fun _ => make rfl g.has)) :=
++  rfl
+ 
+ theorem walkBoth_usage (ok : Ready D.sig) (n : Known D S) (t : Expr) (live : Bool) :
+     ((walkBoth ok n t).withCode live).map Prod.fst =
+       (match OneContext.walk ok n t with
+        | .no _ => none
+-       | .yes g => (g.use live).run) := by
++       | .yes g => (g.atMode live).run) := by
+   rw [← forgetWalk]
+   cases walkBoth ok n t with
+   | no => rfl
+-  | yes v => exact Good.withResult_fst _ _ _
++  | yes v => simp [Checked.withCode, Checked.forget, Option.map_map, Function.comp_def]
+ 
+ end WalkWith
+ 
+@@ -1303,26 +1320,9 @@
+ 
+ /-- A demand can be asked at either liveness. Forcing it twice still
+ supplies two inputs to the addition above. -/
+-def reuse {t : Expr} (w : Walk D S t) : Walk D S t :=
+-  match w with
+-  | .no h => .no h
+-  | .yes g =>
+-    let off := Thunk.mk fun _ => g.use false
+-    let on_ := Thunk.mk fun _ => g.use true
+-    .yes {g with use := fun
+-      | false => off.get
+-      | true => on_.get}
++def reuse {t : Expr} (w : Walk D S t) := w
++theorem reuse_eq {t : Expr} (w : Walk D S t) : reuse w = w := rfl
+ 
+-theorem reuse_eq {t : Expr} (w : Walk D S t) : reuse w = w := by
+-  cases w with
+-  | no => rfl
+-  | yes g =>
+-    have h : (fun | false => (Thunk.mk fun _ => g.use false).get
+-                  | true => (Thunk.mk fun _ => g.use true).get : (b : Bool) → Paid (Admit D S b t)) = g.use := by
+-      funext b; cases b <;> rfl
+-    unfold reuse
+-    simp only [h]
+-
+ open WalkWith
+ 
+ private def inject {t : Expr} : Walk D S t → Checked false D S t
+@@ -1375,9 +1375,9 @@
+ def typeR (ok : Ready D.sig) (n : Known D S) (a : Expr) : Decidable (TypeOf D.sig S.ctx (S.at_ a) ∧ ∃ u, Admit D S false a u) :=
+   match (sharedWalk ok n a).sorted ok n.formed with
+   | .no bad => .isFalse fun ⟨⟨l,j⟩,u,h⟩ => bad ⟨⟨l,j⟩,⟨_,j⟩,_,u,h⟩
+-  | .yes g ty _ _ => both (.isTrue ty) fun _ => existsR (g.use false)
++  | .yes g ty _ _ => both (.isTrue ty) fun _ => existsR (g.atMode false)
+ 
+-def reusableR (r : Ctx) (s : Sparse) : Decidable (Reusable r s.den) := eachR r s (P := fun m d => m.weight.get 0 = .many ∧ Fits m d) fun _ _ => inferInstance
++def reusableR (r : Ctx) (s : Uses) : Decidable (Reusable r s) := reusable r s
+ 
+ def budgetR (r : Ctx) (u : Uses) : Decidable (Budget r u) :=
+   @decidable_of_iff _ (∀ i : Fin r.length, Fits r[i.val].mode (u i.val))
+@@ -1388,12 +1388,12 @@
+ against the frame. The other projection (walk) never constructs this value. -/
+ structure Issued (D : Fams) (S : Scope) (t : Expr) where
+   ty : Expr
+-  cost : Sparse
++  cost : Uses
+   emit : Thunk (Surface.Machine.Direct.Output D.sig S.sub t)
+   typed : Types D.sig S.ctx (S.at_ t) ty
+   formed : TypeOf D.sig S.ctx ty
+-  admit : Admit D S true t cost.den
+-  budget : Budget S.frame cost.den
++  admit : Admit D S true t cost
++  budget : Budget S.frame cost
+ 
+ @[inline] def Issued.output {t} (r : Issued D S t) := r.emit.get
+ 
+@@ -1401,13 +1401,13 @@
+ variable {t : Expr}
+ 
+ def Visit.issue (v : Visit D S t) : Option (Issued D S t) :=
+-  let bill := (v.good.withResult v.code).use true
++  let bill := v.good.atMode true
+   match hit : bill.run with
+   | none => none
+-  | some (s,c) =>
+-    match budgetR S.frame s.den with
++  | some s =>
++    match budgetR S.frame s with
+     | .isFalse _ => none
+-    | .isTrue cap => some ⟨v.good.ty,s,c,v.good.eq ▸ v.good.typed,v.good.formed,
++    | .isTrue cap => some ⟨v.good.ty,s,v.code,v.good.eq ▸ v.good.typed,v.good.formed,
+         (bill.iff_run _).mp (by rw [hit]; rfl),cap⟩
+ 
+ theorem Visit.issue_iff (v : Visit D S t) :
+@@ -1416,12 +1416,12 @@
+   · intro h
+     exact ⟨_,(v.issue.get h).admit,(v.issue.get h).budget⟩
+   · rintro ⟨u,a,b⟩
+-    rw [← ((v.good.withResult v.code).use true).iff_run] at a
++    rw [← (v.good.atMode true).iff_run] at a
+     unfold Visit.issue
+     dsimp only
+     split
+     · rename_i e; rw [e] at a; cases a
+-    · rename_i s c e; rw [e] at a; cases a
++    · rename_i s e; rw [e] at a; cases a
+       split
+       · contradiction
+       · rfl
+@@ -1430,18 +1430,18 @@
+ 
+ /-- A term against a type that is known to be one. -/
+ def bodyR (ok : Ready D.sig) (n : Known D S) {a : Expr} (ty : TypeOf D.sig S.ctx a) (live : Bool) (t : Expr) {P : Uses → Prop}
+-    (p : (s : Sparse) → Decidable (P s.den))
++    (p : (s : Uses) → Decidable (P s))
+     (result : Unit → Walk D S t := fun _ => sharedWalk ok n t) : Decidable (Types D.sig S.ctx (S.at_ t) a ∧ ∃ u, Admit D S live t u ∧ P u) :=
+   match result () with
+   | .no bad => .isFalse fun ⟨j,u,h,_⟩ => bad ⟨⟨_,j⟩,_,u,h⟩
+   | .yes g => both (match against ok n.formed ty g.ans with
+       | .isTrue j => .isTrue (g.eq ▸ j)
+-      | .isFalse bad => .isFalse fun j => bad (g.eq ▸ j)) fun _ => satisfies (g.use live) fun s _ e => by subst e; exact p s
++      | .isFalse bad => .isFalse fun j => bad (g.eq ▸ j)) fun _ => satisfies (g.atMode live) fun _ u _ => p u
+ 
+ -- Keep the checked bill and delay materializing the instructions until
+ -- the first demand. Subsequent calls share the same thunk.
+ structure EntryCode where
+-  cost : Sparse
++  cost : Uses
+   issued : Thunk (Surface.Machine.Native.Fragment × (Nat × Surface.Machine.Root) × List Surface.Machine.Root)
+ 
+ -- Force the single cached output. Do not keep the emitter (with its
+@@ -1462,10 +1462,10 @@
+   {c : EntryCode // EntryCode.Valid D S i c}
+ 
+ def noBody (i : Item) (e : i.body = none) : Saved D S i :=
+-  ⟨⟨.none,.pure (.absent,(0,.unknown),[])⟩,fun _ h => by rw [e] at h; contradiction⟩
++  ⟨⟨zero,.pure (.absent,(0,.unknown),[])⟩,fun _ h => by rw [e] at h; contradiction⟩
+ 
+ def saveBody {i : Item} {t : Expr} (e : i.body = some t)
+-    (out : Thunk (WalkWith.Written D S t)) (s : Sparse) (a : Admit D S i.mode.consumes t s.den) :
++    (out : Thunk (WalkWith.Written D S t)) (s : Uses) (a : Admit D S i.mode.consumes t s.den) :
+     Saved D S i :=
+   ⟨⟨s,.mk fun _ => (out.get.emit (S.names.map (·.live)),out.get.head,out.get.exits)⟩,
+     fun x h => by
+@@ -1486,7 +1486,7 @@
+ def step (ok : Ready D.sig) (n : Known D S) (i : Item) (emit := true) : Step emit D S i :=
+   match (sharedWalk ok n i.ty).sorted ok n.formed with
+   | .no bad => .no fun h => bad ⟨h.type,⟨_,h.type.choose_spec⟩,false,h.shown⟩
+-  | .yes a _ l j => match existsR (a.use false) with
++  | .yes a _ l j => match existsR (a.atMode false) with
+     | .isFalse bad => .no fun h => bad h.shown
+     | .isTrue sh =>
+       have T : TypeOf D.sig S.ctx (S.at_ i.ty) := ⟨l,a.eq ▸ j⟩
+@@ -1501,7 +1501,7 @@
+           | .isTrue r => match givesAt ok n.formed i.mode x.eq ⟨_,x.typed⟩ with
+             | .isFalse bad => .no fun h => bad (h.body t e).2.1
+             | .isTrue g =>
+-              let bill := x.use i.mode.consumes
++              let bill := x.atMode i.mode.consumes
+               match hit : bill.run with
+               | none => .no fun h => by
+                 obtain ⟨_,u,_⟩ := (h.body t e).2.2
+@@ -1560,7 +1560,7 @@
+     Decidable (CheckedTerm D S t a) :=
+   match (sharedWalk ok n a).sorted ok n.formed with
+   | .no bad => .isFalse fun h => bad ⟨h.1,⟨_,h.1.choose_spec⟩,_,h.2.1⟩
+-  | .yes A _ l j => match existsR (A.use false) with
++  | .yes A _ l j => match existsR (A.atMode false) with
+     | .isFalse bad => .isFalse fun h => bad h.2.1
+     | .isTrue sh => match body (A := A.out) ⟨l,j⟩ with
+       | .isTrue good => .isTrue ⟨⟨l,A.eq ▸ j⟩,sh,good.2.elim fun u h => ⟨u,A.eq ▸ good.1,h.1,h.2⟩⟩
+--- Yuta/Kernel/OneContext/CodeTransport.lean
++++ Yuta/Kernel/OneContext/CodeTransport.lean
+@@ -446,42 +446,6 @@
+ 
+ open Surface.Machine
+ 
+--- Rename only the nonempty entries. The destination order is arbitrary.
+-def Sparse.reindex (r : Ren) (k : Nat) : Sparse → Sparse
+-  | .none => .none
+-  | .some gap d rest =>
+-    (.some (r.to (k+gap)) d .none : Sparse).add (rest.reindex r (k+gap+1))
+-
+-private theorem Sparse.reindexAt (r : Ren) (x : Sparse) (k j : Nat) :
+-    (x.reindex r k).den j = match r.back j with
+-      | .none => 0
+-      | .some i => if i < k then 0 else x.den (i-k) := by
+-  induction x generalizing k with
+-  | none => cases r.back j <;> simp [reindex,den]
+-  | some g d rest ih =>
+-    rw [reindex,denAdd,plus,ih]
+-    have single : ∀ p, (Sparse.some p d .none).den j = if p = j then d else 0 := by
+-      intro p; simp only [den]; grind
+-    rw [single]
+-    cases e : r.back j with
+-    | none =>
+-      have ne : r.to (k+g) ≠ j := by intro q; rw [← q,r.hit] at e; contradiction
+-      simp [ne,plusNone]
+-    | some i =>
+-      have eq : r.to (k+g) = j ↔ k+g = i := by
+-        constructor
+-        · intro q; rw [← q,r.hit] at e; exact Option.some.inj e
+-        · intro q; rw [q,r.only _ _ e]
+-      simp only [eq,den]
+-      simp only [Nat.sub_sub,Nat.add_assoc]
+-      grind [YutaUsage.Rig.za,plusNone]
+-
+-theorem Sparse.denReindex (r : Ren) (x : Sparse) :
+-    (x.reindex r 0).den = r.pull x.den := by
+-  funext j
+-  rw [reindexAt,Ren.pull]
+-  cases r.back j <;> simp
+-
+ /-- Relocate a cached body. Only the leading lambdas affect the exit table. -/
+ def Saved.rename (ok : Param.Ready D.sig) (ext : Extends D r S S') (item : ItemOK D S i)
+     (b : Saved D S i) : Saved D S' (i.rename r) :=
+@@ -489,7 +453,7 @@
+   | none => noBody _ (by simp [Item.rename,e])
+   | some t =>
+     let c := b.val
+-    let new : EntryCode := ⟨c.cost.reindex r 0,.mk fun _ =>
++    let new : EntryCode := ⟨r.pull c.cost,.mk fun _ =>
+       (c.fragment.rename r,(c.head.1,c.head.2.rename r),c.exits.map (Root.rename (Root.inside r t)))⟩
+     ⟨new,by
+       intro x h
+@@ -498,8 +462,7 @@
+       obtain ⟨ad,gen,applied,exits⟩ := b.property t e
+       obtain ⟨_,_,send⟩ := ext.reuse ok
+       refine ⟨?_,?_,?_,?_⟩
+-      · rw [show new.cost.den = r.pull c.cost.den from Sparse.denReindex ..]
+-        exact (send (item.body _ e).1 ad).2.1
++      · exact (send (item.body _ e).1 ad).2.1
+       · rw [show new.code = c.code.rename r from rfl]
+         exact gen.rename ext
+       · intro n
+--- Yuta/Kernel/OneContext/Tables.lean
++++ Yuta/Kernel/OneContext/Tables.lean
+@@ -339,7 +339,7 @@
+     | .isTrue t => match (if h : i.mode = .copied then givesR T.ready K.formed i.mode ⟨_,t⟩ else .isTrue fun a => absurd a h :
+         Decidable (Gives D.sig S.ctx i.mode (S.sub j))) with
+       | .isFalse _ => none
+-      | .isTrue g => match whenR (p := i.mode.consumes = true) fun _ => (Sparse.denOne j ▸ reusableR S.frame (.one j) : Decidable (Reusable S.frame (delta j))) with
++      | .isTrue g => match whenR (p := i.mode.consumes = true) fun _ => (reusableR S.frame (delta j) : Decidable (Reusable S.frame (delta j))) with
+         | .isFalse _ => none
+         | .isTrue u =>
+           have at_ : S.at_ (.var j) = S.sub j := by unfold Scope.at_; rw [place]
+@@ -347,8 +347,7 @@
+             cases e; rw [at_]; exact ⟨t,g,_,.var lt,u⟩⟩
+           -- The lookup already supplies the variable rule and its exact bill.
+           some (l.supply T i a hole (.var j) b
+-            (saveBody rfl (.pure (Surface.Machine.Direct.slot _ _ j)) (.one j)
+-              (by rw [Sparse.denOne]; exact .var lt)))
++            (saveBody rfl (.pure (Surface.Machine.Direct.slot _ _ j)) (delta j) (.var lt)))
+ 
+ /-- An implementation occupies the original assumption's slot. -/
+ theorem Linked.fillShape {T : Table D} {is} {l : Linked D is} {i a hole j out}
+--- Yuta/Kernel/OneContext/Consumption.lean
++++ Yuta/Kernel/OneContext/Consumption.lean
+@@ -1,4 +1,3 @@
+-import Yuta.Kernel.OneContext.Action
+ import Yuta.Kernel.OneContext.Runs
+ import Yuta.Kernel.OneContext.UseSplit
+ 
+@@ -136,36 +135,17 @@
+ end Surface.Machine
+ 
+ namespace OneContext
+-open UK2 UK3 Surface.Machine Actions
++open UK2 UK3 Surface.Machine
+ variable {D : Fams} {S : Scope} {t : Expr}
+ 
+-/-- The checker's observable bill fixes the effect at every incoming
+-count. The walk is quantified only in the proof, never re-executed. -/
+-theorem Walk.action_iff (w : Walk D S t) {live u}
+-    (typed : Param.Has D.sig S.ctx (S.at_ t)) (ad : Admit D S live t u) (x : Actions.Action) :
+-    w.bill live = some x.den ↔ Action.draw u = x := by
+-  rw [w.bill_iff.mpr ⟨typed,ad⟩,Option.some.injEq]
+-  exact ⟨fun h => (congrArg Action.draw h).trans x.restore,
+-    fun h => by rw [← h,Action.drawDen]⟩
+-
+-@[inline] def EntryCode.action (c : EntryCode) := Action.draw c.cost.den
+-
+-theorem EntryCode.Valid.action_iff {i : Item} {c : EntryCode}
+-    (saved : EntryCode.Valid D S i c) (ok : ItemOK D S i) (body : i.body = some t)
+-    (w : Walk D S t) (x : Actions.Action) :
+-    w.bill i.mode.consumes = some x.den ↔ c.action = x :=
+-  w.action_iff ⟨_,(ok.body t body).1⟩ (saved t body).1 x
+-
+--- In particular, reusing the entry cannot duplicate a linear charge.
+ theorem EntryCode.Valid.reusable {i : Item} {c : EntryCode}
+     (saved : EntryCode.Valid D S i c) (ok : ItemOK D S i) (body : i.body = some t)
+     (w : Walk D S t) (live : i.mode.consumes = true) :
+-    Param.Reusable S.frame c.action.den := by
++    Param.Reusable S.frame c.cost := by
+   obtain ⟨j,_,u,h,r⟩ := ok.body t body
+-  have same := (saved.action_iff ok body w (Action.draw u)).mp
+-    (by rw [Action.drawDen]; exact w.bill_iff.mpr ⟨⟨_,j⟩,h⟩)
+-  rw [same,Action.drawDen]
+-  exact r live
++  have e : c.cost = u := Option.some.inj
++    ((w.bill_iff.mpr ⟨⟨_,j⟩,(saved t body).1⟩).symm.trans (w.bill_iff.mpr ⟨⟨_,j⟩,h⟩))
++  exact e.symm ▸ r live
+ 
+ #print axioms EntryCode.Valid.reusable
+ end OneContext
+@@ -237,36 +217,10 @@
+     w.bill true = some (plus (r.consume.elim UK3.zero delta) r.remaining) :=
+   r.partition ▸ w.bill_iff.mpr ⟨⟨_,r.typed⟩,r.admit⟩
+ 
+-open Actions (Action)
+-
+-/-- Same bill, acting on any incoming ledger. The stock sparse projection
+-and the direct action projection have the same observable effect. -/
+-@[inline] def action (r : Issued D S t) := Action.draw r.cost.den
++theorem remainingFirst (r : Issued D S t) :
++    r.cost = plus r.remaining (r.consume.elim UK3.zero delta) :=
++  r.partition.trans (plusComm _ _)
+ 
+-theorem action_iff (r : Issued D S t) (w : Walk D S t) (x : Actions.Action) :
+-    w.bill true = some x.den ↔ r.action = x :=
+-  w.action_iff ⟨_,r.typed⟩ r.admit x
+-
+-/-- The decomposition holds even when the incoming ledger is nonempty.
+-Commutativity here is only about charging, not running dependent code. -/
+-theorem actionPartition (r : Issued D S t) :
+-    let first := Action.draw (r.consume.elim UK3.zero delta)
+-    let rest := Action.draw r.remaining
+-    r.action = first.add rest ∧ r.action = rest.add first := by
+-  dsimp only
+-  constructor <;> apply Action.ext <;>
+-    simp only [action,Action.denAdd,Action.drawDen,r.partition,plusComm]
+-
+-theorem actionResidual_iff (r : Issued D S t) {i} (hit : r.consume = some i) (x : Actions.Action) :
+-    r.action = (Action.one i).add x ↔ x = Action.draw r.remaining := by
+-  constructor
+-  · intro e
+-    have h := congrArg Action.den e
+-    rw [action,Action.drawDen,Action.denAdd,Action.denOne] at h
+-    exact x.restore.symm.trans (congrArg Action.draw ((r.residual_iff hit _).mp h))
+-  · rintro rfl
+-    simpa only [hit,Option.elim,Action.one] using r.actionPartition.1
+-
+ /-- Both observations of the same checked term. The second component
+ selects a logical slot, not a physical address to free. -/
+ @[inline] def instructions (r : Issued D S t) :=
+@@ -278,9 +232,7 @@
+       r.instructions.1.takes i ∧ S.names[i]? = some (.pass .linear) :=
+   ⟨r.output.emits _,fun _ => r.consume_iff⟩
+ 
+-#print axioms action_iff
+-#print axioms actionPartition
+-#print axioms actionResidual_iff
++#print axioms remainingFirst
+ #print axioms instructions_ok
+ 
+ #print axioms bill
+--- Yuta/Surface/Direct.lean
++++ Yuta/Surface/Direct.lean
+@@ -93,27 +93,11 @@
+   obtain ⟨⟨σ,eq,j⟩,u,_⟩ := ext.commutes ok known issued original
+   exact ⟨σ,eq body,j,u⟩
+ 
+--- Expand the gaps of the already checked runtime channel. An erased
+--- occurrence alone never demands the corresponding module value.
+-def demand : Sparse → List Bool
+-  | .none => []
+-  | .some gap d rest => List.replicate gap false ++ ((d.get 1 != 0) :: demand rest)
+-
+-theorem demand_iff (s : Sparse) (i : Nat) :
+-    (demand s).getD i false = true ↔ used s.den i := by
+-  induction s generalizing i with
+-  | none => simp [demand,used,Sparse.den]; rfl
+-  | some g d s ih =>
+-    simp only [demand,used,Sparse.den,List.getD_eq_getElem?_getD,List.getElem?_append,
+-      List.length_replicate]
+-    by_cases lt : i < g
+-    · simp [lt]; rfl
+-    by_cases eq : i = g
+-    · subst i; simp
+-    obtain ⟨j,rfl⟩ := Nat.exists_eq_add_of_le (show g+1 ≤ i by omega)
+-    rw [show g+1+j-g = j+1 by omega,show g+1+j-(g+1) = j by omega]
+-    simpa [lt,eq,used] using ih j
+-
++-- Only the current frame can be requested by evalCodeRunsOn.
++def demand (n : Nat) (u : Uses) := List.ofFn fun i : Fin n => (u i.val).get 1 != 0
++theorem demand_iff (s : Uses) {n i : Nat} (h : i < n) :
++    (demand n s).getD i false = true ↔ used s i := by
++  simp [demand,used,List.getD_eq_getElem?_getD,h]
+ /-- Fold only checked entries. The proof of alignment is erased. -/
+ def foldEntries {M : Type → Type} [Monad M] {α : Type} (base : α) (skip : α → α)
+     (step : α → Item → EntryCode → M α) :
+@@ -122,7 +106,7 @@
+   | i::is,c::cs,h,r => do
+     let go := foldEntries base skip step is cs (by cases h; assumption)
+     if r.headD false && i.mode.live then
+-      let g ← go (either (demand c.cost) r.tail)
++      let g ← go (either (demand is.length c.cost) r.tail)
+       step g i c
+     else return skip (← go r.tail)
+   | [],_::_,h,_ | _::_,[],h,_ => nomatch h
+@@ -142,7 +126,7 @@
+ 
+ def run (_ok : Param.Ready D.sig) (m : OneContext.Module D) (_h : Whole m.items)
+     (n : Nat) {t : Expr} (c : Issued D m.scope t) : E Value :=
+-  evalProgram m (demand c.cost) c.instructions.1 n
++  evalProgram m (demand m.items.length c.cost) c.instructions.1 n
+ 
+ end Surface.Machine.Direct
+ 
+@@ -232,9 +216,8 @@
+       refine (ih _ h w).bind fun g l => ?_
+       have ty := (ok.body t e).1
+       have cap := cert.reusable ok e (walk T.ready (knownOfBuilt T is h) t) (live_consumes c1)
+-      rw [EntryCode.action,Actions.Action.drawDen] at cap
+       rw [live_consumes c1] at ad
+-      refine (Executes.eval (evalCodeRunsOn T h w (.inl l) ty ad (fun i m => by rw [eitherAt,(demand_iff _ _).mpr m.1]; rfl) (fun i b e m => ?_) gen)).bind fun v hv => .of ⟨by simp [l.size],?_,?_⟩
++      refine (Executes.eval (evalCodeRunsOn T h w (.inl l) ty ad (fun i m => by rw [eitherAt,(demand_iff _ (by simpa [namesOf] using m.2.2)).mpr m.1]; rfl) (fun i b e m => ?_) gen)).bind fun v hv => .of ⟨by simp [l.size],?_,?_⟩
+       · have := (cap i ⟨b,.univ 0⟩ (by simp only [Scope.frame,namesOf,List.getElem?_map,e,Option.map_some]) m.spent).2
+         exact fitsLive (u := fun _ => code.cost.den i) this m
+       · intro i v' e'
+@@ -274,11 +257,11 @@
+ theorem execute (T : OneContext.Table D) (m : OneContext.Module D) (whole : Whole m.items)
+     {t} (c : Issued D m.scope t) :
+     Executes (fun n => run T.ready m whole n c) (Holds D true · (m.scope.at_ t)) := by
+-  refine (environmentRuns T m whole (demand c.cost)).bind fun g l => ?_
++  refine (environmentRuns T m whole (demand m.items.length c.cost)).bind fun g l => ?_
+   obtain ⟨is,S,rfl,h,k,cs,saved⟩ := m
+   have gen := c.instructions_ok.1
+   rw [namesOf,List.map_map] at gen
+-  exact Executes.eval (evalCodeRunsOn T h whole l c.typed c.admit (fun _ m => (demand_iff _ _).mpr m.1) (fun i b e m =>
++  exact Executes.eval (evalCodeRunsOn T h whole l c.typed c.admit (fun i m => (demand_iff _ (by simpa [namesOf] using m.2.2)).mpr m.1) (fun i b e m =>
+     fitsLive (u := fun _ => c.cost.den i) (c.budget i ⟨b,.univ 0⟩
+       (by simp only [Scope.frame,namesOf,List.getElem?_map,e,Option.map_some])) m) gen)
+ 
+@@ -294,7 +277,7 @@
+   eq : body = d.entry t
+   issued : Issued d.fams d.module.scope body
+   roots : List Bool
+-  paid : roots = demand issued.cost
++  paid : roots = demand d.module.items.length issued.cost
+ 
+ def Call.fragment {d : Kernel} {t} (c : d.Call t) :=
+   c.issued.output.emit (d.module.scope.names.map (·.live))
+@@ -310,7 +293,7 @@
+ def prepareCall (d : Kernel) (t a : Expr) : Option (Call d t) := do
+   let x := d.entry t
+   let out ← checked d.log.tabled.table.2.ready d.module.known x a
+-  return ⟨x,rfl,out,demand out.cost,rfl⟩
++  return ⟨x,rfl,out,demand d.module.items.length out.cost,rfl⟩
+ 
+ theorem prepareCall_iff (d : Kernel) (t a : Expr) :
+     (d.prepareCall t a).isSome = true ↔ CheckedTerm d.fams d.module.scope (d.entry t) a := by
