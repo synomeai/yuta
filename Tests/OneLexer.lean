@@ -1,19 +1,19 @@
-import Yuta.Surface.Link
+import Tests.ClosedCode
 
 /-! The lexer written in yuta (`Examples/Lexer`) must read every text as
 `Surface.lex` does: the same tokens at the same places, or the same complaint.
 yuta proves that its way of cutting the text is the only one its rules allow;
 this checks that the rules are those of the Lean version. -/
 namespace Tests.OneLexer
-open Surface UK2 UK2.Expr
+open Surface Yuta.Term Yuta.Term.Expr
 open Machine (Value)
 
 /-- The family and the tag of each constructor, by its name in the source. -/
 abbrev Names := List (String × String × Nat)
 
-private def make (n : Names) (c : String) (xs : List Expr) : E Expr := do
+private def make (n : Names) (c : String) (xs : List Value) : E Value := do
   let some (k,j) := n.lookup c | throw s!"no constructor {c}"
-  return .intro k j xs
+  return .node k j xs
 
 private def title (n : Names) : Value → E (String × List Value)
   | .node k j xs => do
@@ -21,7 +21,7 @@ private def title (n : Names) : Value → E (String × List Value)
     return (c,xs)
   | _ => throw "expected data"
 
-private partial def num (n : Names) (i : Nat) : E Expr := do
+private partial def num (n : Names) (i : Nat) : E Value := do
   if i == 0 then make n "Null" [] else
   make n (if i % 2 == 0 then "Even" else "Odd") [← num n (i/2)]
 
@@ -39,12 +39,12 @@ private def kind (c : Char) : String :=
   if c.isUpper then "Capital" else if letter c then "Letter" else if c.isDigit || "_'@".contains c then "Digit"
   else if c.isWhitespace then "Blank" else if "{}()[],;:?".contains c then "Mark" else "Strange"
 
-private def quote (n : Names) (c : Char) : E Expr := do
+private def quote (n : Names) (c : Char) : E Value := do
   match signs.lookup c with
   | some s => make n s []
   | none => make n (kind c) [← num n c.toNat]
 
-private def text (n : Names) (s : String) : E Expr := do
+private def text (n : Names) (s : String) : E Value := do
   s.toList.foldrM (fun c r => do make n "Put" [← quote n c,r]) (← make n "End" [])
 
 private def char (n : Names) (v : Value) : E Char := do
@@ -86,17 +86,19 @@ private def same : Err (Array Tok) → Err (Array Tok) → Bool
   | _,_ => false
 
 def load : IO World := do
-  let mut all : List Module := []
+  let mut all : List Spec := []
   for f in ["Spec","Direct"] do
     let path := s!"Examples/Lexer/{f}.yuta"
     all := all ++ (← IO.ofExcept (parse path (← IO.FS.readFile path)))
-  let r : Err Built := build all
-  return (← IO.ofExcept r).world
+  let r : Err World := build all
+  return (← IO.ofExcept r).core
 
-def compare (w : World) (n : Names) (cut : Expr) (file src : String) : IO Bool := do
+def compare (n : Names) (cut : Value) (file src : String) : IO Bool := do
   let made : E Bool := do
-    let mine ← tokens n file #[] (← Machine.load w.env [] (.app cut (← text n src)))
-    return same mine (lex file src)
+    let mine ← tokens n file #[] (← Machine.enter (Machine.evalAt limit) cut (← text n src))
+    -- Lean says more of a sign that there was once.
+    let lean := (lex file src).mapError (·.replace "write 'type A -> B' instead of 'A -o B'" "unexpected character '-'")
+    return same mine lean
   match made with
   | .ok true => return (lex file src).isOk
   | .ok false => throw (IO.userError s!"{file}: the two lexers differ on {(repr src).pretty.take 200}")
@@ -119,16 +121,17 @@ def run : IO Unit := do
   let w ← load
   let names : Names := w.insts.flatMap fun i => i.ctors.map fun (c,j) => (c,i.family,j)
   let some cut := w.defs.lookup "Lexer.lex" | throw (IO.userError "the lexer is missing")
+  let cut ← IO.ofExcept (do ClosedCode.eval (← ClosedCode.table w.env) cut)
   let mut (files,size) := (0,0)
   for path in ← System.FilePath.walkDir "Examples" do
     unless path.extension == some "yuta" do continue
     let src ← IO.FS.readFile path
-    discard <| compare w names cut path.toString src
+    discard <| compare names cut path.toString src
     (files,size) := (files+1,size+src.length)
   let mut (read,refused) := (0,0)
   let dots := ["A.b","A.B c","Ab1.o(","A.","A.\n","A..b","A.b.c","A.1","A._","A.'","a.b","_.b","1.b",".b","A .b","A. b","é.b","A@2.b","A.0","A.250","A.01","A.1a","A.0.1","A'.0"]
   for s in dots ++ noise 5000 do
-    if ← compare w names cut "noise" s then read := read+1 else refused := refused+1
+    if ← compare names cut "noise" s then read := read+1 else refused := refused+1
   IO.println s!"{files} files, {size} characters: the lexer in yuta and the one in Lean agree"
   IO.println s!"{read+refused} short texts: the same, {refused} of them refused at the same place"
 

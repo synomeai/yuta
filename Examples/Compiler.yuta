@@ -18,11 +18,6 @@ Spec Compiler {
   }
 
   law correct(t: Term, index k: Code, index s: Stack):
-      exec(compile(t, k), s) == exec(k, Top(value(t), s));
-}
-
-Proof CompilerLaws : Compiler {
-  law correct(t: Term, index k: Code, index s: Stack):
       exec(compile(t, k), s) == exec(k, Top(value(t), s)) {
     match t {
       Lit(n) => refl;

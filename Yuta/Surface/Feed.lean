@@ -1,5 +1,5 @@
 import Yuta.Surface.Kernel
-import Yuta.Surface.Runs
+import Yuta.Surface.Direct
 
 /-! UK-H42. **Checked once, applied many times.** A `Fed` is what the machine has
 for an accepted closed term, with the type. It is made by loading a term that the
@@ -8,10 +8,10 @@ for. Nothing is checked again and nothing is printed, and yet the value is the
 one of the whole application (`Fed.shows`). The term is not kept: it is a
 proposition, and there is none of it at run time. -/
 namespace Surface
-open UK2 UK2.Expr UK25 Machine
-open UK3 (Join Star)
-open OneContext (Fams)
-open _root_.Param (Types)
+open Yuta.Term Yuta.Term.Expr Yuta.Observation Machine
+open Yuta.Metatheory (Join Star)
+open Yuta.Admission (Fams)
+open _root_.Yuta.Typing (Types)
 
 /-- Which closed term `v` stands for. -/
 def Stands (D : Fams) (term : Expr → Prop) (ty : Expr) (v : Machine.Value) : Prop :=
@@ -23,44 +23,34 @@ structure Fed (d : Kernel) where
   value : Machine.Value
   stands : Stands d.fams term ty value
 
+theorem families_eq (d : Kernel) : d.families = Machine.families d.fams.sig := rfl
+
 /-- What ends at some depth ends the same at any depth that gives an answer. -/
 theorem Machine.Runs.answer {r : Nat → E α} {P : α → Prop} (h : Runs r P) (same : ∀ n m, Agree (r n) (r m)) {n v} (e : r n = .ok v) : P v := by
   obtain ⟨w,p,k,l⟩ := h
   exact same n k v w e (l k (Nat.le_refl _)) ▸ p
 
-theorem Machine.enterAgree (f x : Machine.Value) (n m : Nat) : Agree (enter (evalAt n) f x) (enter (evalAt m) f x) := by
-  intro v w a b
-  cases f with
-  | fn g c =>
-    have up : ∀ n, Keeps (evalAt n (x::g) c) (evalAt (n+1) (x::g) c) := fun n => (evalNext n).1 _ _
-    have p := keepsUpto up (Nat.le_max_left n m) v a
-    have q := keepsUpto up (Nat.le_max_right n m) w b
-    exact Except.ok.inj (p.symm.trans q)
-  | _ => simp only [enter] at a b; exact Except.ok.inj (a.symm.trans b)
-
 /-- One application to what stands for an argument of the right type. -/
-theorem Machine.applied (T : OneContext.Table D) {f x : Expr} {k b A B vf vx v n}
+theorem Machine.applied (T : Yuta.Admission.Table D) {f x : Expr} {k b A B vf vx v n}
     (jf : Types D.sig [] f (.pi k b A B)) (jx : Types D.sig [] x A) (hf : Holds D true vf f) (hx : Holds D true vx x)
     (e : enter (evalAt n) vf vx = .ok v) :
-    Types D.sig [] (.app f x) (UK2.subst [x] B) ∧ Holds D true v (.app f x) := by
-  have j : Types D.sig [] (.app f x) (UK2.subst [x] B) := .app jf (.refl _) (.cons (by simpa using jx) .nil)
+    Types D.sig [] (.app f x) (Yuta.Term.subst [x] B) ∧ Holds D true v (.app f x) := by
+  have j : Types D.sig [] (.app f x) (Yuta.Term.subst [x] B) := .app jf (.refl _) (.cons (by simpa using jx) .nil)
   refine ⟨j,?_⟩
-  have sn := Param.rawSN T.ready .nil j
+  have sn := Yuta.Typing.rawSN T.ready .nil j
   exact (enterRuns T.ready.tidy (T := .app f x) (b := b) (fun t _ => (allAt T.ready.tidy (sn.below.transGen.inv ‹_›)).1)
     j (.inl rfl) hf hx.less ⟨_,_,_,_,jf,.refl _⟩).answer (enterAgree _ _) e
 
-theorem loaded {d : Kernel} (whole : OneContext.Whole d.module.items) {t ty a v n}
-    (ok : ∃ u, OneContext.TermOK d.fams d.module.scope (d.entry t) (d.entry ty) u)
-    (e : d.load t = .ok v) (c : computeAt n (d.module.scope.at_ (d.entry ty)) = .ok a) :
+theorem loaded {d : Kernel} (whole : Yuta.Admission.Whole d.module.items) {t ty a v n}
+    (ok : ∃ u, Yuta.Admission.TermOK d.fams d.module.scope (d.entry t) (d.entry ty) u)
+    {call : Kernel.Call d t} (e : d.executeCall whole call = .ok v) (c : computeAt n (d.module.scope.at_ (d.entry ty)) = .ok a) :
     Stands d.fams (· = d.module.scope.at_ (d.entry t)) a v := by
-  rw [d.module.eq] at ok c ⊢
   obtain ⟨u,ok⟩ := ok
   have j := ok.typed
-  rw [OneContext.wholeCtx whole] at j
-  refine ⟨_,rfl,j.cast (UK3.Compute.correct c).1.join,?_⟩
-  exact (loadRuns d.log.tabled.table.2 d.module.built whole ok).answer (fun n m => Agree.load n m _ _) e
+  rw [show d.module.scope.ctx = [] by rw [d.module.eq,Yuta.Admission.wholeCtx whole]] at j
+  exact ⟨_,rfl,j.conv (Yuta.Metatheory.Compute.correct c).1.join,(d.execute whole call).answer e⟩
 
-theorem fed {D : Fams} {T : OneContext.Table D} {p q : Expr → Prop} {k m a b c vf vx v n} (f : Stands D p (.pi k m a b) vf) (x : Stands D q c vx)
+theorem fed {D : Fams} {T : Yuta.Admission.Table D} {p q : Expr → Prop} {k m a b c vf vx v n} (f : Stands D p (.pi k m a b) vf) (x : Stands D q c vx)
     (ok : (a == c && lift 1 (subst [.univ 0] b) == b) = true) (e : enter (evalAt n) vf vx = .ok v) :
     Stands D (fun t => ∃ g y, p g ∧ q y ∧ t = .app g y) (subst [.univ 0] b) v := by
   obtain ⟨g,rfl,jf,hf⟩ := f
@@ -68,18 +58,20 @@ theorem fed {D : Fams} {T : OneContext.Table D} {p q : Expr → Prop} {k m a b c
   simp only [Bool.and_eq_true,beq_iff_eq] at ok
   obtain ⟨rfl,flat⟩ := ok
   have r := applied T jf jx hf hx e
-  rw [← flat,_root_.Param.dropOne] at r
+  rw [← flat,_root_.Yuta.Typing.dropOne] at r
   exact ⟨.app g y,by funext t; simp,r⟩
 
 namespace Fed
 variable {d : Kernel}
 
 /-- The kernel checks the term, here and nowhere else. -/
-def load (d : Kernel) (whole : OneContext.Whole d.module.items) (t ty : Expr) : E (Fed d) :=
-  match OneContext.termR d.log.tabled.table.2.ready d.module.known (d.entry t) (d.entry ty) with
-  | .isFalse _ => throw "the kernel refuses it"
-  | .isTrue ok =>
-    match e : d.load t, c : compute (d.module.scope.at_ (d.entry ty)) with
+def load (d : Kernel) (whole : Yuta.Admission.Whole d.module.items) (t ty : Expr) : E (Fed d) :=
+  let expected := d.entry ty
+  match h : d.prepareCall t expected with
+  | none => throw "the kernel refuses it"
+  | some call =>
+    have ok := (d.prepareCall_iff t expected).mp (by rw [h]; rfl)
+    match e : d.executeCall whole call, c : compute (d.module.scope.at_ expected) with
     | .ok v, .ok a => return ⟨(· = d.module.scope.at_ (d.entry t)),a,v,loaded whole ok.2.2 e c⟩
     | .error m, _ | _, .error m => throw m
 
@@ -102,7 +94,7 @@ theorem shows (x : Fed d) {t w a b n} (is : x.term t) (hw : computeAt n t = .ok 
     (ha : x.view = .ok a) (hb : payload d.families limit w = .ok b) : a = b := by
   obtain ⟨_,e,_,h⟩ := x.stands
   rw [e] at is; cases is
-  obtain ⟨p,s⟩ := UK3.Compute.correct hw
+  obtain ⟨p,s⟩ := Yuta.Metatheory.Compute.correct hw
   exact Except.ok.inj (ha.symm.trans ((Machine.shows limit h p s).mpr hb))
 
 end Fed

@@ -1,4 +1,0 @@
-Spec M {
-  type R { E; C(R); }
-  fn f(r:R):R { match r { E => E; C(k) => k; C(C(x)) => f(x); } }
-}

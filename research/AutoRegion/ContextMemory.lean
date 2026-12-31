@@ -3,8 +3,9 @@ import IssuedMemory
 /-! Building and transporting the physical interpretation of a context.
 All operations here are proofs about existing usage rules and memory primitives. -/
 namespace AutoRegion.IssuedMemory
-open UK2 UK3 OneContext Regions
+open Yuta.Term Yuta.Metatheory Yuta.Admission Regions
 open Research.Ownership (Rights Valid Join noneHeld active alloc allocValid)
+open Surface.Machine (used fitsLive Root)
 open YutaUsage (Mode)
 private abbrev lin : Mode := .pass .linear
 
@@ -42,13 +43,13 @@ theorem Fits.register (w : Fits S env loc (fun _ => 1) h m a f)
   exact fun j _ l => ⟨j,paid j l,rfl⟩
 
 theorem Fits.budget (w : Fits S env loc (fun _ => 1) h m a f)
-    (cap : Param.Budget S.frame u) : Fits S env loc u h m a f := by
+    (cap : Yuta.Typing.Budget S.frame u) : Fits S env loc u h m a f := by
   apply w.register
   intro j l
   have one := (cap j ⟨lin,.univ 0⟩ (by simp [Scope.frame,l])).exact rfl
   unfold used; rw [one]; decide
 
--- The variable specialization of OneContext.put. Keeping it as an
+-- The variable specialization of Yuta.Metatheory.Sub.put. Keeping it as an
 -- index function also describes the runtime environment without an Expr walk.
 abbrev alias (i : Nat) : Nat → Nat
   | 0 => i
@@ -58,29 +59,38 @@ theorem alias_sub (S : Scope) (b : Mode) (i j : Nat) :
     (S.put b (S.at_ (.var i))).sub j = S.sub (alias i j) := by
   cases j <;> rfl
 
--- Typing keeps b. In the physical interpretation a linear binder
--- inherits the source's permission. The two substitutions are identical.
--- Only Fits and the release selector use this static projection.
--- In particular .reuse here never licenses duplication by the type checker.
+-- The same permission restriction for variable substitution and
+-- returning from a function. The logical binder is unchanged.
+def allows (P : Scope) : Root → Bool
+  | .fresh => true
+  | .slot i => decide (P.names[i]? = some lin)
+  | .unknown => false
+
+def inheritMode (P : Scope) (b : Mode) (r : Root) :=
+  if b = lin ∧ allows P r = false then Mode.pass .reuse else b
+
+theorem inherit_linear {P : Scope} {b : Mode} {r : Root} :
+    inheritMode P b r = lin ↔ b = lin ∧ allows P r := by
+  unfold inheritMode
+  split <;> simp_all
+
 def view (P : Scope) (b : Mode) (i : Nat) : Scope :=
-  P.put (if b = lin ∧ P.names[i]? ≠ some lin then .pass .reuse else b)
-    (P.at_ (.var i))
+  P.put (inheritMode P b (.slot i)) (P.at_ (.var i))
 
 theorem view_sub (P : Scope) (b : Mode) (i : Nat) :
     (view P b i).sub = (P.put b (P.at_ (.var i))).sub := rfl
 
--- Typed and physical views feed exactly the same erasure mask to the evaluator.
+-- Typed and physical views feed exactly the same erasure mask to Emits.
 theorem view_live (P : Scope) (b : Mode) (i : Nat) :
     (view P b i).names.map Mode.live = b.live :: P.names.map Mode.live := by
-  unfold view
+  unfold view inheritMode
   split
   · next h => rw [h.1]; rfl
   · rfl
 
 theorem view_head {P : Scope} {b : Mode} {i : Nat} :
     (view P b i).names[0]? = some lin ↔ b = lin ∧ P.names[i]? = some lin := by
-  simp only [view,Scope.put,List.getElem?_cons_zero]
-  split <;> simp_all
+  simp [view,Scope.put,inherit_linear,allows]
 
 theorem Permits.next {P : Scope} (h : Permits P S) (b : Mode) (i : Nat) :
     Permits (view P b i) (S.put b (S.at_ (.var i))) := by
@@ -288,15 +298,15 @@ theorem beta {P : Scope} {k b A body i}
       Permits (view P b i) T ∧
       Fits (view P b i) (env ∘ alias i) loc v h m a f := by
   cases ad with
-  | app no => cases no
-  | redex _ _ _ _ _ var body fit =>
+  | useApp no => cases no
+  | useRedex _ _ _ _ _ var body fit =>
     cases var
     exact ⟨_,body,bodyLast last (fit rfl),perm.next b i,
       w.beta (fun j l => last j (perm j l)) (fit rfl)⟩
 
-theorem checkedBeta {k b A body i B}
-    (r : TermOK D S (.app (.lam k b A body) (.var i)) B u)
-    (w : Fits S env loc u h m a f) :
+theorem issuedBeta {k b A body i}
+    (r : Issued D S (.app (.lam k b A body) (.var i)))
+    (w : Fits S env loc r.cost.den h m a f) :
     let T := S.put b (S.at_ (.var i))
     ∃ v, Admit D T true body v ∧
       (∀ j, T.names[j]? = some lin → Last v j) ∧
@@ -320,11 +330,22 @@ theorem Fits.endBorrow {t : Expr} {i : Nat}
   rw [skip] at done
   exact done.1
 
+-- Reuse the logical emission witness. The body still reads the slot,
+-- regardless of whether the physical projection selects a release.
+theorem Permits.emitted {P : Scope} {t c i}
+    (perm : Permits P S)
+    (e : Surface.Machine.Emits D.sig S (S.names.map (·.live)) t c) :
+    P.consume t = some i ↔ c.takes i ∧ P.names[i]? = some lin := by
+  rw [Scope.consume_iff]
+  exact ⟨fun ⟨sub,l⟩ => ⟨e.takes sub (by simp [perm i l,YutaUsage.Mode.live]),l⟩,
+    fun ⟨op,l⟩ => ⟨e.subject_of_takes op,l⟩⟩
+
 #print axioms Fits.endBorrow
+#print axioms Permits.emitted
 #print axioms Fits.pull
 #print axioms Fits.budget
 #print axioms start
 #print axioms Fits.share
 #print axioms Fits.fresh
-#print axioms checkedBeta
+#print axioms issuedBeta
 end AutoRegion.IssuedMemory

@@ -1,11 +1,12 @@
 import Projection
+import research.Memory.Acceptance
 
 /-! Construct the existing erased Tree from checked expressions.
 Only the term, context and signature survive Lean proof erasure.
 The public entry points are derive (after checking) and generate (checked here).
 -/
 namespace Generate
-open UK2 UK3 Yuta.Memory Param
+open Yuta.Term Yuta.Metatheory Yuta.Memory Yuta.Typing
 open YutaUsage (Mode)
 
 variable {s : Sig} {g : Ctx}
@@ -52,8 +53,7 @@ def arms (k : String) (cs : Cases) (go : ∀ z ∈ cs, Output s g z.2.2) :
       | cons p q => rw [head.property a p,rest.property a q]; rfl⟩
 
 def answer (ok : (flat s).Ready) (w : Formed s g) (t : Expr) : Answer s g t :=
-  let q := Param.walk ok w t
-  cast (congrArg (Answer s g) (q.eq.trans (flatAct s t))) q.ans
+  inferType ok.sig w t
 
 def binder (ok : (flat s).Ready) (w : Formed s g) (t : Expr) :
     { m : Mode // ∀ {a k b x y}, Types s g t a → Join a (.pi k b x y) → b = m } := by
@@ -61,42 +61,38 @@ def binder (ok : (flat s).Ready) (w : Formed s g) (t : Expr) :
   | no bad => exact ⟨.index,fun j _ => (bad ⟨_,j⟩).elim⟩
   | yes a j u =>
     have sn := typeSN ok.sig w u
-    have path := M1.Total.reaches sn
-    refine ⟨match M1.Total.nf a sn with | .pi _ m .. => m | _ => .index,?_⟩
+    have path := Yuta.Decision.Total.reaches sn
+    refine ⟨match Yuta.Decision.Total.nf a sn with | .pi _ m .. => m | _ => .index,?_⟩
     intro ty k b x y jt v
     obtain ⟨_,left,right⟩ := (v.symm.trans (typeUnique jt j)).trans path.1.join
     obtain ⟨_,_,eq,_,_⟩ := left.pi
-    rw [right.stable path.2,eq]
+    rw [Yuta.Decision.Total.stableOfSettled path.2 right,eq]
 
 def pairModes (ok : (flat s).Ready) (w : Formed s g) (t : Expr) (u : TypeOf s g t) :
     { bc : Mode × Mode // ∀ {b c x y}, Join t (.sigma b c x y) → (b,c) = bc } := by
   have sn := typeSN ok.sig w u
-  have path := M1.Total.reaches sn
-  refine ⟨match M1.Total.nf t sn with | .sigma b c .. => (b,c) | _ => (.index,.index),?_⟩
+  have path := Yuta.Decision.Total.reaches sn
+  refine ⟨match Yuta.Decision.Total.nf t sn with | .sigma b c .. => (b,c) | _ => (.index,.index),?_⟩
   intro b c x y v
   obtain ⟨_,left,right⟩ := v.symm.trans path.1.join
   obtain ⟨_,_,eq,_,_⟩ := left.sigma
-  rw [right.stable path.2,eq]
+  rw [Yuta.Decision.Total.stableOfSettled path.2 right,eq]
 
 theorem lamInv {k m a t} (h : Has s g (.lam k m a t)) :
-    TypeOf s g a ∧ Has s (⟨m,a⟩::g) t := needs h.choose_spec
+    TypeOf s g a ∧ Has s (⟨m,a⟩::g) t := h.lam
 
 theorem appInv {f x} (h : Has s g (.app f x)) : Has s g f ∧ Has s g x := by
-  obtain ⟨_,_,_,_,p,q⟩ := needs h.choose_spec
+  obtain ⟨_,_,_,_,p,q⟩ := h.app
   exact ⟨⟨_,p⟩,⟨_,q⟩⟩
 
 theorem fieldsInv {k i xs f row} (h : Has s g (.intro k i xs))
-    (key : s.find k = some f) (tag : f.shape.rows[i]? = some row) :
-    ∀ x ∈ xs, Has s g x := by
-  obtain ⟨_,_,e,r,a⟩ := declNeeds h
-  cases e.symm.trans key
-  cases r.symm.trans tag
-  exact instHas a
+    (_key : s.find k = some f) (_tag : f.shape.rows[i]? = some row) :
+    ∀ x ∈ xs, Has s g x := h.fields
 
 theorem elimInv {k p m bs x f} (h : Has s g (.elim k p m bs x))
     (key : s.find k = some f) :
     Has s g x ∧ ∀ z ∈ f.shape.rows.zipIdx.zip (p.zip bs), Has s g z.2.2 := by
-  obtain ⟨_,_,_,e,_,_,q,_,_,_,r⟩ := declNeeds h
+  obtain ⟨_,_,_,⟨e,_,_,_,_,_,r⟩,q,_⟩ := h.choose_spec.elimination
   cases e.symm.trans key
   exact ⟨⟨_,q⟩,armsHave r⟩
 
@@ -128,9 +124,9 @@ def build (ok : (flat s).Ready) : {g : Ctx} → Formed s g → (t : Expr) → Ha
         rw [m.property (al.move ok.sig.tidy j) v] at b
         rw [fn.property al a,xs.property al b]⟩
   | _,w,.pack a x y,h =>
-    let bc := pairModes ok w a (packNeeds h).1
+    let bc := pairModes ok w a (h.pack).1
     let xs := args [bc.val.1,bc.val.2] [x,y] (fun z i => build ok w z (by
-      obtain ⟨_,_,_,_,_,u,v⟩ := (packNeeds h).2
+      obtain ⟨_,_,_,_,_,u,v⟩ := (h.pack).2
       simp at i; rcases i with rfl|rfl; exact ⟨_,u⟩; exact ⟨_,v⟩))
     ⟨.pair bc.val.1 bc.val.2 xs.val,by
       intro g z al e
@@ -148,7 +144,7 @@ def build (ok : (flat s).Ready) : {g : Ctx} → Formed s g → (t : Expr) → Ha
     | .no bad => (bad (splitPair h)).elim
     | .yes b c _ _ j ty _ =>
       let x' := build ok w x ⟨_,j⟩
-      let t' := build ok (pairScope w ty) t ⟨_,(splitNeeds ok.sig j h).2⟩
+      let t' := build ok (pairScope w ty) t ⟨_,(h.split ok.sig.tidy j).2⟩
       ⟨.split b c x'.val t'.val,by
         intro g z al e
         cases e with
@@ -158,12 +154,12 @@ def build (ok : (flat s).Ready) : {g : Ctx} → Formed s g → (t : Expr) → Ha
           rw [x'.property al p,t'.property ((al.push l).push r) q]⟩
   | _,w,.intro k i xs,h =>
     match key : s.find k with
-    | none => False.elim (by obtain ⟨_,_,e,_⟩ := declNeeds h; rw [key] at e; contradiction)
+    | none => False.elim (by obtain ⟨_,o⟩ := h.origin; cases o with | intro e => rw [key] at e; contradiction)
     | some f =>
       match tag : f.shape.rows[i]? with
       | none => False.elim (by
-          obtain ⟨_,_,e,r,_⟩ := declNeeds h
-          cases e.symm.trans key; rw [tag] at r; contradiction)
+          obtain ⟨_,o⟩ := h.origin
+          cases o with | intro e r => cases e.symm.trans key; rw [tag] at r; contradiction)
       | some row =>
         let ms := modes k row
         let rs := args ms xs (fun x i => build ok w x (fieldsInv h key tag x i))
@@ -176,7 +172,7 @@ def build (ok : (flat s).Ready) : {g : Ctx} → Formed s g → (t : Expr) → Ha
             rw [rs.property al a]; rfl⟩
   | _,w,.elim k p m bs x,h =>
     match key : s.find k with
-    | none => False.elim (by obtain ⟨_,_,_,e,_⟩ := declNeeds h; rw [key] at e; contradiction)
+    | none => False.elim (by obtain ⟨_,o⟩ := h.origin; cases o with | elim e => rw [key] at e; contradiction)
     | some f =>
       let sub := elimInv h key
       let arg := build ok w x sub.1
@@ -224,7 +220,7 @@ def unify (ok : (flat s).Ready) (w : Formed s g) (t : Expr) (typed : Has s g t)
     obtain ⟨u,p⟩ := sp
     exact ⟨u,p,(paid_iff closed ok w typed p).mpr ⟨p,rfl⟩⟩⟩
 
-open OneContext (Fams Tabled Whole scope)
+open Yuta.Admission (Fams Tabled Whole scope)
 
 theorem ready {D : Fams} (tab : Tabled D) : (flat D.sig).Ready :=
   ⟨tab.table.2.ready,fun _ _ h => by simp [flat,Column.slot?,tab.table.2.closed] at h,
@@ -237,17 +233,12 @@ abbrev Entry (d : Surface.Kernel) (t : Expr) :=
 -- the usage derivation at any other cut, with no second acceptance check.
 theorem atCut {d : Surface.Kernel} {t ty e} (ok : d.accepts t ty = true)
     (whole : Whole d.module.items) (path : Star (Entry d t) e) :
-    Checked d.fams e ∧ ∃ u, Param.Spends (Param.flat d.fams.sig) [] e u := by
-  unfold Surface.Kernel.accepts at ok
-  have checked := (Bool.and_eq_true _ _ |>.mp ok).2
-  split at checked
-  · rename_i accepted _
-    obtain ⟨_,yes⟩ := accepted.2.2
-    rw [d.module.eq] at yes
-    obtain ⟨typed,sh,u,spent,_⟩ := d.module.built.safe d.log.tabled.table.2 yes path
-    rw [OneContext.wholeCtx whole] at typed sh spent
-    exact ⟨⟨⟨_,typed⟩,sh⟩,u,spent⟩
-  · contradiction
+    Checked d.fams e ∧ ∃ u, Yuta.Typing.Spends (Yuta.Typing.flat d.fams.sig) [] e u := by
+  obtain ⟨_,yes⟩ := d.acceptedTerm ok
+  rw [d.module.eq] at yes
+  obtain ⟨typed,sh,u,spent,_⟩ := d.module.built.safe d.log.tabled.table.2 yes path
+  rw [Yuta.Admission.wholeCtx whole] at typed sh spent
+  exact ⟨⟨⟨_,typed⟩,sh⟩,u,spent⟩
 
 theorem facts (d : Surface.Kernel) {t ty} (ok : d.accepts t ty = true)
     (whole : Whole d.module.items) :
@@ -350,7 +341,7 @@ theorem agreement {d t ty r} (gen : generate d t ty = some r) :
     ∃ nf n h v w, (∃ k, ∀ m ≥ k, computeAt m (Entry d t) = .ok nf) ∧
       Yuta.Memory.run n (init r.lower.program) = .done h v ∧
       Represents d.fams.sig r.lower.program h v w ∧ Star w nf ∧
-      Projection.Displays d.fams d.module.items (d.entry t) h v := by
+      Projection.Displays d.log.tabled.table.2 d.module (d.entry t) h v := by
   obtain ⟨whole,ok,_⟩ := generates.mp gen
   obtain ⟨nf,_,_,all⟩ := Projection.fromChecker d ok whole
   obtain ⟨_,comp,n,h,v,w,done,rep,path,shown⟩ :=

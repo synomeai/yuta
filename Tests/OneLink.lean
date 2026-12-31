@@ -1,11 +1,11 @@
 import Yuta.Surface.Reread
 
 /-! Linking compares the types of what fills the holes, and does not check the
-declarations again (`OneContext.linkAll`). This checks the outcome the long
+declarations again (`Yuta.Admission.linkAll`). This checks the outcome the long
 way: every entry of the linked program must be accepted from the start.
 With `long`, the code generator is checked too; compile this file for that. -/
 namespace OneLink
-open Surface UK2
+open Surface Yuta.Term
 
 def programs : List (String × List String) := [
   ("Frame",["Spec","Direct"]),("Frame",["Spec","Routed"]),
@@ -20,7 +20,7 @@ def programs : List (String × List String) := [
 def again (w : World) : IO Nat := do
   let d := w.env.kernel
   let is := d.module.items.reverse
-  let m := is.foldlM (fun m i => OneContext.Module.push d.log.tabled.table.2.ready m i) OneContext.Module.empty
+  let m := is.foldlM (fun m i => Yuta.Admission.Module.push d.log.tabled.table.2.ready m i) Yuta.Admission.Module.empty
   unless m.isSome do throw (IO.userError "linked, but not accepted again")
   return is.length
 
@@ -30,8 +30,8 @@ def check (dir : String) (names : List String) : IO Nat := do
     let path := s!"Examples/{dir}/{n}.yuta"
     all := all ++ (← IO.ofExcept (parse path (← IO.FS.readFile path)))
   let parts ← IO.ofExcept (splitParts all)
-  let (w,placed) ← IO.ofExcept (link (← IO.ofExcept (order (parts.filterMap (·.spec)) (parts.length+1) parts [])))
-  unless placed.any (!·.names.consts.isEmpty) do throw (IO.userError s!"{dir}: nothing linked")
+  let w ← IO.ofExcept (link (← IO.ofExcept (order (parts.filterMap (·.1)) (parts.length+1) parts [])))
+  unless w.substitutions.any (!·.2.consts.isEmpty) do throw (IO.userError s!"{dir}: nothing linked")
   again w
 
 /-- The proof numbers its equations before the Spec does, so `=#0` is an
@@ -56,9 +56,8 @@ Impl Real : Two {
 Spec Use {
   use Two;
   use Base;
-  law again: both(start) == (Z, Z);
-}
-Proof ByUse : Use { use Two; use Base; law again: both(start) == (Z, Z) { sized } }"
+  law again: both(start) == (Z, Z) { sized }
+}"
 
 /-- Linking makes the law `same` at the type `Coin`, which only `Use` knows.
 Its proof names the coin twice, so nothing may count its uses. -/
@@ -81,9 +80,8 @@ Spec Use {
   use Cell;
   use Base;
   type Coin { Coin(Bit); }
-  law coin(once c: Coin): turn(wrap(c)) == wrap(c);
-}
-Proof ByUse : Use { use Cell; use Base; law coin(once c: Coin): turn(wrap(c)) == wrap(c) { same(wrap(c)) } }"
+  law coin(once c: Coin): turn(wrap(c)) == wrap(c) { same(wrap(c)) }
+}"
 
 /-- `reply` and `hold` are written over the hole `step`. `Cl` knew only the
 hole and `Hp` knew what fills it, so the two write them differently. -/
@@ -103,8 +101,7 @@ Impl H : P {
 }
 Proof Hp : P(H) { law keep(s) { refl } }
 Spec Cl { use P; fn first: B { reply(start) }
-  law again(ghost s: State): reply(s) == C; }
-Proof ByCl : Cl { use P; law again(ghost s: State): reply(s) == C { hold(s, keep(s)) } }"
+  law again(ghost s: State): reply(s) == C { hold(s, keep(s)) } }"
 /-- `S` was checked knowing what filled `T`. With another part for `T` it still
 links, as nothing in it names a value of `T`, but the source is not this one. -/
 def mixed (bit : String) : String := "Spec T { data Bit { On; Off; } fn bit: Bit; }
@@ -120,10 +117,10 @@ def mixes : IO Unit := do
   let new ← IO.ofExcept (read after)
   let parts ← IO.ofExcept (splitParts old)
   let part ← IO.ofExcept (splitParts (new.filter fun m => m.name == "T" || m.name == "K"))
-  let some t := part.find? (·.spec == some "T") | throw (IO.userError "no part for T")
-  let (w,placed) ← IO.ofExcept (link (t :: parts.filter (·.spec != some "T")))
+  let some t := part.find? (·.1 == some "T") | throw (IO.userError "no part for T")
+  let w ← IO.ofExcept (link (t :: parts.filter (·.1 != some "T")))
   let w := {w with fillers := new.filterMap fun m => m.of.map (·,m.name)}
-  match Reread.everything new {world := w, parts := placed} with
+  match Reread.everything new w with
   | .error "J was checked with another source" => pure ()
   | .error m => throw (IO.userError m)
   | .ok _ => throw (IO.userError "a part checked with J passed for one checked with K")
@@ -136,7 +133,7 @@ def main (args : List String) : IO Unit := do
   let programs := OneLink.programs ++ if args == ["long"] then [("Codegen",["Spec","Direct","Proof"])] else []
   for (dir,names) in programs do count := count + (← OneLink.check dir names)
   for text in [OneLink.numbered,OneLink.uncounted,OneLink.shared] do
-    let w ← IO.ofExcept (do return Surface.Built.world (← Surface.build (← Surface.parse "text" text)) : Except String Surface.World)
+    let w ← IO.ofExcept (do return Surface.World.core (← Surface.build (← Surface.parse "text" text)) : Except String Surface.World)
     count := count + (← OneLink.again w)
     if text == OneLink.uncounted && !w.lawOnly.contains "OneOk.same[Use.Coin]" then
       throw (IO.userError s!"no uncounted law was made: {w.lawOnly}")

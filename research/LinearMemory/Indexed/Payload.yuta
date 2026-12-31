@@ -16,10 +16,6 @@ Spec Payload {
     let (a,b) = splitOwner(Own(Cell(x)));
     Two(value(flip(a)), value(b))
   }
-  law both(x: Bit): inspect(x) == Two(value(flip(Own(Cell(x)))), x);
-}
-
-Proof PayloadLaws : Payload {
   law both(x: Bit): inspect(x) == Two(value(flip(Own(Cell(x)))), x) {
     match x { Off => refl; On => refl; }
   }

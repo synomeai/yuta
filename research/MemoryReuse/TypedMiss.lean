@@ -1,5 +1,5 @@
-import Detect
-import AutoExamples
+import research.MemoryReuse.Detect
+import research.MemoryReuse.AutoExamples
 
 /-! A checked split followed by a dispatch. The outer pair can supply the
 result slot even though the scanner stops at the nested elimination.
@@ -7,13 +7,13 @@ The inner slot also fits, so this distinguishes candidate enumeration
 from the number of allocations avoided. It is outside straight-line
 coverage: the alternative also retires the inner bit. -/
 namespace Yuta.Memory.Sized.Miss
-open UK2 OneContext FundamentalLimits Tests
+open Yuta.Term Yuta.Admission FundamentalLimits Tests
 def P := Expr.sigma linear .index bit bit
 def pair := Expr.pack P (.intro "Bit" 0 []) (.intro "Bit" 1 [])
 def t := Expr.split pair bit (.elim "Bit" [[],[]] (.lam .many .index bit bit)
   [.intro "Bit" 1 [],.intro "Bit" 0 []] (.var 1))
 def test : Bool :=
-  match dataR (D := empty.fams) Param.Declared.nil decl [] with
+  match dataR (D := empty.fams) _root_.Yuta.Typing.Declared.nil decl [] with
   | .isFalse _ => false
   | .isTrue ok =>
     let d : Surface.Kernel := {
@@ -25,17 +25,17 @@ def prog := (Frag.split linear .index (.make (.pack linear .index) [lit 0])
   (.dispatch "Bit" (.var 1) [⟨[],[],lit 1⟩,⟨[],[],lit 0⟩])).program
 theorem generated : Compiles bits.sig t prog := by
   have found : bits.sig.find "Bit" = some decl := rfl
-  have ty : Param.Types bits.sig [] pair P := by
-    apply Param.Types.pack (b := linear) (c := .index) (a := bit) (e := bit)
+  have ty : _root_.Yuta.Typing.Types bits.sig [] pair P := by
+    apply _root_.Yuta.Typing.Derivation.pack (b := linear) (c := .index) (a := bit) (e := bit)
       (.sigma (.fam found .nil) (.fam found .nil)) (.refl _)
     refine .cons ?_ (.cons ?_ .nil)
-    · simp [bit,UK2.subst,mapVars]
+    · simp [bit,Yuta.Term.subst,mapVars]
       exact .intro found (j := 0) (row := ⟨[],[]⟩) rfl .nil
-    · simp [bit,UK2.subst,mapVars]
+    · simp [bit,Yuta.Term.subst,mapVars]
       exact .intro found (j := 1) (row := ⟨[],[]⟩) rfl .nil
   refine ⟨_,.split (ty := P) (b := linear) (c := .index) (a := bit) (e := bit)
-    (by rw [Param.flatAct]; exact ty) (.refl _) ?_ ?_,rfl⟩
-  · refine .pack (l := bit) (r := bit) (by rw [Param.flatAct]; exact .refl _) ?_
+    (by rw [_root_.Yuta.Typing.flatAct]; exact ty) (.refl _) ?_ ?_,rfl⟩
+  · refine .pack (l := bit) (r := bit) (by rw [_root_.Yuta.Typing.flatAct]; exact .refl _) ?_
     exact .keep rfl (.intro found (r := ⟨[],[]⟩) rfl .nil)
       (.skip rfl .nil)
   · exact .elim found rfl rfl .var (.cons (.intro found (r := ⟨[],[]⟩) rfl .nil)

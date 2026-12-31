@@ -1,11 +1,10 @@
-import Yuta.Kernel.OneContext.UseSplit
-import Yuta.Kernel.OneContext.Rules
+import Yuta.Kernel.UseSplit
+import Yuta.Kernel.PlacementPreservation
 import Ownership
 import Storage
 
 namespace LinearMemory
-open YutaUsage UK2 UK3 OneContext
-abbrev lin : Mode := .pass .linear
+open YutaUsage Yuta.Term Yuta.Metatheory Yuta.Admission
 abbrev shared : Mode := .pass .reuse
 def modes : List Mode := [.index,.copied,.pass .erased,.pass .ghostReuse,lin,shared]
 def demands : List D := [0, pair 1 0 (by decide), 1, pair .many 0 (by decide),
@@ -86,6 +85,7 @@ end LinearMemory
 
 namespace LinearMemory
 open YutaUsage Research.Ownership
+open Yuta.Term (lin)
 -- The operation comes from the consumer. The mode by itself never determines it.
 inductive EndUse where
   | forward | replace (v : Nat) | discard
@@ -149,17 +149,17 @@ theorem ambiguity :
   exact ⟨pair .many 1 (by decide), by decide, rfl, by decide, by decide⟩
 -- Inversion of the real kernel lambda rule, including the erased body budget.
 theorem lambdaBudget {D S k a body u}
-    (ok : OneContext.Admit D S true (.lam k lin a body) u) :
-    ∃ v, OneContext.Admit D (S.bind ⟨lin,S.at_ a⟩) true body v ∧
-      UK3.tail v = u ∧ Fits lin (v 0) := by
+    (ok : Yuta.Admission.Admit D S true (.lam k lin a body) u) :
+    ∃ v, Yuta.Admission.Admit D (S.bind ⟨lin,S.at_ a⟩) true body v ∧
+      Yuta.Metatheory.tail v = u ∧ Fits lin (v 0) := by
   cases ok with
-  | lam _ _ sub fits => exact ⟨_,sub,rfl,(fits rfl).1⟩
+  | useLam _ _ sub fits => exact ⟨_,sub,rfl,(fits rfl).1⟩
 
 theorem lambdaStore {D S k a body u} {h : Heap} {localRights frame : Rights} {p g}
-    (ok : OneContext.Admit D S true (.lam k lin a body) u)
+    (ok : Yuta.Admission.Admit D S true (.lam k lin a body) u)
     (valid : Valid h localRights frame) (owns : localRights p = some g) (w : Nat) :
-    ∃ v, OneContext.Admit D (S.bind ⟨lin,S.at_ a⟩) true body v ∧
-      UK3.tail v = u ∧ emit (v 0) true (.replace w) = .store w ∧
+    ∃ v, Yuta.Admission.Admit D (S.bind ⟨lin,S.at_ a⟩) true body v ∧
+      Yuta.Metatheory.tail v = u ∧ emit (v 0) true (.replace w) = .store w ∧
       Valid (write h p w) localRights frame ∧
       ∀ i j, frame i = some j → write h p w i = h i := by
   obtain ⟨v,sub,tail,fits⟩ := lambdaBudget ok

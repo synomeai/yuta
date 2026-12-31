@@ -1,0 +1,5 @@
+Spec Fixed {
+  data N { Z; S(N); }
+  type R(n: N) { Make(n: N): R(n); }
+  law test(v: R(Z), w: R(Z), e: v == w, f: (once z: R(Z)) -> N): f(v) == f(w) { rewrite e; refl }
+}

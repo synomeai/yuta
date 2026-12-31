@@ -1,9 +1,9 @@
-import Yuta.Surface.Memory
+import research.Memory.Acceptance
 
 /-! A linear argument transfers a use. Neither deallocation nor pointer
 freshness is required. Copyable data may already have another owner. -/
 namespace Yuta.Memory.TransferLimits
-open UK2 OneContext Param Model
+open Yuta.Term Yuta.Admission _root_.Yuta.Typing Model
 
 def empty : Surface.Kernel := {log := .nil, module := .empty}
 def U := Expr.univ 1
@@ -24,8 +24,8 @@ def p := (Frag.call idCode [idCode]).program
 
 theorem relayTy {A : Expr} {l} (a : Types empty.fams.sig [] A (.univ l)) (e : lift 1 A = A) :
     Types empty.fams.sig [] (relay A) (.pi .once linear A A) := by
-  apply Types.lam a
-  have h := Types.var (d := empty.fams.sig) (g := [⟨linear,A⟩]) (i := 0) (b := ⟨linear,A⟩) rfl
+  apply Derivation.lam a
+  have h := Derivation.var (conversion := true) (d := empty.fams.sig) (g := [⟨linear,A⟩]) (i := 0) (b := ⟨linear,A⟩) rfl
   change Types empty.fams.sig [⟨linear,A⟩] (.var 0) (lift 1 A) at h
   rw [e] at h
   exact h
@@ -70,17 +70,17 @@ theorem sharedAlias :
   refine ⟨?_,rfl,rfl,rfl⟩
   change Compiles _ (.app client shared) _
   have inner : Types empty.fams.sig [⟨reuse,G⟩] (relay G) (.pi .once linear G G) := by
-    apply Types.lam (.pi .univ .univ)
-    simpa [G,U,lift,mapVars] using (Types.var (d := empty.fams.sig)
+    apply Derivation.lam (.pi .univ .univ)
+    simpa [G,U,lift,mapVars] using (Derivation.var (conversion := true) (d := empty.fams.sig)
       (g := [⟨linear,G⟩,⟨reuse,G⟩]) (i := 0) (b := ⟨linear,G⟩) rfl)
   have outer : Types empty.fams.sig [] client (.pi .once reuse G G) := by
-    apply Types.lam (.pi .univ .univ)
+    apply Derivation.lam (.pi .univ .univ)
     have v : Types empty.fams.sig [⟨reuse,G⟩] (.var 0) G := by
-      simpa [G,U,lift,mapVars] using (Types.var (d := empty.fams.sig)
+      simpa [G,U,lift,mapVars] using (Derivation.var (conversion := true) (d := empty.fams.sig)
         (g := [⟨reuse,G⟩]) (i := 0) (b := ⟨reuse,G⟩) rfl)
-    simpa [G,U,UK2.subst,mapVars] using
-      (Types.app (k := .once) (b := linear) (a := G) (e := G) (x := .var 0) inner (.refl _)
-        (.cons (by rw [UK3.runEmpty]; exact v) .nil))
+    simpa [G,U,Yuta.Term.subst,mapVars] using
+      (Derivation.app (conversion := true) (k := .once) (b := linear) (a := G) (e := G) (x := .var 0) inner (.refl _)
+        (.cons (by rw [Yuta.Metatheory.runEmpty]; exact v) .nil))
   refine ⟨_,.app (ty := .pi .once reuse G G) (k := .once) (b := reuse) (a := G) (t := G)
     (by rw [flatAct]; exact outer) (.refl _)
     (.lam (.app (ty := .pi .once linear G G) (k := .once) (b := linear) (a := G) (t := G)

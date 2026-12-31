@@ -1,8 +1,8 @@
 import Yuta.Surface.Transparency.Reading.Entry
 
 namespace Surface.Reread.Reduce
-open UK2 UK3 OneContext.Moves Judgement
-open _root_.Param (Declared)
+open Yuta.Term Yuta.Metatheory Yuta.Admission.Moves Judgement
+open _root_.Yuta.Typing (Declared)
 variable {θ : SigMap} {c d : Case} {v : View} {L : String → Prop}
   {a t b : Expr} {hs : Hints} {n : Nat} {e : Syn} {want : Option Expr} {z : String}
 
@@ -17,7 +17,7 @@ theorem readUnder {D : Language}
     (w : Wants D.sig (One (SigMap.set θ (freshName c.next) x)) (More L c) want) :
     let openTerm := fun r => θ.act (replace (.global (freshName c.next)) (.var 0) 0 r)
     Reads D [] ((z,x,θ.act a)::inputs θ v.vars) e
-      (UK2.subst [x] (openTerm t)) (UK2.subst [x] (openTerm b)) := by
+      (Yuta.Term.subst [x] (openTerm t)) (Yuta.Term.subst [x] (openTerm b)) := by
   let η := SigMap.set θ (freshName c.next) x
   have ext := extSet H.made θ x
   have at_ : η.act (.global (freshName c.next)) = x := by unfold η; rw [SigMap.act,setHere]
@@ -25,7 +25,7 @@ theorem readUnder {D : Language}
     (.inr rfl) (ka.mono fun _ => .inl) (by rw [at_,ext.act ka]; exact j)
   have typed := typedTerm decl full more w q
   intro openTerm
-  have eq : ∀ {r}, In (More L c) 0 r → UK2.subst [x] (openTerm r) = η.act r := by
+  have eq : ∀ {r}, In (More L c) 0 r → Yuta.Term.subst [x] (openTerm r) = η.act r := by
     intro r live
     rw [← runPlug]
     exact boundAct H.good.right.names.closed sh live
@@ -52,7 +52,7 @@ theorem readLet {D : Language} {f g x nx dx wx checkPos label result}
     (q : term hs n e want {v with vars := (z,.global (freshName c.next),a)::v.vars}
       (c.more a) = .ok ((t,b),d))
     (p pos : Pos) (usage : Option YutaUsage.Mode) :
-    let plug := fun l => UK2.subst [θ.act x] (θ.act (replace (.global (freshName c.next)) (.var 0) 0 l))
+    let plug := fun l => Yuta.Term.subst [θ.act x] (θ.act (replace (.global (freshName c.next)) (.var 0) 0 l))
     let read := fun arg => Reads D [] (inputs θ v.vars)
       (.bind p usage (.var pos z) none arg e) (plug t) (plug b)
     read f ∧ read g := by

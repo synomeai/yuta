@@ -1,6 +1,6 @@
-import Yuta.Kernel.UK2.Independent
+import Yuta.Kernel.IndependentEntries
 
-open UK2 UK2.Incremental
+open Yuta.Term Yuta.Term.Incremental
 
 namespace IncrementalTests
 

@@ -67,7 +67,7 @@ theorem earlyReset {fresh inputs keep} (args : Nat → Sites)
 -- The observation here is of other live roots, not identity of the new result.
 theorem overwrite {d ctx k a body} (cert : Certified d ctx (.lam k (.pass .linear) a body))
     (ok : Covers h site p s) (exclusive : site q ∉ s) (new : Node) :
-    (∃ v, OneContext.Admit d (ctx.bind ⟨.pass .linear,ctx.at_ a⟩) true body v ∧
+    (∃ v, Yuta.Admission.Admit d (ctx.bind ⟨.pass .linear,ctx.at_ a⟩) true body v ∧
       (v 0).get 1 = .once) ∧
     ∀ path, read (add h q new) p path = read h p path := by
   obtain ⟨v,sub,_,one⟩ := nextBinder cert

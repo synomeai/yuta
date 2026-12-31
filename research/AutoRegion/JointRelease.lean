@@ -1,8 +1,8 @@
 import JointUse
 
 namespace AutoRegion.Joint
-open UK2 UK3
-open OneContext hiding put
+open Yuta.Term Yuta.Metatheory
+open Yuta.Admission
 open Surface.Machine (used Value)
 open Research.Ownership (Rights Trace free put)
 open Authority (erase)
@@ -12,21 +12,19 @@ open IssuedMemory (Mem Permits)
 variable {h s : Store} {g : List Value} {ps : List Ptr} {u v w : Uses}
   {P : Scope} {m : Mem} {a f : Rights}
 
-private abbrev lin : YutaUsage.Mode := .pass .linear
-
 -- Specialize the indices at the rule boundary. At runtime only gather
 -- the corresponding pointers, skipping unboxed values.
 def indices (P : Scope) (v : Uses) :=
   (List.range P.names.length).filter fun i =>
     match P.names[i]? with
-    | some (YutaUsage.Mode.pass .linear) => support v i
+    | some (YutaUsage.Mode.pass .linear) => Bridge.support v i
     | _ => false
 
 def gather (is : List Nat) (ps : List Ptr) := is.filterMap fun i => ps[i]?.getD none
 
 theorem index_iff {i : Nat} : i ∈ indices P v ↔ P.names[i]? = some lin ∧ used v i := by
   simp only [indices,List.mem_filter,List.mem_range]
-  have test : support v i = true ↔ used v i := by simp [support,used]
+  have test : Bridge.support v i = true ↔ used v i := by simp [Bridge.support,used]
   split
   · rename_i e
     rw [show P.names[i]? = some lin from e]; simp [test,(List.getElem?_eq_some_iff.mp e).choose]
@@ -87,7 +85,7 @@ theorem preservesOutside (closed : Authority.Closed (graph h) (fun p => p.slot �
   intro j b load keep
   refine ⟨(same j (keep j rfl)).trans load,?_⟩
   rintro _ mem z rfl
-  exact closed (ref j) (payload j b) (by simp [graph,load]) (keep j rfl) (ref z)
+  exact closed (ref j) (payload j b) (by simp [graph,Cells.graph,load]) (keep j rfl) (ref z)
     (List.mem_filterMap.mpr ⟨_,mem,rfl⟩)
 
 theorem Released.keep (r : Released P ps w h m a f xs) (env : RepOn h g ps w)
@@ -137,7 +135,7 @@ theorem releaseSplit (fit : Layout P ps u h m a f) (part : u = plus v w)
   · intro z hit
     obtain ⟨i,p,_,d,e,rfl⟩ := mine hit
     obtain ⟨_,read⟩ := fit.live i p d e
-    unfold graph at read
+    unfold Cells.graph at read
     split at read <;> try contradiction
     obtain ⟨_,eq,_⟩ := Option.map_eq_some_iff.mp read
     exact (Array.getElem?_eq_some_iff.mp eq).choose
@@ -173,14 +171,14 @@ theorem releaseSplit (fit : Layout P ps u h m a f) (part : u = plus v w)
 -- Apply the same rule after any number of open reductions. Both parts
 -- must account for the entire residual bill, including any escaping use.
 theorem releaseSubstituted {D : Fams} {is : List Item} {t out : Expr}
-    (T : Table D) (built : Built D is) {A : Expr} {paid : Uses} (issued : TermOK D (scope is) t A paid)
+    (T : Table D) (built : Built D is) (issued : Issued D (scope is) t)
     (steps : Star ((scope is).at_ t) out)
-    (perm : Permits P (IssuedMemory.layout (Param.frame D.sig (scope is).ctx)))
+    (perm : Permits P (IssuedMemory.layout (Yuta.Typing.frame D.sig (scope is).ctx)))
     (registered : Layout P ps (fun _ => 1) h m a f) :
-    Param.Types D.sig (scope is).ctx out ((scope is).at_ A) ∧
+    Yuta.Typing.Types D.sig (scope is).ctx out issued.ty ∧
     ∃ F bill, Bounds D (scope is) F ∧
-      Param.Spends (Param.flat D.sig) (scope is).ctx out bill ∧
-      Within bill (F paid) ∧
+      Yuta.Typing.Spends (Yuta.Typing.flat D.sig) (scope is).ctx out bill ∧
+      Within bill (F issued.cost.den) ∧
       ∀ before after, bill = plus before after →
         Released P ps after h m a f (gather (indices P before) ps) := by
   obtain ⟨ty,F,bill,bounds,sp,le,_,fit,last⟩ :=
@@ -196,8 +194,8 @@ theorem Released.refill {S : Scope} {d : YutaUsage.D} {x : Value} {b : Box} {z :
     let base := retire m (· ∈ xs)
     let rights := returnAll a (· ∈ xs)
     ∃ m' a', Research.Ownership.alloc base rights z z = some (m',a') ∧
-      RepOn (replace h z b) (x::g) (some z::ps) (UK3.push d w) ∧
-      IssuedMemory.Fits S (slots (some z::ps)) Regions.Ref.slot (UK3.push d w)
+      RepOn (replace h z b) (x::g) (some z::ps) (Yuta.Metatheory.push d w) ∧
+      IssuedMemory.Fits S (slots (some z::ps)) Regions.Ref.slot (Yuta.Metatheory.push d w)
         (erase (graph (replace h z b)) (fun p => p.slot ∈ xs ∧ p.slot ≠ z)) m' a' f := by
   intro base rights
   have empty : (base z).value = none := by simp [base,retire,hit,free,put]
@@ -223,7 +221,7 @@ theorem Released.refill {S : Scope} {d : YutaUsage.D} {x : Value} {b : Box} {z :
     have slotEq : slots (some z :: ps) = IssuedMemory.push (some (ref z)) (slots ps) := by
       funext j; cases j <;> rfl
     rw [graphEq,slotEq]
-    apply r.fit.fresh (v := UK3.push d w) names read step
+    apply r.fit.fresh (v := Yuta.Metatheory.push d w) names read step
     intro q mem
     obtain ⟨ne,no⟩ := children q mem
     obtain ⟨p,child,eq⟩ := List.mem_filterMap.mp mem
@@ -233,7 +231,7 @@ theorem Released.refill {S : Scope} {d : YutaUsage.D} {x : Value} {b : Box} {z :
       cases eq
       have bound : i < h.size := new.bound _ child
       refine ⟨Nat.le_refl _,⟨payload i h[i],?_⟩,?_⟩
-      · rw [Authority.erasedOutside _ ne]; simp [graph,Array.getElem?_eq_getElem bound]
+      · rw [Authority.erasedOutside _ ne]; simp [graph,Cells.graph,Array.getElem?_eq_getElem bound]
       · simpa only [returnAll,ite_eq_right ne]
 
 #print axioms releaseSplit

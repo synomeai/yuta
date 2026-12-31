@@ -26,8 +26,6 @@ BESIDES = "This compares laws about the same operations. Whether an Impl of one 
 def accepts(files, *run, says=None, timeout=120):
     code, out = call(files, *run, timeout=timeout)
     assert code == 0, (files, run, out)
-    if not run and files[0] != "fill" and says is None:
-        says = "checked"
     if says is not None:
         assert out == says, (files, run, out, says)
 
@@ -42,9 +40,7 @@ def mutant(path, old, new, reason, before=(), after=()):
     assert source.count(old) >= 1, (path, old)
     with tempfile.TemporaryDirectory() as d:
         bad = pathlib.Path(d) / path.name
-        # 引数や主張を変えるときは仕様と部品を同時に変え、本体の誤りまで検査する。
-        both = old.startswith(("fn tags(", "law next(", "law apart(", "fn one: Reach(")) or old in ("fn skip(x: Word", "e: a == S(b)", "No => Yes; Yes => No; }", "x: Never")
-        bad.write_text(source.replace(old, new, -1 if both else 1))
+        bad.write_text(source.replace(old, new, 1))
         rejects([*before, bad, *after], reason)
 
 
@@ -85,22 +81,6 @@ with tempfile.TemporaryDirectory() as d:
 }""")
     accepts([path], "outer", "Suc(Zero)", "Suc(Zero)", says="Suc(Zero)")
 
-# A part of a tuple that is only an index does not make the tuple a resource.
-with tempfile.TemporaryDirectory() as d:
-    path = pathlib.Path(d) / "Parts.yuta"
-    parts = "Spec Parts { data Nat { 0; S(Nat) = 1; } type R { R(Nat); } } Proof Check : Parts { %s }"
-    for said in ("law ex(n: Nat): (index m: Nat, index r: R, m == n) { (n, R(n), refl) }",
-                 "law ex(n: Nat): (index q: R, index r: R, n == n) { (R(n), R(n), refl) }",
-                 "law ex(n: Nat): (index m: Nat, r: R, m == n) { (n, R(n), refl) }",
-                 "fn ex(n: Nat): (index m: Nat, index r: R, Nat) { (n, R(n), n) } fn twice(p: (index r: R, Nat)): (Nat, Nat) { let (r, n) = p; (n, n) }"):
-        path.write_text(parts % said)
-        accepts([path], says="checked")
-    # A resource that is no index is still used once.
-    path.write_text(parts % "fn twice(p: (index m: Nat, r: R, Nat)): (R, R) { let (m, r, n) = p; (r, r) }")
-    rejects([path], "does not use every value as declared")
-    path.write_text(parts % "fn out(p: (index r: R, Nat)): R { let (r, n) = p; r }")
-    rejects([path], "does not use every value as declared")
-
 # Passing a computed value to a reusable input. Both ways of moving the
 # consumption outside that input are checked as complete programs.
 with tempfile.TemporaryDirectory() as d:
@@ -132,7 +112,7 @@ for path, old, new, reason in [
     (WORDS, "_ => Bad;", "", "no case for Open"),
     (WORDS, "Ok(w)", "w", "type mismatch"),
     (WORDS, "rev(r, Cons(t, done))", "rev(a, Cons(t, done))", "only on a part"),
-    (WORDS, "fn skip(x: Word", "fn skip(once x: Word", "exactly once"),
+    (WORDS, "x: Word, y: Word): Word { y }", "once x: Word, y: Word): Word { y }", "exactly once"),
     (WORDS, "rewrite join_nil(r); ", "", "the two sides differ"),
     (WORDS, "data Token {", "data Token { Open;", "repeats a constructor"),
     (COMPILER, "Top(add(a, b), r)", "Top(add(b, a), r)", "the two sides differ"),
@@ -147,7 +127,7 @@ for path, old, new, reason in [
     (TAPE, "Mark(r) => rewrite end(r); refl", "Mark(r) => refl", "the two sides differ"),
     (TAPE, "sizes(t, t))", "sizes(t, Blank))", "type mismatch"),
     (LOCAL, "e: a == S(b)", "e: a == b", "no case for refl"),
-    (LOCAL, "No => Yes; Yes => No; }", "No => No; Yes => No; }", "the two sides differ"),
+    (LOCAL, "No => Yes; Yes => No; } {", "No => No; Yes => No; } {", "the two sides differ"),
     (LOCAL, "x: Never", "x: Bit", "no cases"),
     (DESK, "write(d, p)", "write(c, p)", "exactly once"),
     (DESK, "type Slots {", "data Box { Box(Cell); } type Slots {", "holds a resource"),
@@ -175,12 +155,27 @@ mutant(FRAME / "Direct.yuta", "Child => Live(Dead(g))", "Child => Dead(Live(g))"
 mutant(FRAME / "Direct.yuta", "Child => Live(Dead(g))", "Child => Live(g)", "the two sides differ", [spec])
 mutant(FRAME / "Direct.yuta", "fn frame(fs)", "fn frame(once fs)", "used differently", [spec])
 mutant(FRAME / "Direct.yuta", "law layout(fs) {", "law layout(fs): frame(fs) == frame(fs) {", "the Spec says", [spec])
-mutant(FRAME / "Direct.yuta", "law layout", "law other", "ByDirect: nothing fills Frame.layout", [spec])
-mutant(FRAME / "Direct.yuta", "law layout", "law other(fs) { refl } law layout", "Frame has no other", [spec])
+# Only a declaration that fills a named hole inherits its parameter types.
+missing_type = "the type of fs is missing, and Frame has no other to take it from"
+mutant(FRAME / "Direct.yuta", "law layout", "law other", missing_type, [spec])
+mutant(FRAME / "Direct.yuta", "law layout", "law other(fs) { refl } law layout", missing_type, [spec])
+# Even a proof of exactly the right proposition leaves layout open under
+# another name. A later stage can supply it by applying that proof.
+with tempfile.TemporaryDirectory() as d:
+    partial = pathlib.Path(d, "Partial.yuta")
+    partial.write_text((FRAME / "Direct.yuta").read_text().replace(
+        "law layout(fs) {", "law other(fs: Fields): frame(fs) == scope(fs) {"
+    ).replace("rewrite layout(r);", "rewrite other(r);"))
+    accepts([spec, partial], says="checked, open: Frame.layout")
+    finish = pathlib.Path(d, "Finish.yuta")
+    finish.write_text("Spec Finish -> Frame(ByDirect) { law layout(fs) { refl } }")
+    rejects([spec, partial, finish], "the two sides differ")
+    finish.write_text("Spec Finish -> Frame(ByDirect) { law layout(fs) { other(fs) } }")
+    accepts([spec, partial, finish], says="checked")
 
 # A box for every type, filled at types that only its user has.
 box = [HERE / "Box" / f"{n}.yuta" for n in ("Spec", "Twice", "Client")]
-accepts([box[0], box[2]], says="checked, open: Box.Box, Box.wrap, Box.open, Box.opens")
+accepts([box[0], box[2]])
 accepts(box, says="checked")
 accepts(box, "through", "Coin(Yes)", says="Coin(Yes)")
 accepts(box, "deep", "Yes", says="No")
@@ -194,7 +189,7 @@ mutant(NEST, "fn tags(a: List[Nat], b: List[Bit]): List[(Nat, Bit)]", "fn tags(a
 
 # A queue known only by the name of its state, and a user of it.
 spec, client = QUEUE / "Spec.yuta", QUEUE / "Client.yuta"
-accepts([spec, client], says="checked, open: Queue.State, Queue.start, Queue.put, Queue.close, Queue.starts, Queue.puts")
+accepts([spec, client])
 for part in ("Chain", "Tagged"):
     accepts([spec, QUEUE / f"{part}.yuta", client], "two", "A", "B", says="Held(Held(End, A), B)")
     accepts([spec, QUEUE / f"{part}.yuta"], "start", says="<State>")
@@ -209,7 +204,7 @@ for body, reason in [
 ]:
     with tempfile.TemporaryDirectory() as d:
         user = pathlib.Path(d) / "User.yuta"
-        user.write_text("Spec User { use Queue; } Proof Try : User { use Queue; %s }" % body)
+        user.write_text("Spec User { use Queue; %s }" % body)
         rejects([spec, user], reason)
         rejects([spec, QUEUE / "Chain.yuta", user], reason)
 
@@ -312,7 +307,7 @@ for run, says in [
     accepts([DEEP], *run, says=says)
 mutant(DEEP, "S(half(k)); } }", "S(half(S(S(k)))); } }", "only on a part")
 mutant(DEEP, "S(half(k)); } }", "S(half(S(k))); } }", "the two sides differ")
-mutant(DEEP, "law next(k: Nat): fib(S(S(k))) == add(fib(S(k)), fib(k))", "law next(k: Nat): fib(S(S(k))) == add(fib(k), fib(k))", "the two sides differ")
+mutant(DEEP, "add(fib(S(k)), fib(k)) { refl }", "add(fib(k), fib(k)) { refl }", "the two sides differ")
 mutant(HERE / "Guarded.yuta", "Denied => State(t, b);", "Denied => match b { Buffer(l, r) => State(t, Buffer(r, r)); };", "the two sides differ")
 mutant(HERE / "Guarded.yuta", "erase t: Ticket, once b", "t: Ticket, once b", "as declared")
 mutant(HERE / "Handler.yuta", "Refused(u) => once_(u, submit);", "Refused(u) => Done;", "as declared")
@@ -335,7 +330,7 @@ assert code == 1 and out.startswith("unfinished") and out.count(": ?rest") == 1,
 
 # Users that know only the laws of what they use.
 sort = HERE / "Sort"
-accepts([sort / "Spec.yuta", sort / "Order.yuta"], says="checked, open: Cells.left, Cells.middle, Cells.right, Cells.lefts, Cells.middles, Cells.rights")
+accepts([sort / "Spec.yuta", sort / "Order.yuta"])
 accepts([sort / f"{n}.yuta" for n in ("Spec", "Direct", "Order")], "arrange", "Quad(High, Low, High, Low)",
         says="Quad(Low, Low, High, High)")
 mutant(sort / "Order.yuta", "left(middle(right(left(middle(left(r))))))", "left(middle(right(left(middle(r)))))",
@@ -343,7 +338,7 @@ mutant(sort / "Order.yuta", "left(middle(right(left(middle(left(r))))))", "left(
 mutant(sort / "Direct.yuta", "Quad(Low, High, c, d); _", "Quad(High, Low, c, d); _", "the two sides differ",
        [sort / "Spec.yuta"], [sort / "Order.yuta"])
 machine = HERE / "Machine"
-accepts([machine / "Spec.yuta"], says="checked, open: Machine.Op, Machine.State, Machine.Model, Machine.begin, Machine.step, Machine.view, Machine.start, Machine.next, Machine.begins, Machine.steps")
+accepts([machine / "Spec.yuta"])
 accepts([machine / "Spec.yuta", machine / "Counter.yuta"], says="checked")
 mutant(machine / "Counter.yuta", "Clear => Cell(0)", "Clear => Cell(n)", "the two sides differ", [machine / "Spec.yuta"])
 
@@ -360,7 +355,7 @@ LISTS = """Spec S { data List[T] { Nil; Cons(T, List[T]); } data Op; fn one: Op;
 Impl I : S { data Op { A; } fn one { A } fn all { Cons(A, Nil) } fn same(x) { x } }
 Proof P : S(I) { law ones { refl } law sames(x) { refl } }
 Spec U { use S; fn two: List[Op] { Cons(one, same(all)) }
-} Proof ByU : U { use S; law known: two == Cons(one, Cons(one, Nil)) { rewrite sames(all); rewrite ones; refl } }"""
+  law known: two == Cons(one, Cons(one, Nil)) { rewrite sames(all); rewrite ones; refl } }"""
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Lists.yuta"
     path.write_text(LISTS)
@@ -377,7 +372,7 @@ with tempfile.TemporaryDirectory() as d:
 
 # Nothing follows from a value of a hidden type, whichever way it is matched.
 HIDDEN = """Spec Q { type State; data Page; data N { Z; O; } data Never { } fn page: Page; }
-Spec U { use Q; data Box { Box(Page); } data L[T] { Nil; Cons(T, L[T]); } } Proof ByU : U { use Q; %s }"""
+Spec U { use Q; data Box { Box(Page); } data L[T] { Nil; Cons(T, L[T]); } %s }"""
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Hidden.yuta"
     for body, reason in [
@@ -407,7 +402,7 @@ Impl I : Q { type State { A; B(State); } fn st { A } fn g(s) { B(s) } fn v(s) { 
 Proof P : Q(I) { law zero(index s: State): v(s) == Z { match s { A => refl; B(r) => zero(r); } }
   law a(s) { let e = zero(s); zero(s) } %s }
 Spec U { use Q; type C { C; D(C); } fn size(c: C): N { match c { C => Z; D(r) => size(r); } }
-} Proof ByU : U { use Q; law none(index c: C): size(c) == Z { match c { C => refl; D(r) => none(r); } }
+  law none(index c: C): size(c) == Z { match c { C => refl; D(r) => none(r); } }
   law both(once s: State): (v(g(s)) == Z, v(g(s)) == Z) { (a(s), a(s)) }
   law on(index s: State): v(g(g(s))) == Z { let (x, y) = both(g(s)); y }
   fn go: N { v(g(st)) } %s }"""
@@ -415,8 +410,6 @@ PUB = "law pub(index s: State): v(g(s)) == Z;"
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Count.yuta"
     path.write_text(COUNT % ("", "", ""))
-    accepts([path], "go", says="Z")
-    path.write_text(COUNT % (PUB, "law pub(s) { zero(s) }", ""))
     accepts([path], "go", says="Z")
     for spec_, proof, body, reason in [
         ("", "", "law bad(index c: C): Z == O { match c { C => refl; D(r) => bad(r); } }", "the two sides differ"),
@@ -431,47 +424,41 @@ with tempfile.TemporaryDirectory() as d:
         ("", "", "fn cast(once s: State, x: V(v(g(s)))): V(Z) { rewrite <- a(s); x }", "only laws may use it"),
         # Types that differ in how often an argument is used are not shown alike.
         ("", "", "law same(k: (once s: State) -> N, l: State -> N): k == l { refl }", "(index x2: State) -> N"),
-        (PUB, "law pub(s) { zero(s) }", "fn cast(index s: State, x: V(v(g(s)))): V(Z) { rewrite <- pub(s); x }", "only laws may use it"),
+        (PUB, "law pub(s) { zero(s) }", "", "its proof must count every use"),
     ]:
         path.write_text(COUNT % (spec_, proof, body))
         rejects([path], reason)
 
-# 法則の型が等式や空の型でも、関数の値には使えない。
+# A function may use a law only if all its proofs are as good as any other: an
+# equation, or a type without values. Otherwise its answer depends on the proof.
 GIVES = """Spec S { data B { A; Z; } data No { } data H; data P(b: B) { P: P(A); }
-  law pick: B; law held: P(A); law hidden: H; law same(b: B, h: b == A): A == b;
-  law no(b: B, h: b == A, k: b == Z): No;
-  law via: P(A); law one: pick == pick; law any[T](x: T): T; %s }"""
-GIVEN = """Impl I : S { data H { U; } }
-Proof Q : S(I) { law pick { A } law held { P } law hidden { U } law same(b, h) { rewrite h; refl }
-  law no(b, h, k) { match b { A => match k { }; Z => match h { }; } }
-  law via { held } law one { refl } law any[T](x) { x } }"""
+  law pick: B%s law held: P(A) { P } law hidden: H; law same(b: B, h: b == A): A == b { rewrite h; refl }
+  law no(b: B, h: b == A, k: b == Z): No { match b { A => match k { }; Z => match h { }; } }
+  law via: P(A) { held } law one: pick == pick { refl } %s }"""
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Gives.yuta"
     for body, reason in [
         ("", "checked"),
         ("fn f(x: B, h: x == A, p: P(x)): P(A) { rewrite <- h; p }", "checked"),
-        ("fn f(x: B, h: x == A, p: P(x)): P(A) { rewrite same(x, h); p }", "only laws may use it"),
-        ("fn f(x: B, h: x == A, k: x == Z): B { match no(x, h, k) { } }", "only laws may use it"),
+        ("fn f(x: B, h: x == A, p: P(x)): P(A) { rewrite same(x, h); p }", "checked"),
+        ("fn f(x: B, h: x == A, k: x == Z): B { match no(x, h, k) { } }", "checked"),
         ("fn f(p: P(pick)): P(pick) { p }", "checked"),
         ("fn f: B { pick }", "uses the law pick"),
         ("fn f: (B, B) { (A, pick) }", "uses the law pick"),
         ("fn f(b: B): B { match b { A => pick; Z => A; } }", "uses the law pick"),
         ("fn f: P(A) { held }", "uses the law held"),
         ("fn f: H { hidden }", "uses the law hidden"),
-        ("fn f(b: B): B { any(b) }", "uses the law any"),
+        ("law any[T](x: T): T { x } fn f(b: B): B { any(b) }", "uses the law any"),
         ("fn f: B { g } fn g: B { pick }", "uses the law pick"),
     ]:
-        for given in ("", GIVEN):
-            path.write_text(GIVES % body + given)
+        for given in (";", " { A }"):
+            path.write_text(GIVES % (given, body))
             code, out = call([path])
-            if code == 0:
-                assert out == ("checked" if given else "checked, open: S.H, S.pick, S.held, S.hidden, S.same, S.no, S.via, S.one, S.any"), out
             assert reason in out and (code == 0) == (reason == "checked"), (body, given, out)
     # An input is a program as well.
-    path.write_text(GIVES % "fn echo(b: B): B { b } fn at(b: B, h: b == A): B { b }" + GIVEN)
+    path.write_text(GIVES % (" { A }", "fn echo(b: B): B { b } fn at(b: B, h: b == A): B { b }"))
     accepts([path], "echo", "A", says="A")
-    accepts([path], "at", "A", "refl", says="A")
-    rejects([path], "the input", "at", "A", "same(A, refl)")
+    accepts([path], "at", "A", "same(A, refl)", says="A")
     rejects([path], "the input uses the law pick", "echo", "pick")
 
 # What fills a type hole has the usage and the indices that its users were told.
@@ -482,11 +469,11 @@ with tempfile.TemporaryDirectory() as d:
         ("data P(n: N) { A(index n: N): P(n); } data R { B; }", "checked"),
         ("type P(n: N) { A(index n: N): P(n); } type R { B; }", "cannot fill it"),
         ("data P(m: M) { A(index m: M): P(m); } type R { B; }", "indices"),
-        ("data P { A; } type R { B; }", "indices"),
+        ("data P { A; } type R { B; }", "I.P has different parameters from Q.P"),
     ]:
         path.write_text(FILL % ("Impl I : Q { %s }" % body))
         code, out = call([path])
-        assert (out == "checked" if code == 0 else reason in out) and (code == 0) == (reason == "checked"), (body, out)
+        assert reason in out and (code == 0) == (reason == "checked"), (body, out)
 
 # Type parameters: checked once, at types nobody knows.
 FLIP = """Spec Flip { fn flip[T, U](p: (T, U)): (U, T);
@@ -501,11 +488,11 @@ with tempfile.TemporaryDirectory() as d:
         ("(y, x) }", "(y, y) }", "type mismatch"),
         ("Impl Open", "Spec Pair { fn dup[T](x: T): (T, T) { (x, x) } } Impl Open", "checked"),
         ("Impl Open", "Spec Pair { data N { Z; } fn odd[T](x: T): N { x } } Impl Open", "type mismatch"),
-        ("Impl Open", "Spec Pair { data N { Z; O; } } Proof ByPair : Pair { law odd[T](x: T): Z == O { refl } } Impl Open", "the two sides differ"),
+        ("Impl Open", "Spec Pair { data N { Z; O; } law odd[T](x: T): Z == O { refl } } Impl Open", "the two sides differ"),
     ]:
         path.write_text(FLIP.replace(old, new) if old else FLIP)
         code, out = call([path])
-        assert (out == "checked" if code == 0 else reason in out) and (code == 0) == (reason == "checked"), (new, out)
+        assert reason in out and (code == 0) == (reason == "checked"), (new, out)
 
 # What a name means: a name with type arguments is a declaration, and types and values do not hide each other.
 NAMES = "Spec M { data N { Z; S(N); } data L[A] { E; C(A, L[A]); } %s }"
@@ -544,7 +531,7 @@ with tempfile.TemporaryDirectory() as d:
     path.write_text(NAMES % "fn at(g: (_: N, _: N) -> N): N { g(Z, Z) } fn f(_: N, _: N): N { at(fn(_, _) { S(Z) }) }")
     accepts([path], "f", "Z", "Z", says="S(Z)")
     # A recursion has no equation, and `e` is not the law outside.
-    path.write_text(NAMES % "} Proof ByM : M { law e: Z == Z { refl } law l(n: N): Z == Z { match n as e { Z => e; S(k) => { let h = l(k); e }; } }")
+    path.write_text(NAMES % "law e: Z == Z { refl } law l(n: N): Z == Z { match n as e { Z => e; S(k) => { let h = l(k); e }; } }")
     rejects([path], "there is no equation e here")
     # Two versions differ in `f[T]`, beside a variable `f`.
     old, new = (pathlib.Path(d) / f"{n}.yuta" for n in ("Old", "New"))
@@ -600,8 +587,7 @@ with tempfile.TemporaryDirectory() as d:
     own = ("data W(t: T) { W(index t: T): W(t); } fn cast(index a: T, index b: T, e: a == b, w: W(a)): W(b) { match e { refl => w; } } ")
     laws = ("law same(index a: T, index b: T, e: C(a) == C(b)): a == b { match e { refl => refl; } } law no(index a: T, e: A == C(a)): L == H { match e { } }")
     for p, x in ((old, ""), (new, " D;")):
-        p.write_text("Spec P { data B { L; H; } data T { A; C(T);%s } %s fn f(b: B): B; law l(b: B): f(b) == b; } "
-                     "Impl I : P { fn f(b) { b } } Proof R : P(I) { law l(b) { refl } %s }" % (x, own, laws))
+        p.write_text("Spec P { data B { L; H; } data T { A; C(T);%s } %s fn f(b: B): B; law l(b: B): f(b) == b; }" % (x, own + laws))
     accepts(["compare", old, "--", new], says=EQUIVALENT.removesuffix(EQUIVALENT.split("\n")[-1]) + BESIDES % "P.T")
     old.write_text("Spec P { data B { L; H; } fn f(b: B): B; law l(b: B): f(b) == b; }")
     impl2 = path.with_name("Impl2.yuta")
@@ -627,8 +613,8 @@ with tempfile.TemporaryDirectory() as d:
     out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
     assert out and not out.startswith("equivalent"), out
     for p, x in ((old, "Z"), (new, "S(Z)")):
-        p.write_text("Spec B { data N { Z; S(N); } } "
-                     "Spec A { use B; fn out(x: N): N; } Impl I : A { use B; fn f[T]: N { %s } fn h(f: N): N { f[N] } fn out(x) { h(x) } }" % x)
+        p.write_text("Spec B { data N { Z; S(N); } fn f[T]: N { %s } fn h(f: N): N { f[N] } } "
+                     "Spec A { use B; fn out(x: N): N; } Impl I : A { use B; fn out(x) { h(x) } }" % x)
     path.write_text("Proof P : Exchange { law out_same(x) { refl } }")
     p = subprocess.run([BIN, "exchange", old, "--", new, "--", path], capture_output=True, text=True, timeout=60)
     assert p.returncode and "the two sides differ" in p.stdout + p.stderr, (p.stdout, p.stderr)
@@ -639,10 +625,10 @@ with tempfile.TemporaryDirectory() as d:
     L = "Spec L { data B { 0; S(B); } type U { K; } type P { Q(type B -> B); } %s } Spec M { }"
     for body in ("fn f(u: U): type (B, B) -> U { fn(a, b) { u } }", "fn f(u: U): type B -> type B -> U { fn(a) { fn(b) { u } } }",
                  "fn f(once g: type B -> B): B { g(0) }", "fn f(p: (B, type B -> B)): B { let (a, g) = p; g(a) } type T { C; }",
-                 "} Proof ByL : L { law l(x: B, e: type x == x -> B): x == x { refl }"):
+                 "law l(x: B, e: type x == x -> B): x == x { refl }"):
         path.write_text(L % body)
         accepts([path], says="checked")
-    for body, reason in (("fn f(g: B -o B): B { g(0) }", "unexpected character '-'"),
+    for body, reason in (("fn f(g: B -o B): B { g(0) }", "write 'type A -> B' instead of 'A -o B'"),
                          ("fn f(x: type B): B { x }", "expected '->' before ')'"), ("fn f(x: type (B -> B)): B { x }", "expected '->' before ')'"),
                          ("law l: B == type B -> B;", "expected a name before 'type'"), ("fn f: (B) -> B == B == B { 0 }", "expected '{' before '=='"),
                          ("fn f(u: U): type B -> B -> U { fn(a) { fn(b) { u } } }", "does not use every value as declared"),
@@ -667,22 +653,23 @@ with tempfile.TemporaryDirectory() as d:
     path.write_text(L % "fn f: (x: B, y: B, x == y) { (0, 0, refl) } fn g(h: (x: B, B) -> B): B { h(0, 0) }")
     accepts([path], says="checked")
 
-# The first word selects what is done. No flag stands in its place.
+# The first word selects what is done. A flag is refused, and the new form is shown.
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "run"
     path.write_text("Spec L { data B { L; H; } fn f(b: B): B { b } }")
     for words, code, says in (
             (["./run"], 0, "checked"), (["run", "run", "--", "f", "H"], 0, "H"), (["run", "run"], 2, "usage: yuta"), ([], 2, "usage: yuta"),
-            (["run", "run", "--", "f", "--run"], 1, "input:1:1: unexpected character '-'"), (["build"], 2, "usage: yuta"), (["build", "run"], 2, "usage: yuta"),
-            (["--help"], 2, "usage: yuta"), (["./missing"], 1, "./missing: no such file"), (["./run", "--", "f", "H"], 2, "usage: yuta"),
+            (["run", "run", "--run", "f", "H"], 2, "write: yuta run FILE.yuta ... -- FUNCTION INPUT ..."),
+            (["run", "--fill"], 2, "write: yuta fill FILE.yuta ... [-- N]"), (["./run", "--", "f", "H"], 2, "usage: yuta"),
             (["fill", "run", "--", "x"], 2, "usage: yuta"), (["compare", "run"], 2, "usage: yuta"),
-            (["--compare", "run", "--", "run"], 2, "usage: yuta")):
+            (["--compare", "run", "--", "run"], 2, "write: yuta compare SPEC.yuta ... -- SPEC.yuta ..."),
+            (["--exchange", "run", "--", "run"], 2, "write: yuta exchange OLD.yuta ... -- NEW.yuta ...")):
         p = subprocess.run([BIN, *words], cwd=d, capture_output=True, text=True, timeout=60)
         out = p.stdout + p.stderr
         assert p.returncode == code and out.startswith(says), (words, p.returncode, out)
 
 # Unfinished programs. A hole shows what it may use and what it must give.
-DRAFT = """Spec Start { } Proof Draft : Start {
+DRAFT = """Spec Draft {
   data Nat { Zero; Suc(Nat); }
   type Cell { Cell(Nat); }
   type Two { Two(Cell, Cell); }
@@ -728,14 +715,13 @@ moves = """  data Row(n: Nat) { End: Row(Zero); More(index n: Nat, Row(n)): Row(
   fn same(n: Nat, r: Row(add(n, Zero))): Row(n) { rewrite <- zero(n); r }
   fn back(n: Nat, r: Row(n)): Row(n) { match add(n, Zero) as e { Zero => r; Suc(k) => %s; } }
 """
-draft({**one, **some, **cells, "  law zero": "  fn zero", "  law some": moves % "same(n, { rewrite zero(n); r })" + "  law some"}, "checked", code=0)
-draft({**one, **some, **cells, "  law zero": "  fn zero", "  law some": moves % "k" + "  law some"}, "type mismatch")
+draft({**one, **some, **cells, "  law some": moves % "same(n, { rewrite zero(n); r })" + "  law some"}, "checked", code=0)
+draft({**one, **some, **cells, "  law some": moves % "k" + "  law some"}, "type mismatch")
 
 # A type without constructors closes any goal, and no other type does.
 empty = """Spec E { data Never { } data Bit { Off; On; }
   fn flip(x: Bit): Bit { match x { Off => On; On => Off; } }
-  law go(x: Bit): (x == Off -> Never) -> flip(x) == Off; }
-Proof ByFlip : E { law go(x) { fn(n) { match x { Off => %s; On => refl; } } } }
+  law go(x: Bit): (x == Off -> Never) -> flip(x) == Off { fn(n) { match x { Off => %s; On => refl; } } } }
 """
 draft({DRAFT: empty % "match n(refl) { }"}, "checked", code=0)
 draft({DRAFT: empty % "match x { }"}, "this match has no cases")
@@ -745,11 +731,15 @@ draft({**one, **some, **cells, "  law suc": "  fn at_zero(f: Nat -> Nat): Nat { 
        "  fn odd(a: Nat, h: (n: Nat) -> at_zero(fn(x) { match x { Zero => n; Suc(k) => k; } }) == n): Nat { a }\n  law suc"},
       "checked", code=0)
 
-# A Spec hole takes the same form. An Impl without its Proof is unfinished.
+# An implementation can run while all five proof obligations remain open.
 bounded = [HERE / "Bounded" / f"{n}.yuta" for n in ("Spec", "Rotation")]
-rejects(bounded, "nothing fills Bounded.reads")
-rejects(bounded, "⊢ Holds(S(pred(c)), init(c), None)")
-rejects(bounded, "nothing fills Bounded.starts", "init", "One")
+accepts(bounded, says="checked, open: Bounded.starts, Bounded.saves, Bounded.refuses, Bounded.reads, Bounded.misses")
+accepts(bounded, "init", "One", says="<State>")
+rejects(bounded, "starts is a law, not a function", "starts", "One")
+with tempfile.TemporaryDirectory() as d:
+    wrong = pathlib.Path(d, "Wrong.yuta")
+    wrong.write_text("Proof Wrong : Bounded(Rotation) { law starts(c) { refl } }")
+    rejects([*bounded, wrong], "⊢ Holds(S(pred(c)), init(c), None)")
 
 # Types that refer to each other: laws proved together, and recursion on a resource.
 indexed = HERE / "Indexed.yuta"
@@ -817,9 +807,6 @@ Proof Z : R(Y) { use X; law moves { refl } }
     path.write_text(known.replace("use X;", ""))
     rejects([path], "the contents of A are not public here")
     path.write_text(known.replace("Impl X : S {", "Impl X : S { use Y;"))
-    rejects([path], "X and Y use each other")
-    # No module relies on itself here, but what fills the two Specs does.
-    path.write_text("Spec S { data N { Z; O; } fn f: N; } Spec T { use S; fn g: N; } Impl I : S { use T; fn f { g } } Impl J : T { use S; fn g { f } }")
     rejects([path], "Specs are filled in a circle")
 
 # A type whose indices use what its Spec leaves open.

@@ -1,0 +1,13 @@
+Library Split {
+  use Mini;
+  fn name(p: (h: Id, State(h))): Id { match p { (h,s) => match close(h,s) { Done => h; }; } }
+  fn dispose(p: (h: Id, State(h))): Unit { match p { (h,s) => close(h,s); } }
+  law ended(c:N): dispose(init(c)) == Done { match dispose(init(c)) { Done => refl; } }
+  fn project(p: (h: Id, State(h))): type (e: dispose(p) == Done) -> State(name(p)) {
+    match p { (h,s) => fn(e) { rewrite e; s }; }
+  }
+  fn extract(c: N): State(name(init(c))) { project(init(c))(ended(c)) }
+  fn cross(c: N): Unit {
+    free(name(init(c)), extract(c), take(name(init(c)), extract(c)))
+  }
+}

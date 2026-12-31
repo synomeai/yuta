@@ -1,8 +1,0 @@
-Spec Direct {
-  use Mini;
-  fn cross(c: N, d: N): Unit {
-    let (h, s) = init(c);
-    let (j, t) = init(d);
-    free(j, t, take(h, s))
-  }
-}

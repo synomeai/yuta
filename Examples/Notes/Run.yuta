@@ -1,11 +1,6 @@
 Spec Demo {
   use Protocol; use Notes;
   // Retry a login. A late answer comes before the new OK.
-  fn demo(a: Answer, b: Word): (Turn, Turn, Turn, Turn, Turn, Turn);
-}
-
-Impl DemoOps : Demo {
-  use Protocol; use Notes;
   fn demo(a: Answer, b: Word): (Turn, Turn, Turn, Turn, Turn, Turn) {
     let first = More(Start, Login(Ann, A(End)));
     let retry = More(first, Login(Ann, B(End)));

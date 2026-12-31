@@ -6,42 +6,14 @@ Spec Lookahead {
   // Enough steps for a text of this length, `cost(ss)` more to read `ss`.
   fn budget(ts: Tokens): Nat { match ts { End => 0; Next(k, r) => add(S(spare), budget(r)); } }
 
-  law join_twice(a: Tokens, b: Tokens, c: Tokens): join(join(a, b), c) == join(a, join(b, c));
-  law join_end(a: Tokens): join(a, End) == a;
-
-  // Yes and No.
-  law both_left(a: Answer, b: Answer, e: both(a, b) == Yes): a == Yes;
-  law both_right(a: Answer, b: Answer, e: both(a, b) == Yes): b == Yes;
-  law implied(a: Answer, b: Answer, e: implies(a, b) == Yes, f: a == Yes): b == Yes;
-  law only_after(a: Answer): both(implies(either(a, No), a), Yes) == Yes;
-  law picked(x: Name, i: Nat, k: Kind, p: Symbols, e: way(ways(x), i) == By(p), f: comes(p, x, k) == Yes): pick(x, k) == i;
-  law follow_on(x: Name, i: Nat, k: Kind, p: Symbols, e: way(ways(x), i) == By(p)): covered(p, x, k) == Yes;
-
-  // The next token is one that the symbols can begin with, or there is none and they can be empty.
-  fn seen(ts: Tokens, ss: Symbols): Answer { match ts { End => all_empty(ss); Next(k, r) => opens(ss, kind(k)); } }
-  law arrives(t: Tree, ss: Symbols, x: Name, rest: Tokens, e: follows(t, ss) == Yes, g: after(x, first(rest)) == Yes):
-      comes(ss, x, first(join(show(t), rest))) == Yes;
-
-  // Numbers.
-  law add_twice(a: Nat, b: Nat, c: Nat): add(add(a, b), c) == add(a, add(b, c));
-  law add_swap(a: Nat, b: Nat, c: Nat): add(a, add(b, c)) == add(b, add(a, c));
-  law upto_same(a: Nat): upto(a, a) == Yes;
-
-  // A tree is not too large for its text.
-  fn steps(t: Tree): Nat {
-    match t { Done => 1; Leaf(k, r) => S(steps(r)); Node(i, c, r) => S(add(steps(c), steps(r))); }
-  }
-  law enough(t: Tree, ss: Symbols, e: follows(t, ss) == Yes): (d: Nat, add(budget(show(t)), cost(ss)) == add(steps(t), d));
-}
-
-Proof LookaheadLaws : Lookahead {
-  use Grammar; use Sets;
   law join_twice(a: Tokens, b: Tokens, c: Tokens): join(join(a, b), c) == join(a, join(b, c)) {
     match a { End => refl; Next(k, r) => rewrite join_twice(r, b, c); refl; }
   }
   law join_end(a: Tokens): join(a, End) == a {
     match a { End => refl; Next(k, r) => rewrite join_end(r); refl; }
   }
+
+  // Yes and No.
   law both_left(a: Answer, b: Answer, e: both(a, b) == Yes): a == Yes { match a { Yes => refl; No => match e { }; } }
   law both_right(a: Answer, b: Answer, e: both(a, b) == Yes): b == Yes { match a { Yes => e; No => match e { }; } }
   law either_right(a: Answer): either(a, Yes) == Yes { match a { Yes => refl; No => refl; } }
@@ -115,6 +87,9 @@ Proof LookaheadLaws : Lookahead {
     let (a, b, c, d, g) = facts(x, i, end, p, e);
     g
   }
+
+  // The next token is one that the symbols can begin with, or there is none and they can be empty.
+  fn seen(ts: Tokens, ss: Symbols): Answer { match ts { End => all_empty(ss); Next(k, r) => opens(ss, kind(k)); } }
   law sees(t: Tree, ss: Symbols, e: follows(t, ss) == Yes): seen(show(t), ss) == Yes {
     match t {
       Done => match ss { None => refl; Then(y, q) => match e { }; };
@@ -154,6 +129,8 @@ Proof LookaheadLaws : Lookahead {
       Next(k, r) => { rewrite a; either_right(both(all_empty(ss), after(x, kind(k)))) };
     }
   }
+
+  // Numbers.
   law add_twice(a: Nat, b: Nat, c: Nat): add(add(a, b), c) == add(a, add(b, c)) {
     match a { 0 => refl; S(k) => rewrite add_twice(k, b, c); refl; }
   }
@@ -189,6 +166,11 @@ Proof LookaheadLaws : Lookahead {
       0 => (b, refl);
       S(k) => match b { 0 => match e { }; S(l) => { let (d, g) = upto_split(k, l, e); (d, { rewrite g; refl }) }; };
     }
+  }
+
+  // A tree is not too large for its text.
+  fn steps(t: Tree): Nat {
+    match t { Done => 1; Leaf(k, r) => S(steps(r)); Node(i, c, r) => S(add(steps(c), steps(r))); }
   }
   law budget_join(a: Tokens, b: Tokens): budget(join(a, b)) == add(budget(a), budget(b)) {
     match a {

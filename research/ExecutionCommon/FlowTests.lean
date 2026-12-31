@@ -1,7 +1,7 @@
 import Flow
 import ArenaTests
 namespace Arena.Flow.Tests
-open UK2 Yuta.Memory Generate Generate.Tests Arena.Tests
+open Yuta.Term Yuta.Memory Generate Generate.Tests Arena.Tests
 
 def both (k : Surface.Kernel) (t ty : Expr) := do
   let r ← Residual.compile k t ty

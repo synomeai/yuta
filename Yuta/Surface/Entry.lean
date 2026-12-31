@@ -1,5 +1,5 @@
 import Yuta.Surface.Kernel
-import Yuta.Kernel.UK3.Signature
+import Yuta.Kernel.Signature
 
 /-! The entry of a name stays the entry of that name. The kernel counts its
 entries from the newest one, so a term that was written before is moved when an
@@ -7,7 +7,7 @@ entry is added (`Kernel.entryExtend`), and stays as it is when a family is
 added (`Kernel.entryPush`). Nothing else in it changes: writing
 commutes with moving (`writeMove`). -/
 namespace Surface
-open UK2 UK2.Expr UK3
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
 
 mutual
 /-- `t` stands under `n` binders, and every name in it, also of a family, is one of `P`. -/
@@ -210,13 +210,16 @@ theorem entryExtend {d e : Kernel} (t : d.Tidy) {name i} (f : Kernel → Kernel)
   obtain ⟨m,q,made⟩ := Option.bind_eq_some_iff.mp made
   cases made
   have items : m.items = i::d.module.items := by
-    unfold OneContext.Module.push at q
+    unfold Yuta.Admission.Module.push at q
     split at q <;> cases q
     rfl
   obtain ⟨a,b,c⟩ := keeps {d with module := m, level := d.level.insert name d.module.items.length}
   have mv := extendMoves (e := f {d with module := m, level := d.level.insert name d.module.items.length}) t new a (b.trans items) c
   rw [← runShift 1]
   exact entryMove t mv h
+
+theorem tidyEmpty : ({log := .nil, module := .empty} : Kernel).Tidy :=
+  ⟨fun k l h => by simp at h,fun k f h => by simp at h⟩
 
 /-- Adding an entry keeps the lists right. -/
 theorem tidyExtend {d e : Kernel} (t : d.Tidy) {name i} (level : e.level = d.level.insert name d.module.items.length)

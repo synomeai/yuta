@@ -6,7 +6,7 @@ Lean 4.37.1 で検証。リポジトリのルートで以下を実行する。
 bash research/MemoryReuse/verify-complete.sh
 ```
 
-依存する Yuta.Surface.Memory をビルドし、追加モジュールを一時ディレクトリで検査する。Audit.lean は 27 モジュールの安全な宣言について依存公理を再帰的に調べる。許容するのは propext、Classical.choice、Quot.sound。通常の CLI と既定ビルドには組み込んでいない。
+research.Memory.Acceptance から再利用の各証明までを Lake で検査する。Audit.lean は 27 モジュールの安全な宣言について依存公理を再帰的に調べる。許容するのは propext、Classical.choice、Quot.sound。通常の CLI と既定ビルドには組み込んでいない。
 
 ## 前提の監査
 

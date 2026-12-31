@@ -1,0 +1,11 @@
+Spec Clash {
+  data Never { }
+  data A;
+  fn a: A;
+  law deny(x: A): Never;
+}
+
+Spec Client {
+  use Clash;
+  law impossible: Never { deny(a) }
+}

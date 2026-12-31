@@ -1,4 +1,4 @@
-import Renew
+import research.MemoryReuse.Renew
 namespace Yuta.Memory.Sized
 open Model
 open YutaUsage (Mode)

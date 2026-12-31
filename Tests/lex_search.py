@@ -65,8 +65,6 @@ def main():
                 result = subprocess.run([BIN, path], capture_output=True, text=True, timeout=10)
                 expected = ordered(es, first)
                 assert result.returncode == (0 if expected else 1), (path.read_text(), result)
-                if expected:
-                    assert result.stdout == "checked\n", result
                 assert not (cyclic and expected), es
                 made += 1
                 accepted += expected

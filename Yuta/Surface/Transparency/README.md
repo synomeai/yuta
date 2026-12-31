@@ -4,15 +4,15 @@
 
 ## 核の定理
 
-[Conversion.lean](../../Kernel/OneContext/Conversion.lean) の `OneContext.Many.joinOpen` に同じ本文と二つの引数を渡す。
+[Conversion.lean](../../Kernel/RelationalConversion.lean) の `Yuta.Admission.Many.joinOpen` に同じ本文と二つの引数を渡す。
 
 ```lean
 example {x y : Expr} (eq : Join x y) (c : Expr) :
-    Join (UK2.subst [x] c) (UK2.subst [y] c) :=
+    Join (Yuta.Term.subst [x] c) (Yuta.Term.subst [y] c) :=
   joinOpen (.refl c) eq
 ```
 
-`Join` は共通の簡約先が存在することを表す。本文にも依存する結果型にも同じ証明を使える。型付けの保存には `Param.applyOne`、一般の同時置換には `Param.substitution` と `Param.Meet.inst` を使う。
+`Join` は共通の簡約先が存在することを表す。本文にも依存する結果型にも同じ証明を使える。型付けの保存には `Yuta.Typing.applyOne`、一般の同時置換には `Yuta.Typing.substitution` と `Yuta.Typing.Meet.inst` を使う。
 
 [OpenTransparency.lean](OpenTransparency.lean) は核で観測を比較する場合を扱う。
 

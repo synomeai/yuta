@@ -10,7 +10,7 @@ private def program (src : String) : Err World := do
   let all ← parse "names" src
   return (release (← certify build all)).world
 
-private def code (src : String) : Err UK2.Expr := do
+private def code (src : String) : Err Yuta.Term.Expr := do
   let w ← program ("Spec A { data N { Z; S(N); } " ++ src ++ " }")
   let some e := w.env.globals.find? (·.name == "A.f") | throw "missing f"
   let .definition t := e.source | throw "no body"

@@ -1,0 +1,40 @@
+Spec Sealed {
+  data Name { Zero; Next(Name); }
+  data Bit { Off; On; }
+  data Ref(r: Name);
+  type Owner(r: Name);
+  type Open { Live(index r: Name, Owner(r), Ref(r)); }
+  data Unit { Done; }
+  fn create(x: Bit): Open;
+  fn finish(index r: Name, s: Owner(r), i: Ref(r)): Bit;
+  fn close(index r: Name, s: Owner(r)): Unit;
+  fn store(index r: Name, s: Owner(r), i: Ref(r), x: Bit): Owner(r);
+  law readBack(r: Name, once s: Owner(r), i: Ref(r), x: Bit):
+    finish(r,store(r,s,i,x),i) == x;
+}
+Impl One : Sealed {
+  data Ref(r: Name) { Handle(index r: Name): Ref(r); }
+  type Owner(r: Name) { Slot(index r: Name, Bit): Owner(r); }
+  fn create(x) { Live(Zero,Slot(Zero,x),Handle(Zero)) }
+  fn finish(r,s,i) { match s { Slot(t,b) => b; } }
+  fn close(r,s) { match s { Slot(t,b) => Done; } }
+  fn store(r,s,i,x) { match s { Slot(t,b) => Slot(t,x); } }
+}
+Proof Valid : Sealed(One) {
+  law readBack(r,s,i,x) { match s { Slot(t,b) => refl; } }
+}
+Library UseSealed {
+  use Sealed;
+  fn sample(x: Bit, y: Bit): Bit {
+    match create(x) { Live(r,s,i) => finish(r,store(r,s,i,y),i); }
+  }
+  // A handle may escape without any authority to dereference it.
+  data Saved { Remember(index r: Name, Ref(r)); }
+  fn save(x: Bit): Saved {
+    match create(x) { Live(r,s,i) => match close(r,s) { Done => Remember(r,i); }; }
+  }
+  fn discard(old: Saved, y: Bit): Bit {
+    match old { Remember(r,i) => match create(y) { Live(t,b,j) => finish(t,b,j); }; }
+  }
+  fn reopen(x: Bit, y: Bit): Bit { discard(save(x),y) }
+}

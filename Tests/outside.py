@@ -25,8 +25,9 @@ def real():
             steps = 2 * -(-size // chunk) + 2      # the reads and writes, the end, the commit
             cases = [()] + [("--fault", k, i) for k in ("fail", "half", "lost-done", "lost-not", "stuck") for i in range(steps)]
             for case in cases:
+                machine = ["--proved"] if n % 2 else []
                 src.write_bytes(data); dst.write_bytes(b"old")
-                code, out, err = host("--model", *case, "--chunk", chunk, "--from", src, "--to", dst, *copy)
+                code, out, err = host(*machine, "--model", *case, "--chunk", chunk, "--from", src, "--to", dst, *copy)
                 got = dst.read_bytes()
                 if "stuck" in case:
                     # `World` has no answer for this, so there is no number of the tool.
@@ -37,7 +38,7 @@ def real():
                 ok &= code in (0, 1, 2) and [got == data, got == b"old", got in (data, b"old")][code]
                 ok &= bool(case) or code == 0
                 n += 1
-                if not ok: sys.exit(f"WRONG {size} {chunk} {case}: {code} {err}")
+                if not ok: sys.exit(f"WRONG {size} {chunk} {machine} {case}: {code} {err}")
         # onto itself, a missing directory, and a part left by somebody else
         src.write_bytes(b"same")
         assert host("--from", src, "--to", src, *copy)[0] == 0 and src.read_bytes() == b"same"
@@ -90,8 +91,9 @@ def fits():
         p = pathlib.Path(d) / "T.yuta"
         for name, (source, code, why) in cases.items():
             p.write_text(source)
-            got = host(p, input=b"")
-            assert got[0] == code and why in got[2], (name, got)
+            for machine in ([], ["--proved"]):
+                got = host(*machine, p, input=b"")
+                assert got[0] == code and why in got[2], (name, got)
     print(f"tools that fit or not: {len(cases)}, as expected")
 
 def histories(changes, depth=4):

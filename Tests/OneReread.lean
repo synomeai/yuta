@@ -4,7 +4,7 @@ import Yuta.Surface.Reread
 must be noticed by reading the source again, even where the kernel would
 accept the changed term. -/
 namespace Tests.OneReread
-open UK2 UK2.Expr Surface
+open Yuta.Term Yuta.Term.Expr Surface
 
 /-- All terms that differ from `t` in one place that can matter: another
 constructor, variable or function, or two exchanged branches or fields.
@@ -34,10 +34,10 @@ partial def changes (w : World) (n : Nat) (t : Expr) : List Expr :=
   | .elim k r m bs x => list bs (.elim k r m · x) ++ swaps bs (.elim k r m · x) ++ (changes w n x).map (.elim k r m bs)
   | _ => []
 
-def load (paths : List String) : IO (List Module × World) := do
-  let mut all : List Module := []
+def load (paths : List String) : IO (List Spec × World) := do
+  let mut all : List Spec := []
   for p in paths do all := all ++ (← IO.ofExcept (parse p (← IO.FS.readFile s!"Examples/{p}.yuta")))
-  let {world := w, ..} ← IO.ofExcept (build all)
+  let w ← IO.ofExcept (build all)
   -- The numbers written out, which is what the reader compares.
   all ← IO.ofExcept (w.written all)
   IO.ofExcept (Reread.compare all w)
@@ -54,21 +54,21 @@ def spread (most : Nat) (xs : List α) : List α :=
   let step := xs.length / most + 1
   xs.zipIdx.filterMap fun (x,i) => if i % step == 0 then some x else none
 
-def trial (name : String) (all : List Module) (w : World) (r : Tally) : Tally :=
+def trial (name : String) (all : List Spec) (w : World) (r : Tally) : Tally :=
   if (Reread.compare all w).isOk then {r with missed := name :: r.missed} else {r with noticed := r.noticed+1}
 
 /-- Calls that reach every case of a function that has an impossible one. A
 change in the impossible case cannot be noticed, and never matters. -/
 def reached : List (String × List (List String)) :=
-  [("LocalOps.pred",[["S(0)","0","refl"],["S(S(0))","S(0)","refl"],
+  [("Local.pred",[["S(0)","0","refl"],["S(S(0))","S(0)","refl"],
     ["S(S(S(0)))","S(S(0))","refl"]]),
-   ("PairsOps.read",[["Empty","0"],["Bind(Two(Unit, Unit), Empty)","0"],["Bind(Unit, Bind(Shut(Empty), Empty))","S(0)"]]),
-   ("LargeOps.head[Large.Nat]",[["Cons(0, Nil)","refl"],["Cons(S(0), Cons(0, Nil))","refl"]]),
+   ("Pairs.read",[["Empty","0"],["Bind(Two(Unit, Unit), Empty)","0"],["Bind(Unit, Bind(Shut(Empty), Empty))","S(0)"]]),
+   ("Large.head[Large.Nat]",[["Cons(0, Nil)","refl"],["Cons(S(0), Cons(0, Nil))","refl"]]),
    ("Large.join[Large.Rose[Large.Nat]]",[["Nil","Cons(Node(0, Nil), Nil)"],
     ["Cons(Node(0, Nil), Cons(Node(S(0), Nil), Nil))","Cons(Node(0, Cons(Node(0, Nil), Nil)), Nil)"]]),
-   ("LargeOps.open",[["End","Ticket(0)"],["And(Leaf(Ticket(0)), End)","Ticket(S(0))"],
+   ("Large.open",[["End","Ticket(0)"],["And(Leaf(Ticket(0)), End)","Ticket(S(0))"],
     ["And(Fork(And(Leaf(Ticket(S(0))), End)), And(Leaf(Ticket(0)), End))","Ticket(0)"]]),
-   ("IndexedOps.zip[Indexed.Nat, Indexed.Bit]",[["0","None","None"],
+   ("Indexed.zip[Indexed.Nat, Indexed.Bit]",[["0","None","None"],
     ["S(0)","More(0, S(0), None)","More(0, On, None)"],
     ["S(S(0))","More(S(0), 0, More(0, S(0), None))","More(S(0), On, More(0, Off, None))"]])]
 
@@ -105,7 +105,6 @@ def suite (paths : List String) (most : Nat) : IO Tally := do
       let globals := w.env.globals.map fun g => if g.name == k then {g with binding := {g.binding with ty := t}} else g
       r := trial s!"{k}: {repr t}" all {w with
         env := {w.env with globals}
-        bySource := ⟨_,rfl⟩
         fns := w.fns.map fun (j,(e : FnEntry)) => (j,if j == k then {e with state := .done {f with ty := t}} else e)} r
     r := trial s!"{k} unchecked" all {w with env := {w.env with globals := w.env.globals.filter (·.name != k)}} r
   for (k,info,f) in w.env.families do
@@ -126,21 +125,7 @@ def suite (paths : List String) (most : Nat) : IO Tally := do
       r := trial s!"{k} trivial" all (put {f with rows := [{row with result := row.result.set last (.var 1)}]}) r
   return r
 
-/-- 展開器を通さず、同じ大域名を数える項と数えない項から直接参照する。 -/
-private def lawMode : IO Unit := do
-  let spec := "Spec S { data B { T; } law eq: T == T; }"
-  for (src,k) in [(spec,"S.eq"), (spec ++ " Proof P : S { law eq { refl } }","P.eq")] do
-    let ms ← IO.ofExcept (parse "law" src)
-    let b ← IO.ofExcept (build ms)
-    IO.ofExcept (Reread.everything ms b)
-    let env := b.world.env
-    let some e := env.globals.find? (·.name == k) | throw (IO.userError k)
-    let push := fun mode => env.kernel.push (.const "test" ⟨mode,e.binding.ty⟩ (some (.global k)))
-    unless (push .index).isSome && (push reuse).isNone && !env.kernel.accepts (.global k) e.binding.ty do
-      throw (IO.userError s!"kernel usage of {k}")
-
 def main : IO Unit := do
-  lawMode
   let work ← [(["Lex"],1000),(["Words"],12),(["Laws"],6),(["Count"],12),(["Local"],60),(["Nest"],12),(["Large"],12),(["Deep"],12),(["Indexed"],12),(["Box/Spec","Box/Twice","Box/Client"],12),(["Compiler"],12),(["Desk"],12),(["Frame/Spec","Frame/Direct"],12),
     (["Loans/Spec","Loans/Slips","Loans/Promises"],2),(["Queue/Spec","Queue/Chain","Queue/Client"],12),
     (["Machine/Spec","Machine/Counter"],12),(["Policy/Spec","Policy/Recent"],12),(["Guarded"],12),(["Shelf"],6),(["Pairs"],12),

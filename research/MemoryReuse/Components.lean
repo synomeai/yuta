@@ -1,7 +1,7 @@
-import Complete
-import LinkedOwnership
+import research.MemoryReuse.Complete
+import research.MemoryReuse.LinkedOwnership
 namespace Yuta.Memory.Complete
-open UK2 OneContext
+open Yuta.Term Yuta.Admission
 open Surface (Kernel)
 theorem components {p out : Kernel} {f g t A}
     (path : Link.Chain p out f g) (whole : Whole out.module.items) (ok : p.accepts t A = true) :

@@ -1,0 +1,43 @@
+Spec Arena {
+  data N { 0; S(N) = 1; }
+  data Bit { Off; On; }
+  data Unit { Done; }
+  type Region(r: N, n: N);
+  data Ref(r: N, n: N) {
+    Here(index r: N, index n: N): Ref(r, S(n));
+    Older(index r: N, index n: N, Ref(r, n)): Ref(r, S(n));
+  }
+  type Opened { Ready(index r: N, Region(r, 0)); }
+  type Grant(r: N, n: N) { Got(index r: N, index n: N, Region(r,S(n)), Ref(r,S(n))): Grant(r,n); }
+  type Reply(r: N, n: N) { Back(index r: N, index n: N, Region(r,n), Bit): Reply(r,n); }
+  fn start: Opened;
+  fn alloc(index r: N, index n: N, once s: Region(r,n), x: Bit): Grant(r,n);
+  fn read(index r: N, index n: N, once s: Region(r,n), i: Ref(r,n)): Reply(r,n);
+  fn write(index r: N, index n: N, once s: Region(r,n), i: Ref(r,n), x: Bit): Region(r,n);
+  fn close(index r: N, index n: N, once s: Region(r,n)): Unit;
+  fn see(index r: N, index n: N, once s: Region(r,n), i: Ref(r,n)): Bit;
+  fn push(index r: N, index n: N, once s: Region(r,n), x: Bit): Region(r,S(n));
+  fn effect(index r: N, index n: N, i: Ref(r,n), j: Ref(r,n), x: Bit, old: Bit): Bit {
+    match i {
+      Here(a,k) => match j { Here(b,m) => x; Older(b,m,w) => old; };
+      Older(a,k,u) => match j { Here(b,m) => old; Older(b,m,w) => effect(a,k,u,w,x,old); };
+    }
+  }
+  law frame(r: N, n: N, once s: Region(r,n), i: Ref(r,n), j: Ref(r,n), x: Bit):
+    see(r,n,write(r,n,s,i,x),j) == effect(r,n,i,j,x,see(r,n,s,j));
+  law allocated(r: N, n: N, once s: Region(r,n), x: Bit):
+    alloc(r,n,s,x) == Got(r,n,push(r,n,s,x), Here(r,n));
+  law newest(r: N, n: N, once s: Region(r,n), x: Bit):
+    see(r,S(n),push(r,n,s,x),Here(r,n)) == x;
+  law preserved(r: N, n: N, once s: Region(r,n), x: Bit, i: Ref(r,n)):
+    see(r,S(n),push(r,n,s,x),Older(r,n,i)) == see(r,n,s,i);
+  data Returned(r: N, n: N, s: Region(r,n), x: Bit, q: Reply(r,n)) {
+    Same(index r: N, index n: N, index s: Region(r,n), index x: Bit):
+      Returned(r,n,s,x,Back(r,n,s,x));
+  }
+  law reads(r: N, n: N, once s: Region(r,n), i: Ref(r,n)):
+    Returned(r,n,s,see(r,n,s,i),read(r,n,s,i));
+  law written(r: N, n: N, once s: Region(r,n), i: Ref(r,n), x: Bit):
+    see(r,n,write(r,n,s,i,x),i) == x;
+  law closed(r: N, n: N, once s: Region(r,n)): close(r,n,s) == Done;
+}

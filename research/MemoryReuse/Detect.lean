@@ -1,4 +1,4 @@
-import Scan
+import research.MemoryReuse.Scan
 namespace Yuta.Memory.Sized
 open Recycling (Store)
 open Model
@@ -198,7 +198,7 @@ theorem future {s a} (hit : detect s = some a) (fuel : Nat) :
   rw [optimized_eq,(detect_ok hit).2.2,Model.run_add]
 
 /-- Source-derived non-shareability suffices for the exclusivity test. -/
-def Coverage (sig : Param.Sig) (t : UK2.Expr) (p : Program) :=
+def Coverage (sig : _root_.Yuta.Typing.Sig) (t : Yuta.Term.Expr) (p : Program) :=
   ∃ names ty, Origin sig t p names ty ∧
     ∀ n bs op ops i xs (h : Pool) k fs refs code stack q,
       optimized (init p) n = .active ⟨bs,op::ops,⟨linear,.ptr i⟩::xs,h,[]⟩ →
@@ -258,7 +258,7 @@ theorem sites {p} (scheduled : Scheduled p) : SafeSites p := by
   · intro fuel
     rw [Model.run_add,atStep,future hit]
 
-def Correct (sig : Param.Sig) (t : UK2.Expr) (p : Program) :=
+def Correct (sig : _root_.Yuta.Typing.Sig) (t : Yuta.Term.Expr) (p : Program) :=
   Agreement sig t p ∧ Coverage sig t p ∧ SafeSites p ∧ ∀ n,
     (optimized (init p) n).view = run n (Yuta.Memory.init p) ∧
     ∀ d, observation (optimized (init p) n).view d ↔ observation (run n (Yuta.Memory.init p)) d
@@ -269,7 +269,7 @@ theorem generically {sig t p} (g : Guarantees sig t p) : Correct sig t p := by
   have e : (optimized (init p) n).view = run n (Yuta.Memory.init p) := optimized_eq _ _
   exact ⟨e,fun d => by rw [e]⟩
 
-open UK2 OneContext
+open Yuta.Term Yuta.Admission
 open Surface (Kernel)
 def ResultFor (d : Kernel) (t : Expr) :=
   AllResults d.fams.sig ((scope d.module.items).at_ t)

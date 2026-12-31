@@ -1,6 +1,14 @@
 Spec Safety {
   use Protocol;
-  law self(i: Num): equal(i, i) == Yes;
+  law self(i: Num): equal(i, i) == Yes {
+    match i { 0 => refl; S(j) => self(j); }
+  }
+  law exact(i: Num, j: Num, e: equal(i, j) == Yes): i == j {
+    match i {
+      0 => match j { 0 => refl; S(y) => match e { }; };
+      S(x) => match j { 0 => match e { }; S(y) => rewrite exact(x, y, e); refl; };
+    }
+  }
 
   // Evidence in the input alone. Only a matching OK can start membership.
   data Trace(h: History, s: Phase) {
@@ -27,20 +35,6 @@ Spec Safety {
       Origin(More(h, Read(u)), Ask(S(count(h)), Load(u)));
     Shown(h: History, u: Name, b: Word, p: Trace(h, Loading(u))):
       Origin(More(h, Hear(count(h), Note(u, b))), Say(Page(u, b)));
-  }
-  law audit(h: History, t: Turn, p: Allowed(h, t)): Origin(h, t);
-}
-
-Proof SafetyLaws : Safety {
-  use Protocol;
-  law self(i: Num): equal(i, i) == Yes {
-    match i { 0 => refl; S(j) => self(j); }
-  }
-  law exact(i: Num, j: Num, e: equal(i, j) == Yes): i == j {
-    match i {
-      0 => match j { 0 => refl; S(y) => match e { }; };
-      S(x) => match j { 0 => match e { }; S(y) => rewrite exact(x, y, e); refl; };
-    }
   }
   law trace(h: History, t: Turn, o: Origin(h, t)): Trace(h, phase(t)) {
     match o {

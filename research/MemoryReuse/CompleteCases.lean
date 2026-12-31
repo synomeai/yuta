@@ -1,7 +1,7 @@
-import GenericCases
-import Complete
-import TypedMiss
-import Miss
+import research.MemoryReuse.GenericCases
+import research.MemoryReuse.Complete
+import research.MemoryReuse.TypedMiss
+import research.MemoryReuse.Miss
 namespace Yuta.Memory.Complete
 open Model
 def typed := Sized.Miss.prog

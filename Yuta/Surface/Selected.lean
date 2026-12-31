@@ -3,8 +3,8 @@ import Yuta.Surface.Here
 /-! Specializing the same typed substitution selects an actual successful
 reading, for both declarations and lambda candidates. -/
 namespace Surface.Reread
-open UK2 UK3
-open _root_.Param (Sig Declared)
+open Yuta.Term Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared)
 
 variable {s : Sig} {M : Marks} {L : String → Prop} {θ : SigMap} {v : View} {c : Case}
 variable (D : Declared s) (full : s.holes = [])

@@ -25,7 +25,7 @@
 
 ## 射であるための条件
 
-`UK3.Morphism` と、宣言を1つずつ埋めた形の `UK3.Filled` で定義する。
+`Yuta.Metatheory.Morphism` と、宣言を1つずつ埋めた形の `Yuta.Metatheory.Filled` で定義する。
 
 1. 大域定数の像は閉じていて、`Σ' ⊢ θ m : θ A` を満たす。
 2. 族は `θ` で写した後に添字の列が一致する。構築子の列も一致する。ただし、未知の型として置いた族(構築子0個)は、構築子の列の一致を求めない。
@@ -38,21 +38,21 @@
 
 | 内容 | Lean の名前 |
 |---|---|
-| 射は型を保つ | `UK3.Morphism.typed` |
-| 射は使用量を、重み付きの和にして保つ | `UK3.Morphism.spends`、`UK3.Filled.preserves` |
-| `θ` と `σ` を同時に作用させても同じ | `UK3.Morphism.simultaneous`、`UK3.Filled.simultaneous` |
-| 恒等射があり、射は合成できる | `UK3.Morphism.unit`、`UK3.Morphism.comp`、`UK3.SigMap.actComp` |
-| 使用量の予算は、両端(下限と上限)だけ確かめれば、間のどの使用量でも収まる | `UK3.wireBudget` |
-| 検査に通った項は、埋めた後も型が付き、予算に収まる | `UK3.Filled.accepted` |
-| 監査に通った環境の定義の展開は射であり、使用量も保つ | `UK3.unfolding`、`UK3.expandedUse` |
-| 検査の後で穴を埋めた閉じた項は、必ず停止し、型に応じた値になる。監査は埋める先の環境だけでよい | `UK3.Morphism.canonical` |
-| 簡約は射で保たれるが、正規形は保たれない | `UK3.SigMap.star`、`UK3.stuckOpens` |
+| 射は型を保つ | `Yuta.Metatheory.Morphism.typed` |
+| 射は使用量を、重み付きの和にして保つ | `Yuta.Metatheory.Morphism.spends`、`Yuta.Metatheory.Filled.preserves` |
+| `θ` と `σ` を同時に作用させても同じ | `Yuta.Metatheory.Morphism.simultaneous`、`Yuta.Metatheory.Filled.simultaneous` |
+| 恒等射があり、射は合成できる | `Yuta.Metatheory.Morphism.unit`、`Yuta.Metatheory.Morphism.comp`、`Yuta.Metatheory.SigMap.actComp` |
+| 使用量の予算は、両端(下限と上限)だけ確かめれば、間のどの使用量でも収まる | `Yuta.Metatheory.wireBudget` |
+| 検査に通った項は、埋めた後も型が付き、予算に収まる | `Yuta.Metatheory.Filled.accepted` |
+| 監査に通った環境の定義の展開は射であり、使用量も保つ | `Yuta.Metatheory.unfolding`、`Yuta.Metatheory.expandedUse` |
+| 検査の後で穴を埋めた閉じた項は、必ず停止し、型に応じた値になる。監査は埋める先の環境だけでよい | `Yuta.Metatheory.Morphism.canonical` |
+| 簡約は射で保たれるが、正規形は保たれない | `Yuta.Metatheory.SigMap.star`、`Yuta.Metatheory.stuckOpens` |
 
 `sorry` はなく、公理は `propext`、`Classical.choice`、`Quot.sound` だけである。定義の展開が型を保つことは前からあった(`Delta.auditedExpansion`)。使用量も保つことは新しい。
 
 ## 先に行った反例探し
 
-[CheckerSignatureSearch.lean](../../research/CheckerSignatureSearch.lean) は、型の付く項と射を無作為に作り、写した後の項を `UK2.infer` で検査する。受理された約15.4万件(写して項が変わるもの約13.2万件)で、型、使用量、予算の違反は0件だった。命題の条件を外した変異は、使用量の等式を除いて無作為の探索で反例が出た。条件を絞るもとになった反例は次のとおりで、どれも核の規則の誤りではない。
+[SignatureSearch.lean](../../research/tests/SignatureSearch.lean) は、型の付く項と射を無作為に作り、写した後の項を `Yuta.Term.infer` で検査する。受理された約15.4万件(写して項が変わるもの約13.2万件)で、型、使用量、予算の違反は0件だった。命題の条件を外した変異は、使用量の等式を除いて無作為の探索で反例が出た。条件を絞るもとになった反例は次のとおりで、どれも核の規則の誤りではない。
 
 | 反例 | わかること |
 |---|---|

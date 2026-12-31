@@ -2,7 +2,7 @@ import Yuta.Surface.Meets
 
 /-! Substituting the slots cannot introduce a new reserved name. -/
 namespace Surface.Reread.Hints
-open UK2 UK3
+open Yuta.Term Yuta.Metatheory
 
 private theorem ordinary {k : String} (h : k.startsWith "$" = false) : Plain k := by
   rw [String.startsWith_string_eq_false_iff] at h
@@ -11,13 +11,13 @@ private theorem ordinary {k : String} (h : k.startsWith "$" = false) : Plain k :
   · exact ⟨"part".toList ++ (toString n).toList, by simp [partName]⟩
 
 private theorem restrict (n : Nat) (t : Expr) : ∀ d,
-    UK3.mentions (·.startsWith "$") t = false → In Plain (n+d) (mapVars (restrictVars n) d t) := by
+    Yuta.Metatheory.mentions (·.startsWith "$") t = false → In Plain (n+d) (mapVars (restrictVars n) d t) := by
   induction t using Expr.rec (motive_2 := fun ts => ∀ d,
-      (ts.map (UK3.mentions (·.startsWith "$"))).any id = false →
+      (ts.map (Yuta.Metatheory.mentions (·.startsWith "$"))).any id = false →
       Ins Plain (n+d) (ts.map (mapVars (restrictVars n) d))) with
   | nil => trivial
   | univ => intros; rw [mapVars]; trivial
-  | global => intro d h; rw [mapVars]; exact ordinary (by simpa [UK3.mentions] using h)
+  | global => intro d h; rw [mapVars]; exact ordinary (by simpa [Yuta.Metatheory.mentions] using h)
   | var i =>
     intro d _
     rw [mapVars]
@@ -31,19 +31,19 @@ private theorem restrict (n : Nat) (t : Expr) : ∀ d,
     simp only [List.map_cons,List.any_cons,id,Bool.or_eq_false_iff] at h
     exact ⟨a _ h.1,b _ h.2⟩
   | pi _ _ _ _ a b | lam _ _ _ _ a b | sigma _ _ _ _ a b =>
-    intro d h; simp only [UK3.mentions,Bool.or_eq_false_iff] at h
+    intro d h; simp only [Yuta.Metatheory.mentions,Bool.or_eq_false_iff] at h
     simp only [mapVars,In]; exact ⟨a d h.1,b (d+1) h.2⟩
   | app _ _ a b =>
-    intro d h; simp only [UK3.mentions,Bool.or_eq_false_iff] at h
+    intro d h; simp only [Yuta.Metatheory.mentions,Bool.or_eq_false_iff] at h
     simp only [mapVars,In]; exact ⟨a d h.1,b d h.2⟩
   | split _ _ _ a b c =>
-    intro d h; simp only [UK3.mentions,Bool.or_eq_false_iff] at h
+    intro d h; simp only [Yuta.Metatheory.mentions,Bool.or_eq_false_iff] at h
     simp only [mapVars,In]; exact ⟨a d h.1.1,b (d+1) h.1.2,c (d+2) h.2⟩
   | pack _ _ _ a b c | elim _ _ _ _ _ a b c =>
-    intro d h; simp only [UK3.mentions,Bool.or_eq_false_iff] at h
+    intro d h; simp only [Yuta.Metatheory.mentions,Bool.or_eq_false_iff] at h
     simp only [mapVars,In]; exact ⟨a _ h.1.1,b _ h.1.2,c _ h.2⟩
   | fam _ _ a | intro _ _ _ a =>
-    intro d h; simp only [UK3.mentions] at h
+    intro d h; simp only [Yuta.Metatheory.mentions] at h
     simp only [mapVars,In]; exact a d h
 
 private theorem bounded {n t} (fix : fixedAt n t = true)
@@ -68,6 +68,15 @@ private theorem mapped {α L} {xs : List α} {f : α → E Expr} {ys}
       | ok zs =>
         rw [b] at ok; cases ok
         exact ⟨congrArg Nat.succ (ih b).1,live _ _ a,(ih b).2⟩
+
+private theorem lookupMem {α : Type} {k : String} {x : α} :
+    ∀ {xs : List (String × α)}, xs.lookup k = some x → (k,x) ∈ xs
+  | [],h => by cases h
+  | (j,y)::xs,h => by
+    rw [List.lookup_cons] at h
+    split at h
+    · rename_i e; cases h; cases eq_of_beq e; exact .head _
+    · exact .tail _ (lookupMem h)
 
 private theorem bindOk {α β} {x : E α} {f : α → E β} {r} (q : (x >>= f) = .ok r) :
     ∃ y, x = .ok y ∧ f y = .ok r := by

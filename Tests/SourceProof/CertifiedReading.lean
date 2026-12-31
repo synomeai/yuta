@@ -7,12 +7,12 @@ import Yuta.Surface.LambdaVisit
 /-! Connect the actual certificate to the body proof, independently of
 how its caller obtained the list of candidates for each piece. -/
 namespace Surface.Reread
-open UK2 UK3 Judgement
-open _root_.Param (Sig Declared)
+open Yuta.Term Yuta.Metatheory Judgement
+open _root_.Yuta.Typing (Sig Declared)
 
 /-- This is a reduction to extraction. It does not establish extraction
 for untyped worlds. -/
-theorem rightOfExtraction {l : Kernel} {ps : List Placing} {srcs : List Module}
+theorem rightOfExtraction {l : Kernel} {ps : List Placing} {srcs : List Spec}
     (H : Piece → Hints) (ok : (certifyWith H l ps srcs).isSome = true)
     (extract : ExtractsNamed l.fams.sig (marksOf (ps.map Placing.piece)) (fun _ _ _ => True))
     {θ c m v x f p ts N w}
@@ -23,7 +23,7 @@ theorem rightOfExtraction {l : Kernel} {ps : List Placing} {srcs : List Module}
   ((certifyWith H l ps srcs).get ok).proof.program.rightFromBodies
     extract.bodies view nm ev K
 
-theorem rightOfVisits {l : Kernel} {ps : List Placing} {srcs : List Module}
+theorem rightOfVisits {l : Kernel} {ps : List Placing} {srcs : List Spec}
     (H : Piece → Hints) (ok : (certifyWith H l ps srcs).isSome = true)
     (visits : VisitsRead l.fams.sig (marksOf (ps.map Placing.piece)))
     {θ c m v x f p ts N w}
@@ -36,7 +36,7 @@ theorem rightOfVisits {l : Kernel} {ps : List Placing} {srcs : List Module}
 
 /-- Use the actual lookup, including the part's renaming of the selected
 declaration. No hypothesis about the contents of H is needed. -/
-theorem answerOfVisits {l : Kernel} {ps : List Placing} {srcs : List Module}
+theorem answerOfVisits {l : Kernel} {ps : List Placing} {srcs : List Spec}
     (H : Piece → Hints) (ok : (certifyWith H l ps srcs).isSome = true)
     (visits : VisitsRead l.fams.sig (marksOf (ps.map Placing.piece)))
     {m x p ts N w} (lookup : (meant? (ps.map Placing.piece) m x).isSome = true)
@@ -55,7 +55,7 @@ theorem answerOfVisits {l : Kernel} {ps : List Placing} {srcs : List Module}
 #print axioms rightOfExtraction
 /-- All successful certificates, regardless of which hints the caller
 provided, validate the answer at the declaration selected by meant?. -/
-theorem answerWith {l : Kernel} {ps : List Placing} {srcs : List Module}
+theorem answerWith {l : Kernel} {ps : List Placing} {srcs : List Spec}
     (H : Piece → Hints) (ok : (certifyWith H l ps srcs).isSome = true)
     {m x p ts N w} (lookup : (meant? (ps.map Placing.piece) m x).isSome = true)
     (ev : Meaning.evalAt srcs N m [] (.name p x ts) = some w) (K : Nat) :

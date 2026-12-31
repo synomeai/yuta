@@ -2,7 +2,7 @@ import Yuta.Surface.EquationStep
 import Yuta.Surface.Live
 
 namespace Surface.Reread
-open UK2 UK2.Expr UK3 EquationStep Ground
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory EquationStep Ground
 
 /-- A transition may be used under a binder. Projection is needed since
 the solver can also infer equations between fields of two constructors. -/
@@ -71,23 +71,6 @@ theorem ScopedTable.mono (h : ScopedTable L fs table) (w : ∀ k, L k → M k) :
 theorem ScopedTable.scoped (h : ScopedTable L fs table) : ∀ p ∈ table, ∀ n, In L n p.1 → In L n p.2 := by
   have init : Rules.Pairs (scopeRules L) fs :=
     fun p i path n => ⟨fun _ => pathIn (h.source p i).2 path n,fun _ => pathIn (h.source p i).1 path n⟩
-  suffices Rules.Pairs (scopeRules L) table from fun p i n => (this p i [] n).mp
-  have q := h.solved
-  unfold solve at q
-  split at q
-  · cases q; exact init
-  split at q
-  · cases q
-  · rename_i eq
-    split at q
-    · cases q
-      unfold Ground.compile at eq
-      dsimp only at eq
-      split at eq
-      · cases eq
-      cases eq
-      have k := Rules.closeHolds (Rules.initialHolds (r := []) init (fun _ m => nomatch m)) (pool fs) (pool fs)
-      exact fun p m => Rules.edgesHold k (pool fs) p (List.mem_filter.mp m).1
-    · cases q
+  exact fun p i n => (Rules.solved init h.solved p i [] n).mp
 
 end Surface.Reread

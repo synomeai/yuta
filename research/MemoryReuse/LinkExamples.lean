@@ -1,7 +1,7 @@
-import LinkedOwnership
+import research.MemoryReuse.LinkedOwnership
 
 namespace Yuta.Memory.Link.Examples
-open UK2 OneContext
+open Yuta.Term Yuta.Admission
 open Surface (Kernel)
 def blank : Kernel := {log := .nil, module := .empty}
 def U := Expr.univ 1
@@ -71,25 +71,25 @@ def program := (Frag.call (.fn linear (.call (.var 0) [.imm])) [.fn linear (.var
 theorem callbackRun :
     Compiles blank.fams.sig (.app useFn fn) program ∧
     run 30 (init program) = .done [none,none] .unit := by
-  have f : Param.Types blank.fams.sig [⟨linear,F⟩] (.var 0) F := by
-    simpa [lift,F,U,mapVars] using (Param.Types.var (d := blank.fams.sig)
+  have f : _root_.Yuta.Typing.Types blank.fams.sig [⟨linear,F⟩] (.var 0) F := by
+    simpa [lift,F,U,mapVars] using (_root_.Yuta.Typing.Derivation.var (conversion := true) (d := blank.fams.sig)
       (g := [⟨linear,F⟩]) (i := 0) (b := ⟨linear,F⟩) rfl)
-  have ty : Param.Types blank.fams.sig [] useFn clientTy := by
-    apply Param.Types.lam (.pi .univ .univ)
-    simpa [F,U,UK2.subst,mapVars] using
-      (Param.Types.app (k := .once) (b := linear) (a := U) (e := U) (x := X) f (.refl _)
-        (.cons (by rw [UK3.runEmpty]; exact .univ) .nil))
+  have ty : _root_.Yuta.Typing.Types blank.fams.sig [] useFn clientTy := by
+    apply _root_.Yuta.Typing.Derivation.lam (.pi .univ .univ)
+    simpa [F,U,Yuta.Term.subst,mapVars] using
+      (_root_.Yuta.Typing.Derivation.app (conversion := true) (k := .once) (b := linear) (a := U) (e := U) (x := X) f (.refl _)
+        (.cons (by rw [Yuta.Metatheory.runEmpty]; exact .univ) .nil))
   refine ⟨⟨_,.app (ty := clientTy) (k := .once) (b := linear) (a := F) (t := U)
-    (by rw [Param.flatAct]; exact ty) (.refl _)
+    (by rw [_root_.Yuta.Typing.flatAct]; exact ty) (.refl _)
     (.lam (.app (ty := F) (k := .once) (b := linear) (a := U) (t := U)
       ?_ (.refl _) .var (.keep rfl .univ .nil))) (.keep rfl (.lam .var) .nil),rfl⟩,rfl⟩
-  rw [Param.flatAct,Param.flatAct]
+  rw [_root_.Yuta.Typing.flatAct,_root_.Yuta.Typing.flatAct]
   exact f
 #print axioms callbackRun
 end Yuta.Memory.Link.Examples
 
 namespace Yuta.Memory.Link.Examples
-open UK2
+open Yuta.Term
 
 /-- A first successful link may be open. A second link can finish it. -/
 def staged := do

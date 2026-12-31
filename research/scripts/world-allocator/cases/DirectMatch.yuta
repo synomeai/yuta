@@ -1,9 +1,0 @@
-Spec DirectMatch {
-  data N { Z; S(N); }
-  type K(n: N) { K(n: N): K(n); }
-  type R(n: N) { R(n: N, K(n)): R(n); }
-  fn put(n: N, k: K(n)): R(n) { R(n, k) }
-  fn next(n: N, k: K(n)): K(n) {
-    match put(n, k) { R(j, h) => h; }
-  }
-}

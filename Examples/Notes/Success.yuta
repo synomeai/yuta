@@ -9,19 +9,6 @@ Spec Progress {
     Between(h: History, g: History, u: Name, i: Num, a: Answer, p: Gap(h, g, Member(u))):
       Gap(h, More(g, Hear(i, a)), Member(u));
   }
-  fn accepted(h: History, u: Name, n: Num): History { More(h, Hear(n, OK(u))) }
-  law success(h: History, u: Name, k: Word, b: Word, x: History, y: History, z: History,
-      a: Gap(More(h, Login(u, k)), x, Checking(u)),
-      c: Gap(accepted(x, u, S(count(h))), y, Member(u)),
-      d: Gap(More(y, Read(u)), z, Loading(u))):
-      (serve(More(h, Login(u, k))) == Ask(S(count(h)), Check(u, k)),
-       serve(accepted(x, u, S(count(h)))) == Say(Welcome(u)),
-       serve(More(y, Read(u))) == Ask(S(S(count(h))), Load(u)),
-       serve(More(z, Hear(S(S(count(h))), Note(u, b)))) == Say(Page(u, b)));
-}
-
-Proof ProgressLaws : Progress {
-  use Protocol; use Safety; use Notes; use Consequences;
   law stay(h: History, g: History, s: Phase, p: Gap(h, g, s), start: phase(serve(h)) == s):
       (count(g) == count(h), phase(serve(g)) == s) {
     match p {
@@ -36,6 +23,7 @@ Proof ProgressLaws : Progress {
         match equal(i, count(t)) { No => (n, refl); Yes => (n, refl); };
     }
   }
+  fn accepted(h: History, u: Name, n: Num): History { More(h, Hear(n, OK(u))) }
   law success(h: History, u: Name, k: Word, b: Word, x: History, y: History, z: History,
       a: Gap(More(h, Login(u, k)), x, Checking(u)),
       c: Gap(accepted(x, u, S(count(h))), y, Member(u)),

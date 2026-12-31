@@ -1,9 +1,9 @@
-import Optimize
+import Yuta.Surface.Optimize
 
 /-! One-step elimination under a continuation. Neither the field count nor
 the number and positions of recursive calls are fixed. -/
 namespace AutoRegion.Cut
-open Surface.Machine UK2 UK3
+open Surface.Machine Yuta.Term Yuta.Metatheory
 
 abbrev K := Value → E Value
 
@@ -16,7 +16,8 @@ theorem cut {n g rs bs k j xs bits arm} (pick : rs[j]? = some bits)
     (atArm : bs[j]? = some arm) (after : K) :
     (dispatchAt (n+1) g rs bs (.node k j xs) >>= after) =
     (row n g arm bits xs (dispatchAt n g rs bs) >>= after) := by
-  simp only [dispatchAt.eq_def (n+1),pick,atArm,row]
+  simp only [dispatchAt,dispatchWith.eq_def strict (n+1),Eval.select,pick,atArm,row,Eval.applyArm]
+  rfl
 
 theorem select {n g rs bs k j xs bits arm} (pick : rs[j]? = some bits)
     (atArm : bs[j]? = some arm) :

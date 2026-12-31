@@ -1,4 +1,4 @@
-import RecycleVM
+import research.MemoryReuse.RecycleVM
 
 /-! VM regression programs. These exercise the ordinary instruction decoder.
     The first five spell out elimination blocks to control adjacency.

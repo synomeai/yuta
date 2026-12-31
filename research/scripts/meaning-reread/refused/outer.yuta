@@ -1,7 +1,0 @@
-Spec M {
-  data N { Z; S(N); }
-  fn at0(f: N -> N): N { f(Z) }
-  fn test(k: N): N {
-    match at0(fn(y) { match y { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; }
-  }
-}

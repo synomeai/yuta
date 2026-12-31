@@ -1,4 +1,4 @@
-import SizedStore
+import research.MemoryReuse.SizedStore
 
 /-! The RecycleVM decoder specialized to capacity-aware storage. Only
     live fields are allocated. Logical handles remain monotonically fresh. -/
@@ -386,7 +386,7 @@ theorem baseline (p : Program) (n : Nat) :
     rw [continueWith,step_eq,ih,Model.run_add]
     exact fastStep_eq (by intros; contradiction)
 
-def Agreement (sig : Param.Sig) (t : UK2.Expr) (p : Program) :=
+def Agreement (sig : _root_.Yuta.Typing.Sig) (t : Yuta.Term.Expr) (p : Program) :=
   Guarantees sig t p ∧
   ∃ names ty, Origin sig t p names ty ∧ ∀ n,
     (runPool p n).1.view = run n (Yuta.Memory.init p) ∧
@@ -416,7 +416,7 @@ theorem observes {sig t p} (a : Agreement sig t p) (n : Nat) (d : Data) :
   obtain ⟨_,_,_,_,steps⟩ := a
   rw [(steps n).1]
 
-open UK2 OneContext
+open Yuta.Term Yuta.Admission
 open Surface (Kernel)
 
 def Verified (k : Kernel) (t : Expr) :=
@@ -431,7 +431,7 @@ theorem accepted {d : Kernel} {t A : Expr}
 theorem linked {d p out : Kernel} {fills rename act}
     (made : d.link p fills rename act = some out) (whole : Whole out.module.items) :
     ∃ r, Link.Route d p out fills r ∧ ∀ t A, p.accepts t A = true →
-      Verified out (UK3.run r.sub (p.entry t)) := by
+      Verified out (Yuta.Metatheory.run r.sub (p.entry t)) := by
   obtain ⟨r,path,all⟩ := Link.linked made whole
   exact ⟨r,path,fun t A ok => AllResults.map (all t A ok) fun _ closed => automatic closed.1⟩
 

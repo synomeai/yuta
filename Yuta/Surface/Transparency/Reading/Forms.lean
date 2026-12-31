@@ -2,9 +2,9 @@ import Yuta.Surface.Transparency.Reading.Reader
 import Yuta.Surface.HintReads
 
 namespace Surface.Reread.Reduce
-open UK2 UK3 Judgement
-open _root_.Param (Declared)
-open OneContext.Moves (Ev)
+open Yuta.Term Yuta.Metatheory Judgement
+open _root_.Yuta.Typing (Declared)
+open Yuta.Admission.Moves (Ev)
 
 variable {D : Language} {θ : SigMap} {v : View} {L : String → Prop} {hs : Hints}
 
@@ -90,7 +90,7 @@ theorem extractTuple {p b x} {a₀ : Surface.Param} (ax : a₀.ty = some x)
     cases q₄
     rw [SigMap.act.eq_def θ (.pack ..),SigMap.act.eq_def θ (.sigma ..)]
     refine .pair ax J₁ ?_
-    rwa [SigMap.actLift (H.closed θ rfl),Param.dropOne]
+    rwa [SigMap.actLift (H.closed θ rfl),plugLift]
 
 theorem extractRewrite {p back e b}
     (first : Extract D θ v L hs e) (second : Extract D θ v L hs b) :

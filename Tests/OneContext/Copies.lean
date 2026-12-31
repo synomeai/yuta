@@ -1,10 +1,10 @@
-import Yuta.Kernel.OneContext.Copies
+import Yuta.Kernel.Copies
 
 /-! Search raw terms for failure of preservation under one parallel step.
 Run with `lake env lean --run Tests/OneContext/Copies.lean`. -/
 namespace CopySearch
-open UK2 UK3 Expr OneContext
-open Param (Sig Decl)
+open Yuta.Term Yuta.Metatheory Expr Yuta.Admission
+open Yuta.Typing (Sig Decl)
 
 def d : Sig := { fams := [
   ⟨"F",2,some [1],⟨[.univ 0,.univ 0],[]⟩⟩,

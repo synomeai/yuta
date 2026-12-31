@@ -3,16 +3,16 @@ import Yuta.Surface.Certificate
 import Tests.SourceProof.Halts
 
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl Types TypeOf)
-open OneContext.Moves (Even El Ty Vals Shut Ev First Front SameTypes indicesFrom indicesAt fieldsAt resultAt)
-open OneContext.Many (erase eraseJoin Each)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl Types TypeOf)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev First Front SameTypes indicesFrom indicesAt fieldsAt resultAt)
+open Yuta.Admission.Many (erase eraseJoin Each)
 open Meaning (evalAt)
 local macro "Sure" p:term:max : term => `(Option (Shown $p))
 
 /-- The value that the source gives to `x`, with a proof that the kernel's term
 of `x` stands for it, whatever a function in it is applied to. -/
-def answer? {L : Sig} {srcs : List Module} {ps : List Piece} (h : Certified L srcs ps) (n : Nat) (m x : String) :
+def answer? {L : Sig} {srcs : List Spec} {ps : List Piece} (h : Certified L srcs ps) (n : Nat) (m x : String) :
     Option {a : Meaning.Val // ∃ p ∈ ps, ∃ f : FnInfo, ∀ K, At L (marksOf ps) srcs K a (p.map.glob f.key) (p.map.act f.ty)} := do
   let ⟨(p,f),nm⟩ ← meant? ps m x
   match ev : evalAt srcs n m [] (.name ⟨"",0,0⟩ x []) with
@@ -34,7 +34,7 @@ def entry? (l : Kernel) (p : Piece) (f : FnInfo) : Sure (∃ x, entryOf l f.key 
 
 def isRefl : Syn → Bool | .name _ "refl" [] => true | _ => false
 /-- For `x` without parameters: its kernel term is what was read of its body. -/
-def compared? {L : Sig} {srcs : List Module} {ps : List Piece} (h : Certified L srcs ps) (m x : String) :
+def compared? {L : Sig} {srcs : List Spec} {ps : List Piece} (h : Certified L srcs ps) (m x : String) :
     Sure (∃ p ∈ ps, ∃ q ∈ ps, ∃ (f : FnInfo) (b : Syn) (own : View) (a whole : Expr) (e : Case) (r : Expr) (θ' : SigMap),
       Ev (p.map.glob f.key) (q.map.act whole) ∧ Ev (p.map.act f.ty) (q.map.act a) ∧ (∃ hs d, check hs deep b a own e = .ok (r,d)) ∧ Ext Plain q.map θ' ∧
       Meets L (q.map.act a) (q.map.act whole) (θ'.act r)) := do
@@ -59,7 +59,7 @@ def compared? {L : Sig} {srcs : List Module} {ps : List Piece} (h : Certified L 
 
 /-- What `Program.total` says of `x`, a function with `n` parameters: at all
 arguments there is a value, and it is the value of the kernel's term. -/
-def Total (s : Sig) (M : Marks) (all : List Module) (θ : SigMap) (m x : String) (f : FnInfo) (n : Nat) : Prop :=
+def Total (s : Sig) (M : Marks) (all : List Spec) (θ : SigMap) (m x : String) (f : FnInfo) (n : Nat) : Prop :=
   ∀ {ws us}, Suits s M all ws us (θ.act f.ty) → ws.length = n → ∀ p, ∃ N h o, evalAt all N m [] (.name p x []) = some h ∧ Meaning.applyAt all N h ws = some o ∧
     ∀ K, ∃ T, At s M all K o (us.foldl .app (θ.act (.global f.key))) T
 
@@ -76,7 +76,7 @@ def ofPlan? {s M all θ c} {views : Views₀} (plan : Structural.Plan) (D : Decl
     | _,_ => none
 
 /-- **The premises of `Program.total`, decided.** The answer has the number of parameters. -/
-def total? {L : Sig} {srcs : List Module} {ps : List Piece} (h : Certified L srcs ps) (m x : String) :
+def total? {L : Sig} {srcs : List Spec} {ps : List Piece} (h : Certified L srcs ps) (m x : String) :
     Option {r : Piece × FnInfo × Nat // Total L (marksOf ps) srcs r.1.map m x r.2.1 r.2.2} := do
   let plan := Structural.findPlan srcs
   let ⟨S⟩ ← sure (Structural.structured srcs plan = true)
@@ -91,7 +91,7 @@ def suits? {s M all} (arg : String → Option {u : Expr × Expr // ∃ w, Shut u
   | y::ys,.pi _ _ X C => do
     let ⟨(u,Y),a⟩ ← arg y
     let ⟨e⟩ ← even? X Y
-    let ⟨r⟩ ← suits? arg ys (UK2.subst [u] C)
+    let ⟨r⟩ ← suits? arg ys (Yuta.Term.subst [u] C)
     some ⟨by
       obtain ⟨w,sh,j,J⟩ := a
       obtain ⟨ws,us,len,k⟩ := r
@@ -99,7 +99,7 @@ def suits? {s M all} (arg : String → Option {u : Expr × Expr // ∃ w, Shut u
   | _,_ => none
 
 /-- `x` at the values of `ys`: every premise is met here, `Suits` too. -/
-def applied? {L : Sig} {srcs : List Module} {ps : List Piece} (h : Certified L srcs ps) (m x : String) (ys : List String) :
+def applied? {L : Sig} {srcs : List Spec} {ps : List Piece} (h : Certified L srcs ps) (m x : String) (ys : List String) :
     Sure (∃ (θ : SigMap) (f : FnInfo) (us : List Expr) (N : Nat) (h o : Meaning.Val) (ws : List Meaning.Val), ws.length = ys.length ∧
       evalAt srcs N m [] (.name ⟨"",0,0⟩ x []) = some h ∧ Meaning.applyAt srcs N h ws = some o ∧
       ∀ K, ∃ T, At L (marksOf ps) srcs K o (us.foldl .app (θ.act (.global f.key))) T) := do

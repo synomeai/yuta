@@ -4,12 +4,12 @@ import Tests.SourceProof.Halts
 /-! The correspondence needed at a single-world entry is about names.
 The source treatment of erased laws is discharged here. -/
 namespace Surface.Reread
-open UK2 UK3
+open Yuta.Term Yuta.Metatheory
 
 /-- Conditions independent of the hint table and of reading the source.
 The last field compares the two name lookups, before and after the
 rewriting of unobserved law bodies. -/
-structure SingleWorld (ms : List Module) (w : World) : Prop where
+structure SingleWorld (ms : List Spec) (w : World) : Prop where
   ground : Here w.env.kernel.fams.sig (marksOf [wholePiece ms w]) Plain
     (wholePiece ms w).map (actualView ms w default [] false "") (startOf w)
   names : ∀ x ∈ fnNames ms, (x == "refl") = false ∧ isUpper x = false
@@ -25,9 +25,9 @@ structure SingleWorld (ms : List Module) (w : World) : Prop where
     Meaning.body (Placing.sources ms (wholeOf ms w)) m.name x = some (home,g) →
     baseOf v owner d = home ++ "." ++ g.name
 
-variable {ms : List Module} {w : World}
+variable {ms : List Spec} {w : World}
 
-private theorem sourceDecl {m : Module} {θ : SigMap} {eqs} {g : FnDecl} {b}
+private theorem sourceDecl {m : Spec} {θ : SigMap} {eqs} {g : FnDecl} {b}
     (mem : m ∈ sources ms (comparedWorld w) θ eqs) (item : .fn g ∈ m.items)
     (body : g.body = some b) :
     ∃ n ∈ ms, n.name = m.name ∧ ∃ d : FnDecl, .fn d ∈ n.items ∧ d.name = g.name ∧
@@ -99,27 +99,27 @@ theorem SingleWorld.prepared (h : SingleWorld ms w) :
 
 /-- Direct entry for a completed single world. No additional execution
 of the reader, certificate or kernel is required by this implication. -/
-theorem SingleWorld.answer (H : Tables) {all : List Module} {b : Built}
-    (single : b.parts = []) (written : b.world.written all = .ok ms)
-    (ok : everythingWith H all b = .ok ()) (h : SingleWorld ms b.world) :
-    let pieces := [wholePiece ms b.world]
-    let srcs := Placing.sources ms (wholeOf ms b.world)
+theorem SingleWorld.answer (H : Tables) {all : List Spec} {b : World}
+    (single : b.substitutions = []) (written : b.core.written all = .ok ms)
+    (ok : everythingWith H all b = .ok ()) (h : SingleWorld ms b.core) :
+    let pieces := [wholePiece ms b.core]
+    let srcs := Placing.sources ms (wholeOf ms b.core)
     ∀ {m x r p ts N val}, meant? pieces m x = some r →
       Meaning.evalAt srcs N m [] (.name p x ts) = some val →
-      ∀ K, At b.world.env.kernel.fams.sig (marksOf pieces) srcs K val
+      ∀ K, At b.core.env.kernel.fams.sig (marksOf pieces) srcs K val
         (r.val.1.map.glob r.val.2.key) (r.val.1.map.act r.val.2.ty) :=
   answerOfEverything H single written ok h.prepared
 
 /-- The original single-world conclusion at the checked entry. The
 completion check replaces the six static hypotheses of SingleWorld. -/
-theorem acceptedSingle (H : Tables) {all : List Module} {b : Built}
-    (single : b.parts = []) (written : b.world.written all = .ok ms)
-    (ok : everythingWith H all b = .ok ()) (whole : Whole b.world) :
-    let pieces := [wholePiece ms b.world]
-    let srcs := Placing.sources ms (wholeOf ms b.world)
+theorem acceptedSingle (H : Tables) {all : List Spec} {b : World}
+    (single : b.substitutions = []) (written : b.core.written all = .ok ms)
+    (ok : everythingWith H all b = .ok ()) (whole : Whole b.core) :
+    let pieces := [wholePiece ms b.core]
+    let srcs := Placing.sources ms (wholeOf ms b.core)
     ∀ {m x r p ts N val}, meant? pieces m x = some r →
       Meaning.evalAt srcs N m [] (.name p x ts) = some val →
-      ∀ K, At b.world.env.kernel.fams.sig (marksOf pieces) srcs K val
+      ∀ K, At b.core.env.kernel.fams.sig (marksOf pieces) srcs K val
         (r.val.1.map.glob r.val.2.key) (r.val.1.map.act r.val.2.ty) := by
   have h : Preserves ms b := acceptedWith H written ok whole
   unfold Preserves sites at h

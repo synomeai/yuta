@@ -4,19 +4,11 @@ import Yuta.Surface.Values
 /-! A comparison at an unknown argument finishes inside its own scope.
     The argument is absent from every request seen by the caller. -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev Tells)
 
 variable {s : Sig} {L : String → Prop} {θ : SigMap} {v : View} {c d : Case}
-
-theorem lookupMem {α : Type} {k : String} {x : α} : ∀ {xs : List (String × α)}, xs.lookup k = some x → (k,x) ∈ xs
-  | [],h => by cases h
-  | (j,y)::xs,h => by
-    rw [List.lookup_cons] at h
-    split at h
-    · rename_i e; cases h; cases eq_of_beq e; exact .head _
-    · exact .tail _ (lookupMem h)
 
 theorem equalLooks {n l r} : (∀ {b d}, equal n l r v c = .ok (b,d) → d = c) ∧ ∀ {e}, equal n l r v c = .error e → ∃ m, e = .wrong m := by
   cases n with
@@ -103,11 +95,11 @@ theorem equalAtLooks {n a l r} {e}
 
 /-- A table-free comparison proof. The binder introduced by eta belongs to
 the subderivation only. The natural number is the next binder, not fuel. -/
-inductive Comparison (δ : UK3.Names.Bodies) (defs : List (String × Expr))
+inductive Comparison (δ : Yuta.Metatheory.Names.Bodies) (defs : List (String × Expr))
     (facts : List (Expr × Expr)) : Nat → Expr → Expr → Expr → Prop where
   | direct : look δ defs facts l r = .ok (true,l',r') → Comparison δ defs facts i a l r
   | each : settleIn defs facts a = .ok (.pi k u x t) →
-      Comparison δ defs facts (i+1) (UK2.subst [.global (freshName i)] t)
+      Comparison δ defs facts (i+1) (Yuta.Term.subst [.global (freshName i)] t)
         (.app l (.global (freshName i))) (.app r (.global (freshName i))) →
       Comparison δ defs facts i a l r
 
@@ -160,7 +152,7 @@ theorem Comparison.sound {facts i a l r}
     have cl := g'.right.names.closed
     have at_ : (SigMap.set θ (freshName c.next) w).act (.global (freshName c.next)) = w := by rw [SigMap.act,setHere]
     have sub : ∀ k, L k → More L c k := fun _ => .inl
-    have eB : (SigMap.set θ (freshName c.next) w).act (UK2.subst [.global (freshName c.next)] t) = UK2.subst [w] (θ.act t) := by
+    have eB : (SigMap.set θ (freshName c.next) w).act (Yuta.Term.subst [.global (freshName c.next)] t) = Yuta.Term.subst [w] (θ.act t) := by
       rw [SigMap.actSub cl,List.map_cons,List.map_nil,at_,x'.act ka'.2]
     have := ih (c := c.more x) rfl rfl m' g' ⟨kl.mono sub,.inr rfl⟩ ⟨kr.mono sub,.inr rfl⟩
       (In.subst (ka'.2.mono sub) ⟨.inr rfl,trivial⟩) (by rw [eB]; exact ty'.ofPi.2 _ j)

@@ -199,7 +199,7 @@ inductive Audit (share : Nat → Prop) (f : Nat → List Nat) (bs : Blocks) :
 
 -- The existing family declaration determines whether an elim can use the
 -- private path. The actual heap does not need the address-to-type map.
-def exclusive (sig : Param.Sig) (key : String) : Bool :=
+def exclusive (sig : Yuta.Typing.Sig) (key : String) : Bool :=
   match sig.find key with
   | some family => family.share.isNone
   | none => false
@@ -220,7 +220,7 @@ theorem fromFamily {sig terms ty key j}
   obtain ⟨_,rfl,_⟩ := path.fam (.univ 0)
   unfold exclusive at test
   split at test <;> try contradiction
-  rw [OneContext.copies] at ok
+  rw [Yuta.Admission.copies] at ok
   split at ok <;> simp_all
 
 
@@ -228,7 +228,7 @@ open Arena.Pop
 
 -- A typed elim may return the newest row even with a nonempty continuation.
 -- Eligibility depends only on the family declaration and the two stack tops.
-def retireTop (sig : Param.Sig) : Cut := fun code stack t =>
+def retireTop (sig : Yuta.Typing.Sig) : Cut := fun code stack t =>
   match code,stack,t.rows with
   | .elim .. :: _, ⟨_,.ptr i⟩::_, (j,.node key _,_)::_ =>
     if i = j ∧ exclusive sig key then ⟨t.next,pop i t.rows⟩ else t
@@ -347,7 +347,7 @@ theorem ownership {d t ty r} (gen : Prepared d t ty r) :
     fun _ lt priv => lastRead b law valid (List.prefix_refl _) lt priv⟩
 
 -- The public entry point connects checking to the certified evaluator.
-def execute (d : Surface.Kernel) (t ty : UK2.Expr) (n : Nat) (passes := 1) :
+def execute (d : Surface.Kernel) (t ty : Yuta.Term.Expr) (n : Nat) (passes := 1) :
     Option (Store × Value) := do
   let r ← Residual.compile d t ty passes
   evaluateWith (retireTop d.fams.sig) r.lower.program n
@@ -355,8 +355,8 @@ def execute (d : Surface.Kernel) (t ty : UK2.Expr) (n : Nat) (passes := 1) :
 theorem success {d t ty n passes s v} (hit : execute d t ty n passes = some (s,v)) :
     OwnedStore s ∧ ∃ r w nf, Residual.compile d t ty passes = some r ∧
       Represents d.fams.sig r.lower.program (Pop.image s) v w ∧
-      UK3.Star (Generate.Entry d t) w ∧ UK3.Star w nf ∧
-      (∃ k, ∀ m ≥ k, UK2.computeAt m (Generate.Entry d t) = .ok nf) := by
+      Yuta.Metatheory.Star (Generate.Entry d t) w ∧ Yuta.Metatheory.Star w nf ∧
+      (∃ k, ∀ m ≥ k, Yuta.Term.computeAt m (Generate.Entry d t) = .ok nf) := by
   unfold execute at hit
   cases g : Residual.compile d t ty passes with
   | none => simp [g] at hit
@@ -368,9 +368,9 @@ theorem success {d t ty n passes s v} (hit : execute d t ty n passes = some (s,v
     cases eq
     exact ⟨own,r,w,nf,rfl,rep,red,last,norm⟩
 
-theorem terminates (d : Surface.Kernel) (t ty : UK2.Expr) (passes : Nat) :
+theorem terminates (d : Surface.Kernel) (t ty : Yuta.Term.Expr) (passes : Nat) :
     (∃ s v n, ∀ m ≥ n, execute d t ty m passes = some (s,v)) ↔
-      OneContext.Whole d.module.items ∧ d.accepts t ty = true := by
+      Yuta.Admission.Whole d.module.items ∧ d.accepts t ty = true := by
   rw [← Generate.accepted,← Residual.accepted d t ty passes]
   unfold execute
   cases g : Residual.compile d t ty passes with

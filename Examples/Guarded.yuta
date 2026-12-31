@@ -16,14 +16,6 @@ Spec Guarded {
     match s { State(t, b) => edit(reply, t, b); }
   }
   law granted(t: Ticket, l: Page, r: Page):
-      edit(Granted, t, Buffer(l, r)) == State(t, Buffer(Blank, r));
-  law denied(t: Ticket, b: Buffer): edit(Denied, t, b) == State(t, b);
-  law retried(t: Ticket, l: Page, r: Page):
-      again(Granted, edit(Denied, t, Buffer(l, r))) == State(t, Buffer(Blank, r));
-}
-
-Proof GuardedLaws : Guarded {
-  law granted(t: Ticket, l: Page, r: Page):
       edit(Granted, t, Buffer(l, r)) == State(t, Buffer(Blank, r)) { refl }
   law denied(t: Ticket, b: Buffer): edit(Denied, t, b) == State(t, b) { refl }
   law retried(t: Ticket, l: Page, r: Page):

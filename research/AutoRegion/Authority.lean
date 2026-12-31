@@ -14,9 +14,9 @@ theorem finishedIff {env fields ask dst} :
 
 -- A use budget is a proof about a name. To protect an address, supply
 -- the existing isolation argument and rule out competing placements.
-theorem afterOnce {env i prior dst box ctx t} {u : UK2.Uses} {loc : Ref → Nat}
-    (budget : YutaUsage.Fits LinearMemory.lin (u i))
-    (before after : UK2.Uses) (split : u = UK3.plus before after)
+theorem afterOnce {env i prior dst box ctx t} {u : Yuta.Term.Uses} {loc : Ref → Nat}
+    (budget : YutaUsage.Fits Yuta.Term.lin (u i))
+    (before after : Yuta.Term.Uses) (split : u = Yuta.Metatheory.plus before after)
     (paid : (before i).get 1 ≠ .none)
     (opened : OpenBox prior h dst box) (isolated : Isolated h dst env i)
     (ok : OK h)
@@ -24,7 +24,7 @@ theorem afterOnce {env i prior dst box ctx t} {u : UK2.Uses} {loc : Ref → Nat}
     (unique : ∀ q, Present h q → loc q = loc dst → q = dst) :
     Apart h (Available env box.edges (Surface.Machine.Asked ctx t after))
       (fun q => loc q = loc dst) := by
-  have dead := (OneContext.lastOfOnce (LinearMemory.single budget) before after split paid).2
+  have dead := (Yuta.Admission.lastOfOnce (LinearMemory.single budget) before after split paid).2
   have safe := finishedIff.mp (finishedOfDead (s := ctx) (t := t) opened isolated dead)
   rintro q ⟨p,hp,path⟩ eq
   have present := (priorReach (h' := h) ok (live p hp) (fun _ _ => rfl) path).2
@@ -32,19 +32,19 @@ theorem afterOnce {env i prior dst box ctx t} {u : UK2.Uses} {loc : Ref → Nat}
 
 -- The actual checker supplies the split, both usage channels, and the
 -- operand. Address isolation and placement still belong to the heap model.
-theorem afterIssue {D S t a u env i prior dst box} {loc : Ref → Nat}
-    (r : OneContext.TermOK D S t a u) (pick : S.consume t = some i)
+theorem afterIssue {D S t env i prior dst box} {loc : Ref → Nat}
+    (r : Yuta.Admission.Issued D S t) (pick : r.consume = some i)
     (opened : OpenBox prior h dst box) (isolated : Isolated h dst env i)
     (ok : OK h)
-    (live : ∀ p, Available env box.edges (Surface.Machine.Asked S t (S.remaining t u)) p → Present h p)
+    (live : ∀ p, Available env box.edges (Surface.Machine.Asked S t r.remaining) p → Present h p)
     (unique : ∀ q, Present h q → loc q = loc dst → q = dst) :
-    Apart h (Available env box.edges (Surface.Machine.Asked S t (S.remaining t u)))
+    Apart h (Available env box.edges (Surface.Machine.Asked S t r.remaining))
       (fun q => loc q = loc dst) := by
-  have lin := (OneContext.Scope.consume_iff.mp pick).2
-  exact afterOnce (r.budget i ⟨LinearMemory.lin,.univ 0⟩
-    (by simp [OneContext.Scope.frame,lin,LinearMemory.lin]))
-    (UK3.delta i) (S.remaining t u) ((r.residual_iff pick _).mpr rfl)
-    (by simp [UK3.delta]) opened isolated ok live unique
+  have lin := (Yuta.Admission.Scope.consume_iff.mp pick).2
+  exact afterOnce (r.budget i ⟨Yuta.Term.lin,.univ 0⟩
+    (by simp [Yuta.Admission.Scope.frame,lin,Yuta.Term.lin]))
+    (Yuta.Metatheory.delta i) r.remaining ((r.residual_iff pick _).mpr rfl)
+    (by simp [Yuta.Metatheory.delta]) opened isolated ok live unique
 
 -- A mode constrains demand. It never names an address or issues a right.
 theorem erasedDemand {m d} (off : YutaUsage.Mode.live m = false) (fits : YutaUsage.Fits m d) :

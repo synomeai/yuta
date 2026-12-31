@@ -1,12 +1,10 @@
-import CheckedRights
-import Yuta.Surface.Runs
+import IssuedParallel
 
 /-! Interpret the existing environment in Prop. No access masks, ticket
-vectors or additional runtime metadata. The proof does not grant
+vectors or runtime changes to Direct.Output. The proof does not grant
 ownership of a transitive referent merely because a slot was read. -/
-namespace OneContext.FrameIssue
-open UK2 UK3 Param Surface.Machine
-open CheckedRights hiding used
+namespace Yuta.Admission.FrameIssue
+open Yuta.Term Yuta.Metatheory Yuta.Typing Surface.Machine IssuedOnly
 open Research.Ownership (Addr Heap active)
 open YutaUsage (Mode)
 variable {D : Fams} {S : Scope} {t : Expr} {u v : Uses} {live : List Bool}
@@ -68,7 +66,7 @@ theorem pair {a x y} (ad : Admit D S true (.pack a x y) u)
       (b.live → Input D live g S r x l) ∧
       (c.live → Input D live g S r y q) := by
   cases ad with
-  | pack _ _ l q _ _ =>
+  | usePack _ _ l q _ _ =>
     refine ⟨_,_,_,_,l,q,rfl,divide h owner valid cap,?_,?_⟩
     · exact fun e => project fr (fun _ a => readsPack.mpr (.inr (.inl a)))
         fun _ z => (z.scale e).left
@@ -84,8 +82,8 @@ theorem call {f x} (no : IsLambda f = false) (ad : Admit D S true (.app f x) u)
       Partition h owner S l (times b.weight q) ∧
       Input D live g S r f l ∧ (b.live → Input D live g S r x q) := by
   cases ad with
-  | redex => cases no
-  | app _ _ l q _ =>
+  | useRedex => cases no
+  | useApp _ _ l q _ =>
     refine ⟨_,_,_,l,q,rfl,divide h owner valid cap,?_,?_⟩
     · exact project fr (fun _ a => (readsApp no).mpr (.inl a)) fun _ z => z.left
     · exact fun e => project fr (fun _ a => (readsApp no).mpr (.inr a))
@@ -137,7 +135,7 @@ theorem fields {ms xs} (ad : Hands D S true ms xs u) (a : Affine owner u)
     cases e : owner p <;> simp [Ledger.piece,e,zero,show (0 : Count).get 1 = 0 from rfl]
   | cons x xs ih =>
     cases ad with
-    | cons l _ q =>
+    | useCons l _ q =>
       rw [FieldInputs]
       refine ⟨_,_,l,rfl,?_,localJoin h owner a,ih q (down owner a) ?_⟩
       · exact fun e => project (fr x (by simp)) (fun _ => id) fun _ z => (z.scale e).left
@@ -160,7 +158,7 @@ theorem node {key j xs} (ad : Admit D S true (.intro key j xs) u)
     | none => simp [Ledger.piece,Ledger.privatePart,e]
     | some j => simp [Ledger.piece,Ledger.privatePart,e,one p j e,show (0 : YutaUsage.Q) = .none from rfl]
   cases ad with
-  | intro found tag args _ =>
+  | useIntro found tag args _ =>
     exact ⟨_,_,found,tag,fields h owner args a (fun x m =>
       project fr (fun _ e => readsIntro.mpr ⟨x,m,e⟩) (fun _ => id)),whole⟩
 
@@ -176,6 +174,52 @@ theorem borrowed (slot : S.names[i]? = some loan) : ∀ p, owner p ≠ some i :=
   have a := valid p i e
   rw [slot] at a
   contradiction
+
+/-- Only the original liveness vector and values are passed. No budget,
+heap or ownership parameter survives at runtime. -/
+def launch (q : Issued D S t) (live : List Bool) (g : List Value) (rev : Bool)
+    (fuel : Nat) := Fork.parallelAt rev fuel g (q.output.code live)
+
+theorem launch_eq (q : Issued D S t) (rev : Bool) (n : Nat) :
+    launch q live g rev n = evalAt n g (q.output.code live) := Fork.parallel_eq ..
+
+/-- Works for open terms under any well-typed closing substitution.
+The same proof applies at a child, not just at a whole module. -/
+theorem output (ok : Ready D.sig) (o : Direct.Output D.sig S t) {a}
+    (ty : Types D.sig S.ctx (S.at_ t) a) (ad : Admit D S true t u)
+    (fr : Input D live g S r t u) (rev : Bool) :
+    Runs (fun n => Fork.parallelAt rev n g (o.code live))
+      (Holds D true · (run r (S.at_ t))) := by
+  have j := Yuta.Typing.substitution ok.tidy ty fr.typed
+  have sn := Yuta.Typing.rawSN ok .nil j
+  simp only [Fork.parallel_eq]
+  exact (allAt (D := D) ok.tidy sn.below.transGen).1 true live g S r u t _ _
+    (runPlace r S.sub t).symm (o.emits live) j ad fr
+
+theorem issued (ok : Ready D.sig) (q : Issued D S t)
+    (fr : Input D live g S r t q.cost.den) (rev : Bool) :
+    Runs (launch q live g rev) (Holds D true · (run r (S.at_ t))) :=
+  output ok q.output q.typed q.admit fr rev
+
+/-- A caller can discard the cost after checking. Only the ordinary
+machine code remains; even the activation record is supplied later. -/
+def compile (d : Surface.Kernel) (t a : Expr) : Option Code :=
+  (IssuedOnly.compile d t a).map IssuedOnly.code
+
+theorem accepted (d : Surface.Kernel) (t a : Expr) :
+    (compile d t a).isSome = d.accepts t a := by
+  simp [compile,IssuedOnly.accepted]
+
+theorem compiled {d : Surface.Kernel} {a c}
+    (hit : compile d t a = some c) :
+    ∃ q : Issued d.fams d.module.scope (d.entry t),
+      c = q.output.code (d.module.scope.names.map (·.live)) ∧
+      ∀ g r rev, Input d.fams (d.module.scope.names.map (·.live)) g
+        d.module.scope r (d.entry t) q.cost.den →
+        Runs (fun n => Fork.parallelAt rev n g c)
+          (Holds d.fams true · (run r (d.module.scope.at_ (d.entry t)))) := by
+  obtain ⟨q,_,rfl⟩ := Option.map_eq_some_iff.mp hit
+  exact ⟨q,rfl,fun _ _ rev fr => issued d.log.tabled.table.2.ready q fr rev⟩
 
 /-- Characterize the direct children of the three independent forms.
 Other forms, in particular visible beta redexes, have no fork claim. -/
@@ -199,30 +243,21 @@ def Distributed (D : Fams) (S : Scope) (live : List Bool) (g : List Value) (r : 
   | _ => True
 
 include valid in
-theorem combined {ty} (q : TermOK D S t ty u)
-    (fr : Input D live g S r t u) :
-    Distributed h owner D S live g r u t := by
+theorem combined (ok : Ready D.sig) (q : Issued D S t)
+    (fr : Input D live g S r t q.cost.den) :
+    Distributed h owner D S live g r q.cost.den t ∧
+    Emits D.sig S live t (q.output.code live) ∧
+    ∀ rev, Runs (launch q live g rev) (Holds D true · (run r (S.at_ t))) := by
+  refine ⟨?_,q.output.emits live,issued ok q fr⟩
   cases t with
   | pack => exact pair h owner valid q.admit q.budget fr
   | app => exact fun no => call h owner valid no q.admit q.budget fr
   | intro => exact node h owner valid q.admit q.budget fr
   | _ => trivial
 
-
-/- With closed typing after substitution, the same frame justifies both
-the child rights and execution of the generated instructions. -/
-include valid in
-theorem evaluated {ty a n c} (ok : Ready D.sig) (q : TermOK D S t ty u)
-    (fr : Input D live g S r t u)
-    (closed : Types D.sig [] (place (run r ∘ S.sub) t) a)
-    (gen : genAt (families D.sig) n S.sub live t = .ok c) :
-    Distributed h owner D S live g r u t ∧
-    Runs (fun m => evalAt m g c) (Holds D true · (place (run r ∘ S.sub) t)) :=
-  ⟨combined h owner valid q fr,
-   (allAt ok.tidy (rawSN ok .nil closed).below.transGen).1 true live g S r u n t c a
-     rfl gen closed q.admit fr⟩
-
-#print axioms evaluated
+#print axioms combined
+#print axioms compiled
 #print axioms access
+#print axioms accepted
 #print axioms shared
-end OneContext.FrameIssue
+end Yuta.Admission.FrameIssue

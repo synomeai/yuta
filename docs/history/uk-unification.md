@@ -8,9 +8,9 @@
 
 ## 1　判定の単位
 
-[UK2.Request](../../research/CheckerTermRequest.lean) の定義をそのまま使った。環境を Δ、要求を q = (Γ,A)、候補を t とする。Solution は q.check Δ t が成功したという証拠を伴う t である。Γ は空でなくてもよい。Γ と大域宣言に対する使用義務を検査し、未解決の外部前提を完成済みとして扱わない。
+[UK2.Request](../../research/ReductionRequest.lean) の定義をそのまま使った。環境を Δ、要求を q = (Γ,A)、候補を t とする。Solution は q.check Δ t が成功したという証拠を伴う t である。Γ は空でなくてもよい。Γ と大域宣言に対する使用義務を検査し、未解決の外部前提を完成済みとして扱わない。
 
-[ExchangeUnification.lean](../../research/ExchangeUnification.lean) の acceptance は全ての Δ、q、t について次の同値を示す。
+[EvaluationUnification.lean](../../research/EvaluationUnification.lean) の acceptance は全ての Δ、q、t について次の同値を示す。
 
 ~~~math
 \operatorname{check}_\Delta(q,t)=\mathrm{ok}
@@ -21,7 +21,7 @@
 
 sound はここから環境監査、UK3.Judges、UK3.Spends、予算充足を導く。燃料付きの検査器についての同値と健全性であり、数学的に導出可能な項を必ず受理するという完全性は含まない。
 
-[UK35.Checked と Segment](../../research/ExecutionReuseBatch.lean) を使った together は、同一文脈の二項を同時に使う場合の受理と、需要の和が予算内であることの同値を示す。任意長への拡張には既存の Segment.append と Segment.accepted がある。条件分岐の代替枝は同時使用と区別し、既存の elim の検査に委ねる。
+[UK35.Checked と Segment](../../research/BatchDischarge.lean) を使った together は、同一文脈の二項を同時に使う場合の受理と、需要の和が予算内であることの同値を示す。任意長への拡張には既存の Segment.append と Segment.accepted がある。条件分岐の代替枝は同時使用と区別し、既存の elim の検査に委ねる。
 
 | 線形な文脈 | 項 | 個別 | 同時 |
 |---|---|---|---|
@@ -45,16 +45,16 @@ sound はここから環境監査、UK3.Judges、UK3.Spends、予算充足を導
 
 searchImage は「ある深さ・候補ヒント・予算で solve が t を返し得る」ことと t が受理されることの同値。逆方向には既知の解をヒントに渡す。これは提案者を交換してよい根拠であり、自動発見の完全性ではない。具体例では深さ 0 で見つからなかった線形恒等関数を深さ 2 で得た。等式を深さ 2、関数とその性質をまとめた依存対を深さ 5 で、いずれもヒントなしで得た。証拠欄には index を指定した。
 
-既存の [UK2.solve](../../research/CheckerTermRequest.lean) は制限付きの候補探索である。共有された穴、未確定の型、後から解く制約、探索予算を表す作業状態まで完成済み Solution から復元できるとは限らない。見つからなかった要求を偽と表示してはならない。
+既存の [UK2.solve](../../research/ReductionRequest.lean) は制限付きの候補探索である。共有された穴、未確定の型、後から解く制約、探索予算を表す作業状態まで完成済み Solution から復元できるとは限らない。見つからなかった要求を偽と表示してはならない。
 
 ### モデル検査と帰納法
 
-[実験](../../research/CheckerUnificationTests.lean) では、受信側が状態、初期値、全操作の遷移表、安全な状態を固定する。提案者は集合 C を渡す。C の各要素を結論の添字に持つ帰納族 Cover を追加する。各コンストラクタはその状態の所属だけを表す。履歴の帰納法でまず Cover(run h) を作り、次に Cover を消去して Allowed(run h) を得る。公開する型に C は現れない。候補集合の正しさを前提に加えない。
+[実験](../../research/tests/UKUnification.lean) では、受信側が状態、初期値、全操作の遷移表、安全な状態を固定する。提案者は集合 C を渡す。C の各要素を結論の添字に持つ帰納族 Cover を追加する。各コンストラクタはその状態の所属だけを表す。履歴の帰納法でまず Cover(run h) を作り、次に Cover を消去して Allowed(run h) を得る。公開する型に C は現れない。候補集合の正しさを前提に加えない。
 
 4状態・2操作の例では安全集合は {0,1,2}、初期値は 0、提案は {1,0}。状態 2 からは安全でない 3 へ進めるが、0 からは 2 へ到達しない。3状態・1操作の巡回例にも同じ生成コードを使った。両方で任意長の履歴を量化した項が fill と replay に成功。枝欠落、初期値欠落、閉性違反、安全性違反、遷移変更の5件を拒否した。テスト用の項生成であり、新しい製品経路は設けていない。
 
 - publicSolutions は実際の P1 の Covered(`research/UKModel/Coverage.lean`) から、公開名ごとの要求型、Solution、Replay を取り出せることを示す。Solution 単体から正規化の成功、公開名の網羅性を導出する定理ではない。
-- [UK4.Certificate](../../research/ExecutionCompilerCertificate.lean) の soundBy は任意の機械に対する Lean 上の定理。omittedAction は操作 false のみを列挙した検査に合格しても、true で危険状態に到達する反例。操作の網羅性は受信側が要求する。反例の再生は既存の counterExact を使える。
+- [UK4.Certificate](../../research/ProgramCertificate.lean) の soundBy は任意の機械に対する Lean 上の定理。omittedAction は操作 false のみを列挙した検査に合格しても、true で危険状態に到達する反例。操作の網羅性は受信側が要求する。反例の再生は既存の counterExact を使える。
 - 任意の Lean の遷移系を UK2 に忠実に符号化できること、あるいは安全な系なら必ず有限の証明を見つけられることは示していない。有限表から UK2 への変換の全入力についての意味保存も未証明。
 
 ## 3　交換で何を固定するか
@@ -71,7 +71,7 @@ f(true) = true を要求すると、恒等関数と、入力を場合分けし�
 
 同じ情報に見える二つの候補で判定が変われば、その情報だけで判定を再現できない。Q の効率や計算可能性は保証しない。weakLaw は一入力の観測から他の入力の結果が決まらない具体例。fixedObservation は監査済みの同じインターフェースに加え、展開後の項が同じなら、その項だけに依存する任意の性質を移せることを示す。本体が違う場合にも維持される個別の法則はある。
 
-**出力一致の十分条件**　[UK4.Certificate.exchange](../../research/ExecutionCompilerCertificate.lean) は [既存の仕様と機械](../../research/ExchangePolicyRefinement.lean) に対し次を示す。二つの異なる内部状態型でよく、到達しない全状態での仕様保存は要求しない。
+**出力一致の十分条件**　[UK4.Certificate.exchange](../../research/ProgramCertificate.lean) は [既存の仕様と機械](../../research/PolicyRefinement.lean) に対し次を示す。二つの異なる内部状態型でよく、到達しない全状態での仕様保存は要求しない。
 
 1. 共通の仕様が、履歴と操作ごとに出力を一意に決める。次の抽象状態の一意性は、UK-H20 で不要になった。
 2. 初期状態の抽象化が一致する。
@@ -107,8 +107,8 @@ f(true) = true を要求すると、恒等関数と、入力を場合分けし�
 
 ~~~sh
 lake build Research yuta-old
-lake env lean -DwarningAsError=true research/ExchangeUnification.lean
-lake env lean -DwarningAsError=true research/CheckerUnificationTests.lean
+lake env lean -DwarningAsError=true research/EvaluationUnification.lean
+lake env lean -DwarningAsError=true research/tests/UKUnification.lean
 ~~~
 
 ## 6　P2 前の実装結果
@@ -118,7 +118,7 @@ lake env lean -DwarningAsError=true research/CheckerUnificationTests.lean
 | 優先順 | 結果 | 限界・反例 |
 |---|---|---|
 | 1 受理 | 通常法則、帰納法、有限 replay、model の最終証拠を UK2.Request と Solution に接続した。 | 法則の列挙、翻訳、探索と診断には表層ごとの処理が残る。 |
-| 2 合成 | [ExecutionReuseBatch.lean](../../research/ExecutionReuseBatch.lean) の Checked は単体の型と使用量を持つ。Segment.append で同時使用を合算し、settlePart または discharge で文脈に照合する。 | 二つの部品が同じ a を使い b を残す例は、それぞれの型が合っても拒否。排他的な枝は各枝で検査する。 |
+| 2 合成 | [BatchDischarge.lean](../../research/BatchDischarge.lean) の Checked は単体の型と使用量を持つ。Segment.append で同時使用を合算し、settlePart または discharge で文脈に照合する。 | 二つの部品が同じ a を使い b を残す例は、それぞれの型が合っても拒否。排他的な枝は各枝で検査する。 |
 | 3 宣言 | ModelInput.lean(`YutaLang/ModelInput.lean`) に model からの直接参照を追加。交換時は同じ読み込み結果で両提供者を再検査する。 | 同じ名前のライブラリを複数回適用できない。名前空間、推移的 import、版管理は範囲外。 |
 | 4 数学 | Peano.yuta(`Std/Peano.yuta`)、Natural.yuta(`Std/Natural.yuta`)、Sequence.yuta(`Std/Sequence.yuta`)、Order.yuta(`Std/Order.yuta`) に自然数・加算・列・連結・長さ・比較と計10補題を記述。 | FIFO の自然数には公開型 Count の構成子を渡す。Order は自然数符号化が用意する TruthBit と先行する列宣言を使う。 |
 | 5 証明生成 | Driver.lean(`research/UKModel/Driver.lean`) で induct、exact、rw、combine、auto を受け、既検査の補題と UK2 の探索を利用する。帰納枝でも rw が使える。 | auto の探索深さは 5。失敗は未解決。全ての証明を自動生成できる保証はない。 |
@@ -129,7 +129,7 @@ lake env lean -DwarningAsError=true research/CheckerUnificationTests.lean
 - 通常法則では実装と要求された出力を元の線形文脈で別々に検査する。等式の添字だけにすれば使用義務を見落とす。展開した実装を左辺とする等式に証拠を付ける。変数のままで簡約できないときは列挙型の全構成子について検査する。予算切れや未解決の枝は合格しない。
 - induct の equals は観測関数との全称等式に、preserves は入力と結果が同じ順序の列を生成する関係に翻訳する。結果の構成子ごとに証拠を持つ。二分木の左右が同じ型でも、帰納仮説は位置ごとに別の線形変数になる。両辺が定義的に等しい枝でも帰納仮説の使用を省略できない。旧生成器でこの反例が出たため、等式帰納を equationFold に一本化した。
 - 有限 replay は与えられた入力ごとに受信側の順序条件と必要な場合の置換条件から許容集合を作る。提案された実行列だけを根拠に集合を作らない。実際の結合式の結果と提案値の等式、許容集合への所属を検査する。有限の同種行を対象とし、列挙や条件の翻訳自体はホストに依存する。
-- [ExecutionReuseBatch.lean](../../research/ExecutionReuseBatch.lean) の dischargeAll は任意の環境・文脈・部品列に対し、部分検査を合成した結果と UK2.checkBatch の結果が等しいことを Lean で証明する。空列、途中の型エラー、予算違反も含む。combine は線形な二つの成分でこれを使い、組み立てた項も受信側の要求で再検査する。
+- [BatchDischarge.lean](../../research/BatchDischarge.lean) の dischargeAll は任意の環境・文脈・部品列に対し、部分検査を合成した結果と UK2.checkBatch の結果が等しいことを Lean で証明する。空列、途中の型エラー、予算違反も含む。combine は線形な二つの成分でこれを使い、組み立てた項も受信側の要求で再検査する。
 
 ### 再現と拡張
 
@@ -156,11 +156,11 @@ yuta は具体的な数学定義、補題、帰納変数と枝ごとの書き換
 
 ~~~sh
 lake build yuta-old Research
-lake env lean -DwarningAsError=true research/ExchangeBoundaryTests.lean
+lake env lean -DwarningAsError=true research/tests/UKBoundary.lean
 python3 Tests/boundary.py
 ~~~
 
-[ExchangeBoundaryTests.lean](../../research/ExchangeBoundaryTests.lean) は3つの要求を実際の FIFO の文脈で yuta の宣言から構成する。いずれも既定の深さ5の探索では未解決となる。実験用に Lean で組み立てた UK2 項を同じ要求に対して solvePart と replay に渡して成功を検査する。これは具体的な項の検査実験である。simulate と anchored は別に Lean で証明した一般定理。boundary.py(`Tests/boundary.py`) は CLI の実験で、提供者依存の反例は診断として出力する。スクリプトの成功はこの問題の解消を意味しない。
+[UKBoundary.lean](../../research/tests/UKBoundary.lean) は3つの要求を実際の FIFO の文脈で yuta の宣言から構成する。いずれも既定の深さ5の探索では未解決となる。実験用に Lean で組み立てた UK2 項を同じ要求に対して solvePart と replay に渡して成功を検査する。これは具体的な項の検査実験である。simulate と anchored は別に Lean で証明した一般定理。boundary.py(`Tests/boundary.py`) は CLI の実験で、提供者依存の反例は診断として出力する。スクリプトの成功はこの問題の解消を意味しない。
 
 ### 7.1　後者の単射性と和のゼロ分解
 
@@ -220,7 +220,7 @@ anchored は既存の UK4.Increment.Q.same を用いる。受信側が決めた�
 
 「Proof で自由に観測関数を定義してよい」は一般には誤り。要求が x を返すことで、実装が !x を返すとする。証明者が返り値にもう一度否定をかければ等式は成立する。読み替えが全単射でも利用者は !x を受け取る。逆に実装ごとに異なる内部状態の対応を一つに固定すると、正しく交換できる部品まで除外する。
 
-[research/ExchangeBoundaryTests.lean](../../research/ExchangeBoundaryTests.lean) の traceAgreement は、実装の状態 C とモデルの状態 S、同じ操作 A と出力 Y を使う。実装の遷移 f と実際の出力 emit は m で定まり、モデルの遷移 g と要求出力 expected は Spec で定まる。Proof は関係 R を自由に選び、次を示す。
+[research/tests/UKBoundary.lean](../../research/tests/UKBoundary.lean) の traceAgreement は、実装の状態 C とモデルの状態 S、同じ操作 A と出力 Y を使う。実装の遷移 f と実際の出力 emit は m で定まり、モデルの遷移 g と要求出力 expected は Spec で定まる。Proof は関係 R を自由に選び、次を示す。
 
 1. 初期状態が R で関係する。
 2. R(c,s) なら任意の操作 a で R(f(c,a),g(s,a)) と emit(c,a) = expected(s,a) がともに成立する。
@@ -252,7 +252,7 @@ anchored は既存の UK4.Increment.Q.same を用いる。受信側が決めた�
 
 複数の欄では後の型が前の解に依存してよい。たとえば I と i:I ⊢ L(i) を与え、解を (m,p) とする。数学的には m:I と p:L(m) が必要になる。全体の型を Σ(i:I).L(i) と書ける。これは一つの表現であり、部分解をすべて単独で受理する必要はない。外部の線形変数を欄ごとに分担する場合、単独では使い残しが起こる。
 
-[ExchangeUnification.lean](../../research/ExchangeUnification.lean) の packedSolution は UK2.Request.check の実装についての同値定理。任意の環境、文脈、項に対して、注釈 s が所定の上限で Σ 型に正規化できるとき、明示的な pack s m p が受理される必要十分条件を示す。
+[EvaluationUnification.lean](../../research/EvaluationUnification.lean) の packedSolution は UK2.Request.check の実装についての同値定理。任意の環境、文脈、項に対して、注釈 s が所定の上限で Σ 型に正規化できるとき、明示的な pack s m p が受理される必要十分条件を示す。
 
 1. 要求の形成、注釈の型検査、変換検査が成功する。
 2. 各欄のモードに従って m と p を検査でき、期待型 I と L[m/i] にそれぞれ変換できる。
@@ -266,7 +266,7 @@ anchored は既存の UK4.Increment.Q.same を用いる。受信側が決めた�
 
 noLocalRole は、同じ局所情報で役割が違う二例があればその情報だけの分類器は存在しないことを既存の factors から導く。localAmbiguity では具体的に「法則が値を一意に定めるか」を検討した。局所的な型付き要求、モード、候補、需要を全く同じにしても、b = false と b = b では答えが違う。これは一意性を Proof の定義とするものではない。契約全体に相対的な性質を局所情報に還元できない例である。
 
-[CheckerUnificationTests.lean](../../research/CheckerUnificationTests.lean) の roleTests では実際の UK2 と UK25 を使う。消去するビットと添字扱いの等式を対にすると、どちらの契約でも 0 と反射律の組の観測は空になる。1 と反射律への変更は自由な側だけが通る。逆に両欄を線形に保持すれば等式の構築子も観測できる。よって消去可能性から提供者の選択の自由は導けず、等式という型から消去も導けない。
+[UKUnification.lean](../../research/tests/UKUnification.lean) の roleTests では実際の UK2 と UK25 を使う。消去するビットと添字扱いの等式を対にすると、どちらの契約でも 0 と反射律の組の観測は空になる。1 と反射律への変更は自由な側だけが通る。逆に両欄を線形に保持すれば等式の構築子も観測できる。よって消去可能性から提供者の選択の自由は導けず、等式という型から消去も導けない。
 
 ### 9.3　何を忘れてよいか
 
@@ -294,7 +294,7 @@ x に a を与えたら、残る問題は y : B(a), z : C(a,y) となる。こ�
 
 ### 10.2　既存の核で証明した保存則
 
-[ExchangeUnification.lean](../../research/ExchangeUnification.lean) で UK2 と UK3 の既存定義を使った。
+[EvaluationUnification.lean](../../research/EvaluationUnification.lean) で UK2 と UK3 の既存定義を使った。
 
 | 定理 | 内容 |
 |---|---|
@@ -307,7 +307,7 @@ x に a を与えたら、残る問題は y : B(a), z : C(a,y) となる。こ�
 
 ### 10.3　全体の構造でも区別できない反例
 
-[CheckerUnificationTests.lean](../../research/CheckerUnificationTests.lean) の独立な二欄を考える。同じ解ける要求 q を二つ用意し、各欄を空または Solution d q とする。空いた欄だけを次の部分解で埋める。slotSymmetry は左右の交換が二回で元に戻り、空欄を埋める操作と可換で、全欄が埋まったかどうかも保存することを示す。ここでの完了判定は外部の線形資源を共有しない独立な例に限定する。
+[UKUnification.lean](../../research/tests/UKUnification.lean) の独立な二欄を考える。同じ解ける要求 q を二つ用意し、各欄を空または Solution d q とする。空いた欄だけを次の部分解で埋める。slotSymmetry は左右の交換が二回で元に戻り、空欄を埋める操作と可換で、全欄が埋まったかどうかも保存することを示す。ここでの完了判定は外部の線形資源を共有しない独立な例に限定する。
 
 両欄に同じ解を与えたとき、左右を交換しても入力は同じである。欄の名前の変更に従って分類結果も交換されるなら、両欄は同じ役割になる。noExclusiveRoles は、この条件で必ず片方だけを選ぶ分類器が存在しないことを示す。順序に意味を与える規約、区別できる型、両欄とも同じ役割を許す分類は否定していない。
 
@@ -319,4 +319,4 @@ x に a を与えたら、残る問題は y : B(a), z : C(a,y) となる。こ�
 
 したがって「部分解が Impl、最後の解が Proof」という規則は導入しない。Spec の要求、提供する対象、正当化する法則の関係を明示し、同じ型検査と資源検査を使う。FIFO なら返却イベントを契約に明記し、内部配列は非公開の実装、配列と抽象列の対応を保存する補題は証明として整理できる。これは次の設計判断であり、今回フロントエンドは変更していない。
 
-再現には lake build Research と lake env lean -DwarningAsError=true research/CheckerUnificationTests.lean を使用した。
+再現には lake build Research と lake env lean -DwarningAsError=true research/tests/UKUnification.lean を使用した。

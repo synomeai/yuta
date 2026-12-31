@@ -1,4 +1,4 @@
-import RecycleVM
+import research.MemoryReuse.RecycleVM
 
 namespace Yuta.Memory.Sized
 open Model

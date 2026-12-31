@@ -5,13 +5,13 @@ import Tests.SourceProof.EquationStep
 /-! Patterns and constructors: what a reading makes of them is what the source
 says. -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Many (erase)
-open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Many (erase)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev Tells)
 open Meaning (evalAt applyAt)
 
-variable {hs : Hints} {s : Sig} {M : Marks} {all : List Module} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
+variable {hs : Hints} {s : Sig} {M : Marks} {all : List Spec} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
 variable (D : Declared s) (full : s.holes = []) {n : Nat} (h : Speaks s M all home hs n)
 
 include h in
@@ -87,9 +87,9 @@ theorem speakBindPat {q₀ x a r} (H : Here s M L θ v c) (j : Is s (One θ) L x
         have J' : At s M all K y (.pack (θ.act S) (θ.act x₁) (θ.act x₂)) (.sigma m₁ m₂ (θ.act A) (θ.act B)) := by
           have := J.conv ex.symm ea.symm
           rwa [SigMap.act,SigMap.act] at this
-        obtain ⟨y₁,y₂,J₁,J₂,fit⟩ : ∃ y₁ y₂, At s M all K y₁ (θ.act x₁) (θ.act A) ∧ At s M all K y₂ (θ.act x₂) (θ.act (UK2.subst [x₁] B)) ∧
+        obtain ⟨y₁,y₂,J₁,J₂,fit⟩ : ∃ y₁ y₂, At s M all K y₁ (θ.act x₁) (θ.act A) ∧ At s M all K y₂ (θ.act x₂) (θ.act (Yuta.Term.subst [x₁] B)) ∧
             Meaning.fits (.tuple p l r₀) y = (do return (← Meaning.fits r₀ y₂) ++ (← Meaning.fits l y₁)) := by
-          have eB : θ.act (UK2.subst [x₁] B) = UK2.subst [θ.act x₁] (θ.act B) := SigMap.actSub (H.closed θ rfl) ..
+          have eB : θ.act (Yuta.Term.subst [x₁] B) = Yuta.Term.subst [θ.act x₁] (θ.act B) := SigMap.actSub (H.closed θ rfl) ..
           rcases J'.ofSigma with ⟨rfl,pr⟩ | ⟨a,b,rfl,Ja,Jb⟩
           · exact ⟨.proof,.proof,.proof pr.ofSigma.1,by rw [eB]; exact .proof (pr.ofSigma.2 _ (H.good.shut j₁.live) (j₁.mean θ rfl)),by simp [Meaning.fits]⟩
           · exact ⟨a,b,Ja,by rw [eB]; exact Jb,by simp [Meaning.fits]⟩
@@ -198,7 +198,7 @@ theorem speakBindPat {q₀ x a r} (H : Here s M L θ v c) (j : Is s (One θ) L x
                   cases fg.symm.trans S.found
                   obtain ⟨_,hr',fe,_⟩ := S.row shown rg
                   cases hr.symm.trans hr'
-                  have A := Rels.retype (F := Gives s M all K) givesConv A fe
+                  have A := Rels.retype (F := Gives s M all K) Gives.conv A fe
                   have t := rowTele D full (P := One θ) H.made at_ shown hr
                   have := h.bindAll H (t.on H.toOne) (AreVals.on t (fieldsOf D full at_ shown hr (jx.on toNow)) H.toOne) len.1 q A
                   unfold Meaning.fits
@@ -272,7 +272,7 @@ theorem speakBuildIn {p cn xs inst t a} (H : Here s M L θ v c) (mi : inst ∈ v
         simp only [List.append_nil] at e
         subst e
         rw [List.reverse_reverse,actIntro,actFam]
-        exact .con (H.marked.names _ mi _ _ mine) S'.found rg (S'.size shown) (Rels.retype (F := Gives s M all K) givesConv A fe.symm) (S'.size shown)
+        exact .con (H.marked.names _ mi _ _ mine) S'.found rg (S'.size shown) (Rels.retype (F := Gives s M all K) Gives.conv A fe.symm) (S'.size shown)
       · obtain ⟨_,_,p,_⟩ := runBind.mp q; cases p
 
 include h in

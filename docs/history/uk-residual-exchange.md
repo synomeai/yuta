@@ -1,6 +1,6 @@
 # 要求・項・依存関係による統一仮説 1　部品交換後に何が解けるか
 
-2026-12-25　[Lean の定理と UK2 実験](../../research/HolesExchange.lean) ｜ [先行検証の第9・10節](uk-unification.md)
+2026-12-25　[Lean の定理と UK2 実験](../../research/tests/UKResidualExchange.lean) ｜ [先行検証の第9・10節](uk-unification.md)
 
 ## 仮説の切り分け
 
@@ -48,7 +48,7 @@ UK2 では定数二種も含む4関数について x, y, 反射律の引数を�
 再現手順（リポジトリ直下）
 
 ~~~sh
-lake build research.ExchangeUnification
-lake env lean -DwarningAsError=true research/CheckerUnificationTests.lean
-lake env lean -DwarningAsError=true research/HolesExchange.lean
+lake build research.EvaluationUnification
+lake env lean -DwarningAsError=true research/tests/UKUnification.lean
+lake env lean -DwarningAsError=true research/tests/UKResidualExchange.lean
 ~~~

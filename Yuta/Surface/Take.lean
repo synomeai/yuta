@@ -1,4 +1,3 @@
-import Yuta.Surface.EntryState
 import Yuta.Surface.Types
 import Yuta.Surface.Names
 
@@ -6,7 +5,7 @@ import Yuta.Surface.Names
 module that uses a Spec is checked with that Spec's holes unknown. Whoever fills
 them gets each declaration of it from there, and never elaborates it again. -/
 namespace Surface
-open UK2 UK2.Expr
+open Yuta.Term Yuta.Term.Expr
 
 /-- The elaborator of terms, given by the later module. -/
 structure Elaborator where
@@ -60,7 +59,7 @@ def linkType (w : World) (e : Elaborator) (l : Linking) (k : String) (share hole
   if hole then
     let some i := inst | throw (.said s!"nothing fills {k}")
     let ref := fillRef l.out i.ref
-    if ref.key == i.ref.key && !l.single && !l.out.assume then throw (.said s!"nothing fills {i.ref.show true}")
+    if ref.key == i.ref.key && !l.single then throw (.said s!"nothing fills {i.ref.show true}")
     let (j,next) ← atUse (i.ref.show false) l.out (instance_ e.check e.synth ref)
     let l := {l with out := next}
     let l := to l j.family
@@ -71,7 +70,7 @@ def linkType (w : World) (e : Elaborator) (l : Linking) (k : String) (share hole
     if l.single then return ← l.constant k ⟨if share then .copied else .index,ty⟩ (← j.whole next)
     let some kernel := next.env.kernel.push (.const k ⟨if share then .copied else .index,ty⟩ (some (← j.whole next)))
       | throw (.said s!"{j.ref.show true} does not have the indices or the usage of {i.ref.show true}")
-    return {l with out := {next with env := next.env.reset kernel}, fills := some k::l.fills}
+    return {l with out := {next with env := {next.env with kernel}}, fills := some k::l.fills}
   let out := l.out
   let known := fun name => out.env.families.lookup name
   let same := fun name (shape : Family) => (known name).any fun (s,g) => (!share || s) &&
@@ -105,7 +104,7 @@ def linkType (w : World) (e : Elaborator) (l : Linking) (k : String) (share hole
   let out := if found then out else {out with env := out.env.know made}
   let l := to {l with out} name
   let kernel := l.out.env.kernel.learn w.env.kernel k name fun x => l.names.consts.getD x x
-  let out := {out with env := out.env.reset kernel}
+  let out := {out with env := {out.env with kernel}}
   let mut equalities := out.equalities
   if let some (a,_) := w.equalities.find? (·.2 == k) then
     let a ← compute (l.names.act a)
@@ -123,15 +122,6 @@ def linkTerm (w : World) (e : Elaborator) (l : Linking) (k : String) (b : Binder
   let some body := body | do
     let some (used : FnEntry) := w.fns.lookup k | throw (.said s!"nothing fills {k}")
     let base := if used.tps.isEmpty then k else (k.splitOn "[").head!
-    -- 外部の仕様で初めて現れた穴にも核の位置を与える。
-    -- 後続の部品は同じ位置に対して型と使用条件を照合する。
-    -- 名前だけが先に届いた場合もある。埋める部品がなく、核にもまだ
-    -- 位置がなければ、検査済みの型を使う。ここで原文を展開し直さない。
-    if !l.single && l.out.assume && !l.out.env.kernel.level.contains k &&
-        !l.out.fillers.any (fun (owner,_) => base.startsWith (owner ++ ".")) then
-      let ty := expand l.out.defs (l.names.act b.ty)
-      let env ← (l.out.env.constant k b.mode ty).mapError (.untyped k ·)
-      return {to l k with out := {l.out with env}, fills := some k::l.fills}
     unless l.out.fns.any (·.1 == base) do throw (.said s!"nothing fills {k}")
     let (f,next) ← atUse (short k) l.out (e.demand used.decl.pos base (used.tps.map fun (_,t) => fillRef l.out t))
     let l := {l with out := next}
@@ -159,19 +149,9 @@ def Renaming.entry (n : Renaming) (out : World) (e : FnEntry) : FnEntry := match
       tps := e.tps.map fun (x,t) => (x,fillRef out t)}
   | _ => e
 
-def Renaming.shapeWith (n : Renaming) (defs : List (String × Expr)) (f : Shape) : Shape :=
-  let go := fun t => expand defs (n.act t)
+def Renaming.shape (n : Renaming) (out : World) (f : Shape) : Shape :=
+  let go := fun t => expand out.defs (n.act t)
   {f with body := go f.body, small := f.small.map (·.map go)}
-
-def Renaming.shape (n : Renaming) (out : World) := n.shapeWith out.defs
-
-def Renaming.takeShapes (n : Renaming) (defs : List (String × Expr)) (k : String)
-    (src dst : Thunk (List Shape)) := Thunk.mk fun _ =>
-  (src.get.filter fun f => f.key == k && !dst.get.any (·.key == k)).map (n.shapeWith defs) ++ dst.get
-
-theorem Renaming.takeShapes_eq (n : Renaming) (w : World) (k src) :
-    (n.takeShapes w.defs k src w.shapes).get =
-    (src.get.filter fun f => f.key == k && !w.shapes.get.any (·.key == k)).map (n.shape w) ++ w.shapes.get := rfl
 
 /-! ### One declaration at a time
 
@@ -210,7 +190,7 @@ def World.beside (w rest : World) : Err World := do
   let w := w.learn rest
   if more.isEmpty then return {w with rest := some rest, made} else
   let some kernel := w.env.kernel.adopt ⟨_,rest.env.kernel.log⟩ | throw "the parts do not have the same types"
-  return {w with rest := some rest, made, env := w.env.reset kernel}
+  return {w with rest := some rest, made, env := {w.env with kernel}}
 
 /-- Take the declaration `k` of the other modules, after everything that it needs. -/
 partial def take (e : Elaborator) (k : String) : M Unit := do
@@ -223,12 +203,8 @@ partial def take (e : Elaborator) (k : String) : M Unit := do
   if let some f := mine then
     if let some {state := .busy, ..} := w.fns.lookup k then failAt f.decl.pos (.needsItself (short k))
     let busy := {f with state := .busy}
-    if w.fns.any (·.1 == k) then set (EntryState.install w k busy)
-    else set {w with bySource := LoadIndex.joined _, fns := w.fns ++ [(k,busy)]}
+    set {w with fns := if w.fns.any (·.1 == k) then w.fns.map fun (x,old) => (x,if x == k then busy else old) else w.fns ++ [(k,busy)]}
   for x in i.needs do take e x
-  -- 例えば head の引数の型にある some は正規化で消える。
-  -- 元の具体化を同じ経路で核に渡してから、宣言そのものを移す。
-  for x in rest.readDeps.getD k [] do take e x
   if let .const _ _ none := i then
     if let some f := rest.fns.lookup k then
       let w ← get
@@ -241,8 +217,9 @@ partial def take (e : Elaborator) (k : String) : M Unit := do
   let out := {l.out with taken := l.names}
   let some f := mine | set out
   let f := l.names.entry out f
-  set {EntryState.install out k f with
-    shapes := l.names.takeShapes out.defs k rest.shapes out.shapes}
+  set {out with
+    fns := out.fns.map fun (x,old) => (x,if x == k then f else old)
+    shapes := (rest.shapes.filter fun (f : Shape) => f.key == k && !out.shapes.any (·.key == k)).map (l.names.shape out) ++ out.shapes}
 
 /-- Whether the types that `ks` need refer to each other here as they do where
 nothing is known of the holes. If `H` has a field of type `List[H]`, these are
@@ -258,22 +235,6 @@ def fits (rest : World) (ks : List String) : M Bool := do
     if here.length != there.length then return false
   return true
 
-private def markTaken (w : World) (key : String) (f : FnInfo) :=
-  {w with bySource := ⟨_,rfl⟩, fns := w.fns.map fun (x,(old : FnEntry)) => (x,if x == key then {old with state := .done f} else old)}
-
-private def markState (w : World) (key : String) (f : FnInfo) :=
-  EntryState.change w key (.done f)
-
-@[csimp] theorem markTaken_eq : @markTaken = @markState := by
-  funext w key f
-  have same : (fun (x,old) => (x,if x == key then {old with state := State.done f} else old)) =
-      EntryState.put key (.done f) := by
-    funext p; rcases p with ⟨x,e⟩
-    simp only [EntryState.put]
-    split <;> rfl
-  unfold markTaken
-  exact congrArg (fun fn => {w with bySource := ⟨_,rfl⟩, fns := w.fns.map fn}) same
-
 /-- The function `key` of a module that fills nothing, as it was made there. At
 types that only the filler has, it is made there with these unknown. Without a
 result it has to be read again here. -/
@@ -287,7 +248,7 @@ def takeFn (e : Elaborator) (key base : String) (entry : FnEntry) : M (Option Fn
     let unknown := w.types.filter fun (k,_) => !rest.types.any (·.1 == k)
     let types := rest.types ++ unknown.map fun (k,d,mods) => (k,{d with ctors := none},mods)
     let make : M FnInfo := e.demand entry.decl.pos base (entry.tps.map fun (_,t) => openRef w t)
-    let (f,after) ← make.run {rest with types, typeBy := ⟨_,rfl⟩}
+    let (f,after) ← make.run {rest with types}
     k := f.key
     -- A call that computes leaves no trace in the term, but the source has it.
     new := (after.env.log.take (after.env.log.length-rest.env.log.length)).reverse.map (·.1.name)
@@ -300,7 +261,7 @@ def takeFn (e : Elaborator) (key base : String) (entry : FnEntry) : M (Option Fn
     if ← fits (w.rest.getD rest) [k] then throw m
     return none
   let some {state := .done f, ..} := (← get).fns.lookup k | return none
-  modify fun w => markTaken w key f
+  modify fun w => {w with fns := w.fns.map fun (x,old) => (x,if x == key then {old with state := .done f} else old)}
   return some f
 
 end Surface

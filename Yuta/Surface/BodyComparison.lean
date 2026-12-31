@@ -1,9 +1,9 @@
-import Yuta.Kernel.UK2.Sharing
-import Yuta.Kernel.UK2.Expansion
+import Yuta.Kernel.Sharing
+import Yuta.Kernel.Expansion
 
 /-! 共有されている大きな項だけをまとめて比較する。比較の結果は構造の比較と等しい。 -/
 namespace Surface.Reread.BodyComparison
-open UK2
+open Yuta.Term
 
 -- Count leaves, so a long unary spine alone never triggers interning.
 -- Stop when the unboxed counter reaches zero.

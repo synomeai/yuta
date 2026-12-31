@@ -4,7 +4,7 @@ import Yuta.Surface.WindowSearch
 fold, not an unknown implementation. Infinite fields stand for arbitrary
 values throughout, including when checking the final goal. -/
 namespace Surface.Window.Induction
-open UK2
+open Yuta.Term
 
 private def constructors (s : Signature) (t : String) : List Ctor :=
   ((s.i.data.find? (·.name == t)).bind (·.ctors)).getD []
@@ -390,9 +390,9 @@ private def statement (s : Context) (g : Goal) (input : Param) (fs : List Focus)
     return (patternAt pt id,← dispatch (ds.map Split.subject) rows)
   return (data ++ lemma_,casesOn (proof input.name) finish,live.length,count)
 
-private def context (all : List Module) (w : World) : Option Context := do
+private def context (all : List Spec) (w : World) : Option Context := do
   let [m] := all | none
-  guard (m.role == .spec)
+  guard (plainSpec m)
   let ds := m.items.filterMap fun | .data d => some d | _ => none
   guard (ds.all (·.ctors.isSome))
   let fs := m.items.filterMap fun | .fn f => some f | _ => none
@@ -404,7 +404,7 @@ private def context (all : List Module) (w : World) : Option Context := do
   let bodies ← ops.mapM fun f => do return (f.name,← definitionFor s f)
   return ⟨s,fs,bodies⟩
 
-def propose (all : List Module) (w : World) : Err (Option (String × List String)) := do
+def propose (all : List Spec) (w : World) : Err (Option (String × List String)) := do
   let some s := context all w | return none
   let s ← withBodies s
   let sourceText := s.i.spec.text
@@ -466,7 +466,7 @@ def propose (all : List Module) (w : World) : Err (Option (String × List String
 
 -- The table alone is never accepted. Use exactly the window certification
 -- path, including reparsing both the proposal and the combined program.
-def search (all : List Module) (w : World) : Err (Option (Filled build all × List String)) := do
+def search (all : List Spec) (w : World) : Err (Option (Filled build all × List String)) := do
   let some (source,notes) ← propose all w | return none
   let answer ← Window.check all {source}
   return some (answer,notes)

@@ -1,37 +1,10 @@
 import RuleMemory
-import Yuta.Kernel.OneContext.Tables
+import Tests.Witnesses
 
-namespace AutoRegion.IssuedMemory.CheckedTests
-open UK2 UK3 OneContext Regions
-open UK2.Expr (fam intro)
-open YutaUsage (Mode)
-open Param (Ready)
-open Param (Decl)
-private abbrev many : Mode := .pass .reuse
-private def B := fam "B" []
-private def tag (k : String) (j : Nat) := intro k j []
-private def bits : Param.Decl := ⟨"B",0,some [],[],[⟨[],[]⟩,⟨[],[]⟩]⟩
-private def table : Option ((D : Fams) × Log D) :=
-  match dataR Log.nil.tabled.table.1 bits [] with
-  | .isTrue ok => some ⟨_,Log.nil.push bits [] ok⟩
-  | .isFalse _ => none
+namespace AutoRegion.IssuedMemory.Tests
+open Yuta.Term Yuta.Metatheory Yuta.Admission Regions Surface.Machine
+open _root_.Tests.ContextExchange _root_.Tests.Witnesses
 
-private structure Checked (D : Fams) (is : List OneContext.Item) where
-  known : Known D (scope is)
-
-private def checked {D : Fams} (ok : Ready D.sig) : (is : List OneContext.Item) → Option (Checked D is)
-  | [] => some ⟨.empty⟩
-  | i::is => do
-    let c ← checked ok is
-    match itemR ok c.known i with
-    | .isFalse _ => none
-    | .isTrue h =>
-      let g := c.known.add ok i h
-      some ⟨show Known D ((scope is).add i) from cast (by rw [g.eq]) g.known⟩
-
-
-
-private abbrev lin : YutaUsage.Mode := .pass .linear
 private def flip (x : Expr) : Expr :=
   .elim "B" [[],[]] (.lam .many .index B B) [tag "B" 1,tag "B" 0] x
 
@@ -39,10 +12,10 @@ private def flip (x : Expr) : Expr :=
 -- by the rule is translated through a non-identity layout.
 private def check (xs : List Item) (t a : Expr) : Option (Option Nat) := do
   let ⟨_,log⟩ ← table
-  let ok := log.tabled.table.1.ready
+  let ok := (founds log).2.ready
   let c ← checked ok xs
-  guard (@decide _ (termR ok c.known t a))
-  return target ((scope xs).consume t) (fun i => some (13 - i))
+  let r ← Direct.checked ok c.known t a
+  return target r.consume (fun i => some (13 - i))
 
 private def pair := Expr.sigma many many B B
 #guard check [⟨lin,B,none⟩] (.var 0) B == some none
@@ -58,6 +31,12 @@ private def pair := Expr.sigma many many B B
 private def items : List Item := [⟨lin,pair,none⟩,⟨many,B,none⟩,⟨many,B,none⟩]
 private def ctx := scope items
 private def term := Expr.split (.var 0) pair (.pack pair (.var 3) (.var 4))
+
+private def issued : Option ((D : Fams) × Issued D ctx term) := do
+  let ⟨D,log⟩ ← table
+  let ok := (founds log).2.ready
+  let c ← checked ok items
+  return ⟨D,← Direct.checked ok c.known term pair⟩
 
 private def pay : Uses := fun i => if i < 3 then 1 else 0
 private def box : Ref := ⟨0,4⟩
@@ -99,10 +78,9 @@ private theorem sample : Fits ctx slots Ref.slot (fun _ => 1) graph mem rights f
 
 -- The checked split returns the two shared inputs. Its linear shell
 -- can be reused immediately while the shared payload stays unchanged.
-#guard check items term pair == some (some 13)
-#guard target (ctx.consume term) (fun i => [4,8,8][i]?) == some 4
+#guard (issued.map fun r => target r.2.consume (fun i => [4,8,8][i]?)) == some (some 4)
 
-theorem checkedReuse {D} {A : Expr} {u : Uses} (r : TermOK D ctx term A u) (value : Nat) :
+theorem checkedReuse {D} (r : Issued D ctx term) (value : Nat) :
     ∃ m' b, Research.Ownership.Valid m' b frame ∧ (m' 4).value = some value ∧
       m' 8 = mem 8 ∧ b 4 ≠ rights 4 := by
   obtain ⟨m',b,_,ok,val,_,fresh,kept⟩ :=
@@ -132,11 +110,11 @@ private def call (b : YutaUsage.Mode) :=
 private def src := scope [⟨many,B,none⟩]
 private def inside (b : YutaUsage.Mode) := src.put b (src.at_ (.var 0))
 
-theorem borrow {D} {A : Expr} {u : Uses} (r : TermOK D src (call many) A u) :
+theorem borrow {D} (r : Issued D src (call many)) :
     ∃ v, Admit D (inside many) true (flip (.var 0)) v ∧
       Fits (inside many) (push (some field) shared) Ref.slot v base initial
         Research.Ownership.noneHeld frame := by
-  obtain ⟨v,ad,_,_,w⟩ := checkedBeta r (sharedFits.budget r.budget)
+  obtain ⟨v,ad,_,_,w⟩ := issuedBeta r (sharedFits.budget r.budget)
   have same : shared ∘ IssuedMemory.alias 0 = push (some field) shared := by
     funext j; cases j <;> rfl
   rw [same] at w
@@ -144,7 +122,7 @@ theorem borrow {D} {A : Expr} {u : Uses} (r : TermOK D src (call many) A u) :
 
 -- Moving a linear root keeps exactly the original ticket, even though
 -- the substituted environment contains two occurrences of its address.
-theorem move {D} {A : Expr} {u : Uses} (r : TermOK D (scope [⟨lin,B,none⟩]) (call lin) A u) :
+theorem move {D} (r : Issued D (scope [⟨lin,B,none⟩]) (call lin)) :
     ∃ v, ¬ used v 1 ∧
       Fits ((scope [⟨lin,B,none⟩]).put lin (.var 0))
         (push (some box) (push (some box) (fun _ => none))) Ref.slot v
@@ -154,7 +132,7 @@ theorem move {D} {A : Expr} {u : Uses} (r : TermOK D (scope [⟨lin,B,none⟩]) 
   have ini : Fits (scope [⟨lin,B,none⟩]) input Ref.slot (fun _ => 1)
       (add base box ⟨1,[]⟩) mem rights frame :=
     baseFits.fresh (p := box) (n := ⟨1,[]⟩) rfl (by unfold used; decide) rfl (by simp)
-  obtain ⟨v,ad,last,perm,w⟩ := checkedBeta r (ini.budget r.budget)
+  obtain ⟨v,ad,last,perm,w⟩ := issuedBeta r (ini.budget r.budget)
   have same : input ∘ IssuedMemory.alias 0 = push (some box) input := by
     funext j; cases j <;> rfl
   rw [same] at w
@@ -169,7 +147,7 @@ theorem move {D} {A : Expr} {u : Uses} (r : TermOK D (scope [⟨lin,B,none⟩]) 
 
 -- The logical head is consumed by elim. Neither the caller's address
 -- nor the generation is changed. No free address is a premise.
-theorem sharedToLinear {D} {A : Expr} {u : Uses} (r : TermOK D src (call lin) A u) :
+theorem sharedToLinear {D} (r : Issued D src (call lin)) :
     let P := view src lin 0
     (inside lin).consume (flip (.var 0)) = some 0 ∧
     P.consume (flip (.var 0)) = none ∧
@@ -177,7 +155,7 @@ theorem sharedToLinear {D} {A : Expr} {u : Uses} (r : TermOK D src (call lin) A 
       v = plus (delta 0) rest ∧ ¬ used rest 0 ∧
       Fits P (shared ∘ IssuedMemory.alias 0) Ref.slot rest base initial
         Research.Ownership.noneHeld frame := by
-  obtain ⟨v,ad,last,perm,w⟩ := checkedBeta r (sharedFits.budget r.budget)
+  obtain ⟨v,ad,last,perm,w⟩ := issuedBeta r (sharedFits.budget r.budget)
   obtain ⟨skip,rest,part,dead,done⟩ := w.endBorrow ad last perm (i := 0) rfl (by decide)
   exact ⟨rfl,skip,v,rest,ad,part,dead,done⟩
 
@@ -186,12 +164,12 @@ theorem sharedToLinear {D} {A : Expr} {u : Uses} (r : TermOK D src (call lin) A 
 private def nested := Expr.app (.lam .once lin B (call lin)) (.var 0)
 #guard check [⟨many,B,none⟩] nested B == some none
 
-theorem forwarded {D} {A : Expr} {u : Uses} (r : TermOK D src nested A u) :
+theorem forwarded {D} (r : Issued D src nested) :
     let P := view (view src lin 0) lin 0
     P.consume (flip (.var 0)) = none ∧
     ∃ rest, ¬ used rest 0 ∧ Fits P (shared ∘ IssuedMemory.alias 0 ∘ IssuedMemory.alias 0)
       Ref.slot rest base initial Research.Ownership.noneHeld frame := by
-  obtain ⟨_,ad,last,perm,w⟩ := checkedBeta r (sharedFits.budget r.budget)
+  obtain ⟨_,ad,last,perm,w⟩ := issuedBeta r (sharedFits.budget r.budget)
   obtain ⟨_,ad',last',perm',w'⟩ := beta ad last perm w
   obtain ⟨skip,rest,_,dead,done⟩ := w'.endBorrow ad' last' perm' (i := 0) rfl (by decide)
   exact ⟨skip,rest,dead,done⟩
@@ -201,15 +179,14 @@ theorem forwarded {D} {A : Expr} {u : Uses} (r : TermOK D src nested A u) :
 private def identityCall := Expr.app (.lam .once lin B (.var 0)) (.var 0)
 #guard check [⟨many,B,none⟩] identityCall B == some none
 
-theorem returned {D} {A : Expr} {u : Uses} (r : TermOK D src identityCall A u) :
+theorem returned {D} (r : Issued D src identityCall) :
     ∃ v, used v 0 ∧ (view src lin 0).consume (.var 0) = none ∧
       Fits (view src lin 0) (shared ∘ IssuedMemory.alias 0) Ref.slot v base initial
         Research.Ownership.noneHeld frame ∧
       (shared ∘ IssuedMemory.alias 0) 0 = some field ∧ frame 8 = some 0 := by
-  obtain ⟨v,ad,_,_,w⟩ := checkedBeta r (sharedFits.budget r.budget)
-  have paid : used v 0 := by cases ad; simp [used,delta]
-  have kept := w.external (i := 0) (p := field) paid rfl (by decide)
-  exact ⟨v,paid,rfl,w,rfl,kept.2⟩
+  obtain ⟨v,ad,_,_,w⟩ := issuedBeta r (sharedFits.budget r.budget)
+  have kept := w.external (i := 0) (p := field) (varPaid ad) rfl (by decide)
+  exact ⟨v,varPaid ad,rfl,w,rfl,kept.2⟩
 
 -- A borrowed function can also be the direct operand of app.
 private def fnTy := Expr.pi .many lin B B
@@ -229,9 +206,9 @@ private def aliasCall := Expr.app (.lam .once lin pair openAndReturn) (.var 0)
 private theorem splitCharge {D S u} (ad : Admit D S true openAndReturn u) :
     u = plus (delta 0) (tail (tail (delta 3))) := by
   cases ad with
-  | split _ _ x _ body _ => cases x; cases body; rfl
+  | useSplit _ _ x _ body _ => cases x; cases body; rfl
 
-theorem callerAlias {D} {A : Expr} {u : Uses} (r : TermOK D pairSrc aliasCall A u) :
+theorem callerAlias {D} (r : Issued D pairSrc aliasCall) :
     let P := view pairSrc lin 0
     let roots := push (some box) (push (some box) (fun _ => none))
     P.consume openAndReturn = none ∧
@@ -243,7 +220,7 @@ theorem callerAlias {D} {A : Expr} {u : Uses} (r : TermOK D pairSrc aliasCall A 
       graph mem Research.Ownership.noneHeld (Research.Ownership.active mem) := by
     apply baseOK.share (b := many) rfl
     rintro q eq _; cases eq; exact ⟨by decide,⟨⟨1,[field,field]⟩,rfl⟩,rfl⟩
-  obtain ⟨v,ad,last,perm,w⟩ := checkedBeta r (ini.budget r.budget)
+  obtain ⟨v,ad,last,perm,w⟩ := issuedBeta r (ini.budget r.budget)
   obtain ⟨skip,rest,part,dead,done⟩ := w.endBorrow ad last perm (i := 0) rfl (by decide)
   have still : used rest 1 := by
     have eq := congrFun (part.symm.trans (splitCharge ad)) 1
@@ -264,8 +241,8 @@ private def indirect := Expr.app selectFn (.var 0)
 #guard check [⟨many,B,none⟩] indirect B == some none
 
 theorem indirectReturn {D} (T : Table D) (built : Built D [⟨many,B,none⟩])
-    {A : Expr} {u : Uses} (r : TermOK D src indirect A u) :
-    ∃ v, Param.Spends (Param.flat D.sig) src.ctx (.var 0) v ∧
+    (r : Issued D src indirect) :
+    ∃ v, Yuta.Typing.Spends (Yuta.Typing.flat D.sig) src.ctx (.var 0) v ∧
       Fits src shared Ref.slot v base initial Research.Ownership.noneHeld frame ∧
       Present base field ∧ frame (Ref.slot field) = some (initial (Ref.slot field)).gen := by
   have path : Star (src.at_ indirect) (.var 0) := by
@@ -274,12 +251,12 @@ theorem indirectReturn {D} (T : Table D) (built : Built D [⟨many,B,none⟩])
       refine .cons Red.pair.par ?_
       rw [← runPlug,runVar]; exact .refl
     have closed : src.at_ indirect = indirect := by
-      simp [Scope.at_,indirect,selectFn,identityFn,fnTy,B,OneContext.place,placeAll,
+      simp [Scope.at_,indirect,selectFn,identityFn,fnTy,B,Yuta.Admission.place,placeAll,
         src,scope,Scope.add,Scope.bind,up,lift,mapVars]
     rw [closed]
     refine (Compute.starApp p (.refl (t := .var 0))).trans (.cons Red.beta.par ?_)
     rw [← runPlug,runVar]; exact .refl
-  have perm : Permits src (layout (Param.frame D.sig src.ctx)) := by
+  have perm : Permits src (layout (Yuta.Typing.frame D.sig src.ctx)) := by
     intro i e
     cases i <;> contradiction
   obtain ⟨_,_,v,_,s,_,_,done,_⟩ := transport T built r path perm sharedFits
@@ -288,16 +265,16 @@ theorem indirectReturn {D} (T : Table D) (built : Built D [⟨many,B,none⟩])
 
 #print axioms indirectReturn
 
--- The first field of the pair in the split body reads outer slot 1.
+-- Both outer slots are live and share the same physical child.
 private theorem needsField {D u} (ad : Admit D ctx true term u) :
-    ∃ rem, u = plus (delta 0) rem ∧ used rem 1 := by
+    ∃ rem, u = plus (delta 0) rem ∧ used rem 1 ∧ used rem 2 := by
   cases ad with
-  | split _ _ x _ body _ =>
+  | useSplit _ _ x _ body _ =>
     cases x
     cases body with
-    | pack eq _ first second _ _ =>
+    | usePack eq _ first second _ _ =>
       cases first; cases second
-      simp only [Scope.at_,pair,OneContext.place] at eq
+      simp only [Scope.at_,pair,Yuta.Admission.place] at eq
       obtain ⟨rfl,rfl,_⟩ := eq.sigma
       refine ⟨_,rfl,?_⟩
       simp [used,tail,plus,times,delta,many]
@@ -305,31 +282,47 @@ private theorem needsField {D u} (ad : Admit D ctx true term u) :
 
 -- Compose the two physical transitions. The rebuilt graph has two
 -- references to the same field and a new generation at the old address.
-theorem rebuild {D} {A : Expr} {u : Uses} (r : TermOK D ctx term A u) (value : Nat) :
+private def Rebuilt (ty : Expr) (value : Nat) (kept : Uses) :=
     ∃ h' m' a' f',
-      Fits (ctx.put lin (.univ 0)) (push (some box) slots) Ref.slot (UK3.push 1 zero)
+      Fits (ctx.put lin ty) (push (some box) slots) Ref.slot (Yuta.Metatheory.push 1 kept)
         h' m' a' f' ∧
       h' box = some ⟨value,[field,field]⟩ ∧ (m' 4).value = some value ∧
-      a' 4 = some 1 ∧ m' 8 = mem 8 := by
-  obtain ⟨rem,part,read⟩ := needsField r.admit
-  have last : ∀ i, ctx.names[i]? = some lin → Last u i :=
+      a' 4 = some 1 ∧ m' 8 = mem 8
+
+private theorem rebuildWith {D} (r : Issued D ctx term) (value : Nat)
+    {spent kept : Uses} (split : r.remaining = plus spent kept) (read : used spent 1) :
+    Rebuilt r.ty value kept := by
+  have last : ∀ i, ctx.names[i]? = some lin → Last r.cost.den i :=
     fun _ l => linearLast r.budget l
   have w := sample.budget r.budget
-  have after := (w.discharge (T := ctx) (t := term) (v := rem) (fun _ => id) part last).1
-  have later : ∀ i, ctx.names[i]? = some lin → Last rem i := by
-    intro i l before after eq d
-    have live : used rem i := by rw [eq]; exact used.left d
-    exact lastOfOnce (last i l _ _ (part.trans (plusComm _ _)) live).1 _ _ eq d
-  obtain ⟨_,_,f',a',_,_,_,_,_,ok⟩ := after.enclose (p := box) (n := ⟨value,[field,field]⟩)
-    (plusZero rem).symm later (by
+  obtain ⟨_,_,f',_,_,_,_,ok⟩ := w.rebuild (T := ctx.put lin r.ty) (p := box) (n := ⟨value,[field,field]⟩)
+    (i := 0) (t := term) rfl rfl ((r.residual_iff rfl _).mpr split.symm) last rfl (by
       intro q e
       simp at e
       subst q
-      exact ⟨by decide,.inl ⟨1,read,rfl⟩⟩) rfl
+      exact ⟨by decide,.inl ⟨1,read,rfl⟩⟩)
   have ticket := (ok.assigned 4).mpr ⟨0,box,rfl,by change YutaUsage.Q.once ≠ .none; decide,rfl,rfl⟩
   obtain ⟨_,g⟩ := ticket
   have current := (Research.Ownership.current ok.valid g).1
-  exact ⟨_,_,a',f',ok,by simp [Regions.add],rfl,by rw [g,← current]; rfl,rfl⟩
+  exact ⟨_,_,_,f',ok,by simp [Regions.add],rfl,by rw [g,← current]; rfl,rfl⟩
+
+theorem rebuild {D} (r : Issued D ctx term) (value : Nat) : Rebuilt r.ty value zero := by
+  obtain ⟨_,part,read,_⟩ := needsField r.admit
+  exact rebuildWith r value (plusZero _).symm ((r.residual_iff rfl _).mp part ▸ read)
+
+-- Transfer slot 1 and leave slot 2 with the continuation. Both refer
+-- to address 8, so retaining it cannot depend on address disjointness.
+example {D} (r : Issued D ctx term) (value : Nat) :
+    ∃ kept, used kept 2 ∧ Rebuilt r.ty value kept := by
+  obtain ⟨rem,part,first,second⟩ := needsField r.admit
+  have eq : rem = r.remaining := (r.residual_iff rfl _).mp part
+  subst rem
+  have cut := (Bridge.cut r.remaining (fun i => i == 1) (by
+    intro i hit
+    obtain rfl := beq_iff_eq.mp hit
+    simpa [Bridge.support,used] using first)).1
+  exact ⟨_,by simpa [Bridge.select,used] using second,
+    rebuildWith r value cut (by simpa [Bridge.select,used] using first)⟩
 
 #print axioms rebuild
 
@@ -338,10 +331,10 @@ theorem rebuild {D} {A : Expr} {u : Uses} (r : TermOK D ctx term A u) (value : N
 private def runRule (xs : List Item) (t a : Expr) (m : Mem := mem)
     (addresses : List Nat := [4,8,8]) : Option Mem := do
   let ⟨_,log⟩ ← table
-  let ok := log.tabled.table.1.ready
+  let ok := (founds log).2.ready
   let c ← checked ok xs
-  guard (@decide _ (termR ok c.known t a))
-  operation (scope xs) t (fun i => addresses[i]?) m 4 33
+  let r ← Direct.checked ok c.known t a
+  (generate r (scope xs) (fun _ => id)).2 (fun i => addresses[i]?) m 4 33
 
 private def cell (x : Option Mem) := x.map fun m =>
   ((m 4).gen,(m 4).value,(m 8).value)
@@ -354,10 +347,11 @@ private def cell (x : Option Mem) := x.map fun m =>
 -- The borrowed placement emits the same code and skips retirement.
 private def borrowedCell : Option Mem := do
   let ⟨_,log⟩ ← table
-  let ok := log.tabled.table.1.ready
+  let ok := (founds log).2.ready
   let c ← checked ok [⟨lin,B,none⟩]
-  guard (@decide _ (termR ok c.known (flip (.var 0)) B))
-  operation src (flip (.var 0)) (fun _ => some 4) mem 4 33
+  let r ← Direct.checked ok c.known (flip (.var 0)) B
+  let p := generate r src (by intro i e; cases i <;> contradiction)
+  p.2 (fun _ => some 4) mem 4 33
 
 #guard cell borrowedCell == some (0,some 1,some 2)
 #guard cell (runRule [⟨lin,fnTy,none⟩] applyHead B) == some (1,none,some 2)
@@ -374,4 +368,4 @@ private def borrowedCell : Option Mem := do
 #print axioms sharedToLinear
 #print axioms forwarded
 #print axioms returned
-end AutoRegion.IssuedMemory.CheckedTests
+end AutoRegion.IssuedMemory.Tests

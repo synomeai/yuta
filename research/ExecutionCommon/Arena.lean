@@ -374,7 +374,7 @@ theorem simulate {r world share} (ev : Eval share [] [] r world [] v) :
   rw [List.append_nil] at path
   exact ⟨a,rel.records,path⟩
 
-open UK2 UK3 OneContext Generate
+open Yuta.Term Yuta.Metatheory Yuta.Admission Generate
 
 theorem input {d : Surface.Kernel} {t ty} (ok : d.accepts t ty = true)
     (whole : Whole d.module.items) : Checked d.fams (Entry d t) :=
@@ -382,7 +382,7 @@ theorem input {d : Surface.Kernel} {t ty} (ok : d.accepts t ty = true)
 
 def Prepared (d : Surface.Kernel) (t ty : Expr) (r : Tree) :=
   Whole d.module.items ∧ d.accepts t ty = true ∧
-    ∃ e u, Star (Entry d t) e ∧ Paid (Param.flat d.fams.sig) [] e r u
+    ∃ e u, Star (Entry d t) e ∧ Paid (Yuta.Typing.flat d.fams.sig) [] e r u
 
 theorem prepared {d t ty r} (gen : generate d t ty = some r) : Prepared d t ty r := by
   obtain ⟨whole,ok,u,_,paid⟩ := generates.mp gen
@@ -390,14 +390,14 @@ theorem prepared {d t ty r} (gen : generate d t ty = some r) : Prepared d t ty r
 
 -- Preserve the logical types and slot permissions before forgetting them
 -- in Trace. The same execution witnesses both correctness and ownership.
-def Evidence (sig : Param.Sig) (p : Program) (a : History) (v : Value) :=
+def Evidence (sig : Yuta.Typing.Sig) (p : Program) (a : History) (v : Value) :=
   ∃ world terms ty, TypedWorld sig world terms ty ∧
     Records (shareAt sig ty) p world a ∧
     Path (shareAt sig ty) p.blocks (start p) ⟨a,[⟨linear,v⟩],[]⟩
 
 -- Keep the source-side evaluation and its dependent type witnesses for
 -- clients that need more than the lowered Path.
-def Derived (sig : Param.Sig) (r : Tree) (a : History) (v : Value) (y : Expr) :=
+def Derived (sig : Yuta.Typing.Sig) (r : Tree) (a : History) (v : Value) (y : Expr) :=
   ∃ b : Book, SoundBook sig b ∧ Points b v y ∧
     Eval (shareAt sig b.ty) [] [] r b.objs [] v ∧
     Records (shareAt sig b.ty) r.lower.program b.objs a ∧
@@ -408,7 +408,7 @@ theorem Derived.evidence {sig r a v y} (ev : Derived sig r a v y) :
   obtain ⟨_,book,_,_,rec,path⟩ := ev
   exact ⟨_,_,_,book.typed,rec,path⟩
 
-def CorrectFor (extra : History → Value → Expr → Prop) (d : Surface.Kernel) (t : UK2.Expr) (r : Tree) : Prop :=
+def CorrectFor (extra : History → Value → Expr → Prop) (d : Surface.Kernel) (t : Yuta.Term.Expr) (r : Tree) : Prop :=
     let p := r.lower.program
     ∃ a v w nf,
       (∃ n, ∀ m ≥ n, evaluate p m = some (finish a v)) ∧
@@ -418,7 +418,7 @@ def CorrectFor (extra : History → Value → Expr → Prop) (d : Surface.Kernel
       (∃ k, ∀ m ≥ k, computeAt m (Entry d t) = .ok nf) ∧
       Finishes p a v ∧ extra a v w
 
-abbrev Correct (d : Surface.Kernel) (t : UK2.Expr) (r : Tree) :=
+abbrev Correct (d : Surface.Kernel) (t : Yuta.Term.Expr) (r : Tree) :=
   CorrectFor (fun a v _ => Evidence d.fams.sig r.lower.program a v) d t r
 
 theorem detailed {d t ty r} (gen : Prepared d t ty r) :

@@ -46,25 +46,15 @@ root = "Tests.Host.Main"
 name = "host-cost"
 root = "Tests.Host.Cost"
 
-# The ways that `Arithmetic.find` finds against the code.
+# Two machines on the same file.
 [[lean_exe]]
-name = "arithmetic-forms"
-root = "Tests.ArithmeticForms"
-
-# The compiler to WebAssembly (UK-H54).
-[[lean_exe]]
-name = "yuta-wasm"
-root = "Tests.Host.Wasm"
-
-[[lean_exe]]
-name = "compiled"
-root = "Tests.Compiled"
-
+name = "host-speed"
+root = "Tests.Host.Speed"
 
 # Searches for counterexamples to the theory of one context.
 [[lean_exe]]
 name = "one-context"
-root = "research.CheckerContextMain"
+root = "research.tests.OneContext.Main"
 
 [[lean_exe]]
 name = "context-hidden"
@@ -72,187 +62,45 @@ root = "Tests.ContextHidden"
 
 [[lean_exe]]
 name = "context-search"
-root = "research.CheckerContextSearch"
+root = "research.tests.ContextSearch"
 
 [[lean_exe]]
 name = "parameter-search"
-root = "research.CheckerColumnSearchMain"
+root = "research.tests.ParameterSearch.Main"
 
 [[lean_exe]]
 name = "column-kernels"
-root = "research.CheckerColumnKernelsMain"
+root = "research.tests.ColumnKernels.Main"
 
 # Models and earlier kernels that the documents still point to. `yuta` does not
-# use them (research/README.md). A glob cannot leave out research/MemoryReuse,
-# whose modules import each other by bare names and are built by its
-# verify-complete.sh, so every file is listed. Tests/layers.py checks the list.
+# use them (research/README.md).
 [[lean_lib]]
 name = "Research"
-globs = [
-  "research.CheckerColumnAudit", "research.CheckerColumnCanonical", "research.CheckerColumnCases",
-  "research.CheckerColumnKernels", "research.CheckerColumnKernelsMain", "research.CheckerColumnLinking",
-  "research.CheckerColumnRenaming", "research.CheckerColumnSearch", "research.CheckerColumnSearchMain",
-  "research.CheckerColumnSound", "research.CheckerColumnUnfold", "research.CheckerContext",
-  "research.CheckerContextMain", "research.CheckerContextSearch", "research.CheckerContextVerified",
-  "research.CheckerDeepRecursion", "research.CheckerKeepSearch", "research.CheckerKernels",
-  "research.CheckerReplay", "research.CheckerRuleApart", "research.CheckerRuleArmCosts",
-  "research.CheckerRuleBudget", "research.CheckerRuleCanonical", "research.CheckerRuleCanonicalTests",
-  "research.CheckerRuleCheck", "research.CheckerRuleClosedEvaluation", "research.CheckerRuleConnection",
-  "research.CheckerRuleConservation", "research.CheckerRuleEvidence", "research.CheckerRuleExpansion",
-  "research.CheckerRuleFamilyClean", "research.CheckerRuleFundamental", "research.CheckerRuleGlobalProof",
-  "research.CheckerRuleInversion", "research.CheckerRuleIotaUsage", "research.CheckerRuleJudgment",
-  "research.CheckerRuleLinear", "research.CheckerRuleMorphism", "research.CheckerRuleMorphismLaws",
-  "research.CheckerRuleMorphismUsage", "research.CheckerRuleMorphismUses", "research.CheckerRuleNormalForm",
-  "research.CheckerRuleNormalization", "research.CheckerRuleNormalizationTests",
-  "research.CheckerRulePrincipal", "research.CheckerRuleReducibleTests", "research.CheckerRuleReduction",
-  "research.CheckerRuleRegistered", "research.CheckerRuleResourceSteps", "research.CheckerRuleResources",
-  "research.CheckerRuleSigAction", "research.CheckerRuleSignature", "research.CheckerRuleSpending",
-  "research.CheckerRuleSpine", "research.CheckerRuleSubject", "research.CheckerRuleTests",
-  "research.CheckerRuleTranslation", "research.CheckerRuleTransport", "research.CheckerRuleUnique",
-  "research.CheckerRuleUnspent", "research.CheckerRuleWeave", "research.CheckerRuleWeaveSearch",
-  "research.CheckerRuleWeaveSharing", "research.CheckerSignatureMain", "research.CheckerSignatureSearch",
-  "research.CheckerSurfaceAudit", "research.CheckerTermAcceptance", "research.CheckerTermBoundary",
-  "research.CheckerTermDerive", "research.CheckerTermEndToEnd", "research.CheckerTermGeneralTests",
-  "research.CheckerTermHypothesis", "research.CheckerTermMixed", "research.CheckerTermNormalization",
-  "research.CheckerTermPreserve", "research.CheckerTermRequest", "research.CheckerTermSimulation",
-  "research.CheckerTermTests", "research.CheckerTotalAdmission", "research.CheckerTotalAdmissionTests",
-  "research.CheckerTotalAudit", "research.CheckerTotalAuditSound", "research.CheckerTotalAuditTests",
-  "research.CheckerTotalBatch", "research.CheckerTotalBatchTests", "research.CheckerTotalBoundary",
-  "research.CheckerTotalControls", "research.CheckerTotalConversion", "research.CheckerTotalDecision",
-  "research.CheckerTotalDeclarations", "research.CheckerTotalDirectTests", "research.CheckerTotalEnumeration",
-  "research.CheckerTotalFamilyAudit", "research.CheckerTotalFoundation", "research.CheckerTotalHeader",
-  "research.CheckerTotalImports", "research.CheckerTotalInfer", "research.CheckerTotalLayerTests",
-  "research.CheckerTotalLinked", "research.CheckerTotalNormalContract", "research.CheckerTotalOutputReview",
-  "research.CheckerTotalPhaseBTests", "research.CheckerTotalPolicyBoundary",
-  "research.CheckerTotalPreservation", "research.CheckerTotalPreservationTests",
-  "research.CheckerTotalPrimeTests", "research.CheckerTotalProbeTerms", "research.CheckerTotalProduction",
-  "research.CheckerTotalRealize", "research.CheckerTotalReceiver", "research.CheckerTotalReconstruction",
-  "research.CheckerTotalSchema", "research.CheckerTotalScopes", "research.CheckerTotalTotalTests",
-  "research.CheckerTotalUnified", "research.CheckerTotalUnifiedTests", "research.CheckerTotalUnpack",
-  "research.CheckerTotalValidity", "research.CheckerUnificationTests", "research.CheckerUsageMatrix",
-  "research.ExchangeAbstractNames", "research.ExchangeBasisChange", "research.ExchangeBoundaryTests",
-  "research.ExchangeComponent", "research.ExchangeComponentLimits", "research.ExchangeComposition",
-  "research.ExchangeCompositionTests", "research.ExchangeContextBoundary", "research.ExchangeContextBridge",
-  "research.ExchangeContextFibres", "research.ExchangeContextFinite", "research.ExchangeContextJoin",
-  "research.ExchangeContextLocal", "research.ExchangeContextMixed", "research.ExchangeContextRegulated",
-  "research.ExchangeContextReplay", "research.ExchangeContextResources", "research.ExchangeContextScan",
-  "research.ExchangeContextTests", "research.ExchangeDependence", "research.ExchangeDependencies",
-  "research.ExchangeDesignBoundary", "research.ExchangeInformation", "research.ExchangePartition",
-  "research.ExchangePolicyRefinement", "research.ExchangeProtocol", "research.ExchangeProtocolTables",
-  "research.ExchangePublicCertificate", "research.ExchangePublicKernel", "research.ExchangePublicProbe",
-  "research.ExchangePublicSame", "research.ExchangePublicScan", "research.ExchangePublicTests",
-  "research.ExchangeRecipient", "research.ExchangeRefinement", "research.ExchangeRelationBoundary",
-  "research.ExchangeRelationClaims", "research.ExchangeRelationCounterexample",
-  "research.ExchangeRelationProofs", "research.ExchangeRelationSearch", "research.ExchangeSeparation",
-  "research.ExchangeStateRepresentation", "research.ExchangeUnification", "research.ExchangeWires",
-  "research.ExecutionCompilerAgreement", "research.ExecutionCompilerCertificate",
-  "research.ExecutionCompilerContracts", "research.ExecutionCompilerDependencies",
-  "research.ExecutionCompilerDriver", "research.ExecutionCompilerIncrement",
-  "research.ExecutionCompilerIncrementQuery", "research.ExecutionCompilerMachine",
-  "research.ExecutionCompilerMeaningRun", "research.ExecutionCompilerReview",
-  "research.ExecutionCompilerSurface", "research.ExecutionFirstOrderCertificate",
-  "research.ExecutionFirstOrderDynamic", "research.ExecutionFirstOrderExecution",
-  "research.ExecutionFirstOrderMachine", "research.ExecutionFirstOrderObservation",
-  "research.ExecutionFirstOrderSlotPositions", "research.ExecutionFirstOrderTermination",
-  "research.ExecutionFirstOrderTotalArms", "research.ExecutionFirstOrderTotalPrograms",
-  "research.ExecutionIndexDump", "research.ExecutionIndexMeaning", "research.ExecutionMachineCode",
-  "research.ExecutionReuseAllocation", "research.ExecutionReuseBatch", "research.ExecutionReuseExecution",
-  "research.ExecutionReuseIncremental", "research.ExecutionReuseInterface", "research.ExecutionReuseProject",
-  "research.ExecutionReuseReuse", "research.ExecutionReuseSurface", "research.ExecutionView",
-  "research.ExecutionViewTests", "research.HolesClientContract", "research.HolesConflictChecks",
-  "research.HolesConflictClaims", "research.HolesConflictExamples", "research.HolesConflictProof",
-  "research.HolesConstruction", "research.HolesContext", "research.HolesCycles", "research.HolesDiscoverView",
-  "research.HolesExchange", "research.HolesFiniteContract", "research.HolesFoundState",
-  "research.HolesHandoff", "research.HolesInstancesCases", "research.HolesInstancesClaims",
-  "research.HolesInstancesSearch", "research.HolesInstancesTwo", "research.HolesJointRows",
-  "research.HolesMergeSearch", "research.HolesOpenCorrectness", "research.HolesOrderSearch",
-  "research.HolesParallel", "research.HolesPropagation", "research.HolesRemaining",
-  "research.HolesRequirementComposition", "research.HolesResidual", "research.HolesResidualPlan",
-  "research.HolesRules", "research.HolesStreamPlanned", "research.HolesStreamSymbolic",
-  "research.LanguageCompareCheck", "research.LanguageEquationFuel", "research.LanguageEquationOrders",
-  "research.LanguageEquationStep", "research.LanguageEquationSwap", "research.LanguageEvidenceCheck",
-  "research.LanguageEvidenceForced", "research.LanguageLimitsFillProbe", "research.LanguageLimitsGroundProbe",
-  "research.LanguageLimitsIndexed", "research.LanguageRewriteCases", "research.LanguageRewriteMotive",
-  "research.LanguageRewriteMove", "research.LanguageSimilarReread", "research.LanguageSimilarSearch",
-  "research.LanguageSpeedReviewAudit", "research.LanguageSpeedReviewDepth", "research.LanguageToolchainFrame",
-  "research.LanguageToolchainReach", "research.MeaningAcceptance", "research.MeaningAcceptanceBoundary",
-  "research.MeaningAcceptanceClients", "research.MeaningAcceptanceContracts",
-  "research.MeaningAcceptanceContractsTests", "research.MeaningAcceptanceCoverage",
-  "research.MeaningAcceptanceDirect", "research.MeaningAcceptanceFields", "research.MeaningAcceptanceLaw",
-  "research.MeaningAcceptanceOriginal", "research.MeaningAcceptanceProgress",
-  "research.MeaningAcceptanceProgressTests", "research.MeaningAcceptancePure",
-  "research.MeaningAcceptanceTests", "research.MeaningComputation", "research.MeaningComputationTests",
-  "research.MeaningRereadAxioms", "research.MeaningRereadBoundary", "research.MeaningRereadCheck",
-  "research.MeaningRereadDepth", "research.MeaningRereadEtaGap", "research.MeaningRereadExpansion",
-  "research.MeaningRereadHintSurvey", "research.MeaningRereadHints", "research.MeaningRereadModel",
-  "research.MeaningRereadProbe", "research.MeaningRereadProgram", "research.MeaningRereadRaw",
-  "research.MeaningRereadRunning", "research.MeaningRereadScan", "research.MeaningRereadThirdGap",
-  "research.MeaningRereadTiming", "research.MeaningRereadTransport", "research.MeaningRereadTyped",
-  "research.MeaningSharedEvaluation", "research.MeaningSurfaceResults",
-  "research.Ownership", "research.PrinciplesClosureAgreement",
-  "research.PrinciplesClosureBoundary", "research.PrinciplesClosureCut", "research.PrinciplesClosureCycles",
-  "research.PrinciplesClosureFinite", "research.PrinciplesClosureLanguage", "research.PrinciplesClosureLayer",
-  "research.PrinciplesClosureOrder", "research.PrinciplesClosurePorts", "research.PrinciplesClosurePrinciple",
-  "research.PrinciplesClosureSeparation", "research.PrinciplesClosureSplice",
-  "research.PrinciplesClosureStages", "research.PrinciplesClosureTests", "research.PrinciplesDeriveBasic",
-  "research.PrinciplesDeriveLimits", "research.PrinciplesDeriveLink", "research.PrinciplesDeriveRequirements",
-  "research.PrinciplesDeriveReuse", "research.PrinciplesDeriveSurface", "research.PrinciplesDeriveTests",
-  "research.PrinciplesDeriveTrace", "research.PrinciplesIndex", "research.PrinciplesOrigins",
-  "research.PrinciplesPrimitiveAction", "research.PrinciplesPrimitiveBasic",
-  "research.PrinciplesPrimitiveContext", "research.PrinciplesPrimitiveJudgment",
-  "research.PrinciplesPrimitiveStep", "research.PrinciplesPrimitiveTests",
-  "research.PrinciplesRulesAdmission", "research.PrinciplesRulesBoundary", "research.PrinciplesRulesKernel",
-  "research.PrinciplesRulesLeast", "research.PrinciplesRulesLink", "research.PrinciplesRulesModes",
-  "research.PrinciplesRulesObserve", "research.PrinciplesRulesOperations",
-  "research.PrinciplesRulesPresentation", "research.PrinciplesRulesRebuild", "research.PrinciplesRulesRules",
-  "research.PrinciplesRulesSchema", "research.PrinciplesRulesSlot", "research.PrinciplesRulesSource",
-  "research.PrinciplesRulesTests", "research.PrinciplesSemanticType", "research.ResourcesBudget",
-  "research.ResourcesCopyAcceptance", "research.ResourcesCopyUnsettled", "research.ResourcesDemandAnalysis",
-  "research.ResourcesFrameCounterexamples", "research.ResourcesFrameExtension",
-  "research.ResourcesGeneration", "research.ResourcesOwnership", "research.ResourcesPathArms",
-  "research.ResourcesPathBalance", "research.ResourcesPathBoundary", "research.ResourcesPathChoices",
-  "research.ResourcesPathCut", "research.ResourcesPathEquivalence", "research.ResourcesPathJudgment",
-  "research.ResourcesPathObservation", "research.ResourcesPathProjection", "research.ResourcesPathRoutes",
-  "research.ResourcesPathSimultaneous", "research.ResourcesPathSix", "research.ResourcesPathStructural",
-  "research.ResourcesPathTests", "research.ResourcesPathWitness", "research.ResourcesRepetition",
-  "research.ResourcesSharing", "research.ResourcesSubstitutionArity", "research.ResourcesSubstitutionBalance",
-  "research.ResourcesSubstitutionBills", "research.ResourcesSubstitutionBoundary",
-  "research.ResourcesSubstitutionClassification", "research.ResourcesSubstitutionExact",
-  "research.ResourcesSubstitutionExamples", "research.ResourcesSubstitutionGeneral",
-  "research.ResourcesSubstitutionJudgment", "research.ResourcesSubstitutionKernel",
-  "research.ResourcesSubstitutionLocal", "research.ResourcesSubstitutionPrincipal",
-  "research.ResourcesSubstitutionRigidity", "research.ResourcesSubstitutionSupport",
-  "research.ResourcesSubstitutionTests", "research.ResourcesSubstitutionTransport", "research.WorldContract",
-  "research.WorldContractEvidence", "research.WorldContractState", "research.WorldGuarantee",
-  "research.WorldGuaranteeCases", "research.WorldHistory", "research.WorldHistoryCases",
-  "research.WorldHistoryCompose", "research.WorldMaintenance", "research.WorldRecoveryAuthority",
-  "research.WorldRecoveryBoundary", "research.WorldRecoveryPause", "research.WorldRecoveryProgress",
-  "research.WorldRecoveryRetry", "research.WorldRecoveryStore", "research.WorldRegistry"
-]
+globs = ["research.+"]
 
 [[lean_exe]]
 name = "signature-search"
-root = "research.CheckerSignatureMain"
+root = "research.tests.SignatureMain"
 
 [[lean_exe]]
 name = "hole-order"
-root = "research.HolesOrderSearch"
+root = "research.tests.HoleOrder"
 
 [[lean_exe]]
 name = "hole-merge"
-root = "research.HolesMergeSearch"
+root = "research.tests.HoleMerge"
 
 [[lean_exe]]
 name = "weave-search"
-root = "research.CheckerRuleWeaveSearch"
+root = "research.tests.WeaveSearch"
 
 [[lean_exe]]
 name = "one-kernels"
-root = "research.CheckerKernels"
+root = "research.tests.OneKernels"
 
 [[lean_exe]]
 name = "verified-context"
-root = "research.CheckerContextVerified"
+root = "research.tests.VerifiedContext"
 
 [[lean_exe]]
 name = "round-trip"

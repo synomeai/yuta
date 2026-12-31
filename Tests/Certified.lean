@@ -7,20 +7,20 @@ that `yuta` builds. What it returns is a proof of all the premises, so each
 Specs is read twice: as its parts, each read once with its holes unknown, and as
 the linked world (`Way`). -/
 namespace Tests.Certified
-open Surface UK2 UK3 Reread
+open Surface Yuta.Term Yuta.Metatheory Reread
 
 /-- How the program is read. -/
 inductive Way | parts | whole
 structure Loaded where
-  all : List Module
+  all : List Spec
   /-- The linked kernel. -/
   kernel : Kernel
   placed : List Placing
-  srcs : List Module
-def loadAll (all : List Module) (way : Way) : Err Loaded := do
+  srcs : List Spec
+def loadAll (all : List Spec) (way : Way) : Err Loaded := do
   let (w,placed) ← match way with
     | .parts => placedParts all
-    | .whole => (build all).map fun b => (b.world,wholeOf all b.world)
+    | .whole => (build all).map fun b => (b.core,wholeOf all b.core)
   -- The theorem is about the program written in full (`Yuta/Surface/Written.lean`).
   let full ← w.written all
   let placed ← placed.mapM fun p => return {p with mods := ← w.written p.mods all}
@@ -46,8 +46,7 @@ def small : String := "Spec M { data N { Z; S(N); } data List[T] { Nil; Cons(T, 
   fn length(l: List[N]): N { match l { Nil => Z; Cons(x, r) => add(S(Z), length(r)); } }
   fn two: N { add(S(Z), S(Z)) }
   fn lengths: N { match two { Z => Z; S(k) => length(Cons(k, Cons(two, Nil))); } }
-  law zero(a: N): add(a, Z) == a; }
-Proof ByM : M {  law zero(a: N): add(a, Z) == a { match a { Z => refl; S(k) => { rewrite zero(k); refl } } } }"
+  law zero(a: N): add(a, Z) == a { match a { Z => refl; S(k) => { rewrite zero(k); refl } } } }"
 
 def isTwo : Meaning.Val → Bool | .con "S" [.con "S" [.con "Z" []]] => true | _ => false
 
@@ -116,7 +115,7 @@ def waiting : String := anonymous ""
 
 /-- A law that uses what an equation says. No function can take a value
 from it. -/
-def injected (took : String) : String := "Spec Input { } Proof M : Input { data N { Z; S(N); }
+def injected (took : String) : String := "Spec M { data N { Z; S(N); }
   law some(index a: N, index b: N, e: S(a) == S(b), n: N): (m: N, a == b) { (n, match e { refl => refl; }) }
   fn one: N { S(Z) } " ++ took ++ " }"
 #guard holds (injected "") == some true
@@ -129,30 +128,28 @@ def injected (took : String) : String := "Spec Input { } Proof M : Input { data 
 parameter, and what fills it: `fields` are those of the type `H`. -/
 def filledBy (fields impl : String) : String := "Spec Q { data N { Z; S(N); } data H; fn mk(n: N): H; fn get(h: H): N; law ok(n: N): get(mk(n)) == n; }
   Spec U { use Q; data P[A] { P0; P1(A, P[A]); } fn len[X](p: P[X]): N { match p { P0 => Z; P1(a, r) => S(len(r)); } }
-    fn via(n: N): N { get(mk(n)) } fn two: N { len(P1(mk(Z), P1(mk(S(Z)), P0))) } }
-  Spec Facts { use U; use Q; law t(n: N): via(n) == n; }
-  Proof ByU : Facts { use U; use Q; law t(n: N): via(n) == n { ok(n) } }
+    fn via(n: N): N { get(mk(n)) } fn two: N { len(P1(mk(Z), P1(mk(S(Z)), P0))) } law t(n: N): via(n) == n { ok(n) } }
   Impl I : Q { use U; data H { K(" ++ fields ++ "); } " ++ impl ++ " }
   Proof W : Q(I) { use U; law ok(n) { refl } }
   Spec C { use U; use Q; fn main: N { via(two) } }"
 def byNumber : String := filledBy "N" "fn mk(n) { K(n) } fn get(h) { match h { K(n) => n; } }"
 /-- The type that fills `H` has a field of the Spec's type `P`, at another type. -/
-def byList : String := filledBy "N, P[N]" "fn mk(n) { K(n, P1(n, P0)) } fn get(h) { match h { K(n, p) => n; } } fn inner(h: H): N { match h { K(n, p) => len(p); } }"
+def bySpec : String := filledBy "N, P[N]" "fn mk(n) { K(n, P1(n, P0)) } fn get(h) { match h { K(n, p) => n; } } fn inner(h: H): N { match h { K(n, p) => len(p); } }"
 /-- `H` and `P[H]` refer to each other. In `I` they are one family of the
 kernel, and in the Spec, which does not know `H`, `P[H]` is `P` at an unknown
 type. `fits` is false, and what `I` uses of the Spec is made again in `I`. -/
 def byItself : String := filledBy "N, P[H]" "fn mk(n) { K(n, P1(K(n, P0), P0)) } fn get(h) { match h { K(n, p) => n; } } fn inner(h: H): N { match h { K(n, p) => len(p); } }"
 
 /-! The Spec is read once, with `H` unknown, and the theorem holds for each of the three. -/
-#guard [byNumber,byList,byItself].map holds == [some true,some true,some true]
-#guard [byNumber,byList,byItself].map (fun t => (load t).map (·.placed.map (·.holes.length))) == [some [0,4,5],some [0,4,5],some [0,4,5]]
-#guard [byNumber,byList,byItself].map (fun t => (value t "C" "main").map isTwo) == [some true,some true,some true]
-#guard [byNumber,byList,byItself].map (fun t => linked t "C" "main") == [some true,some true,some true]
-#guard [byNumber,byList,byItself].map (fun t => totals t [("U","two"),("C","main"),("I","mk")]) == List.replicate 3 (some [some 0,some 0,some 1])
+#guard [byNumber,bySpec,byItself].map holds == [some true,some true,some true]
+#guard [byNumber,bySpec,byItself].map (fun t => (load t).map (·.placed.map (·.holes.length))) == [some [0,4],some [0,4],some [0,4]]
+#guard [byNumber,bySpec,byItself].map (fun t => (value t "C" "main").map isTwo) == [some true,some true,some true]
+#guard [byNumber,bySpec,byItself].map (fun t => linked t "C" "main") == [some true,some true,some true]
+#guard [byNumber,bySpec,byItself].map (fun t => totals t [("U","two"),("C","main"),("I","mk")]) == List.replicate 3 (some [some 0,some 0,some 1])
 /-! Two families of the kernel stand for `P[H]` in the linked world of the last
 one, so its linked world as a whole does not meet the premises. `yuta` accepts
 the program, because it reads each part in its own world (`Reread.everything`). -/
-#guard [byNumber,byList,byItself].map (holds · .whole) == [some true,some true,some false]
+#guard [byNumber,bySpec,byItself].map (holds · .whole) == [some true,some true,some false]
 
 /-- A field whose type is an unknown type at an earlier field. The kernel's
 family takes `D` as an argument, so there the field has the type `(λ s. D s) s`:
@@ -181,7 +178,7 @@ def examples : List (List String) := [["Words"],["Laws"],["Count"],["Large"],["D
   ["Queue/Spec","Queue/Chain","Queue/Client"],["Machine/Spec","Machine/Counter"],["Policy/Spec","Policy/Recent"],
   ["Shelf"],["Sort/Spec","Sort/Direct"]]
 /-- The functions and laws with a body, and whether that body is `refl`. -/
-def bodies (all : List Module) : List (String × Bool × Bool) := all.flatMap fun m => m.items.filterMap fun
+def bodies (all : List Spec) : List (String × Bool × Bool) := all.flatMap fun m => m.items.filterMap fun
   | .fn d => d.body.map fun b => (m.name ++ "." ++ d.name,d.law,isRefl b)
   | _ => none
 

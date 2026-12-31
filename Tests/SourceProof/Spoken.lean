@@ -4,13 +4,13 @@ import Tests.SourceProof.SpokenLambda
 
 /-! **Every term that is read says what the source says.** -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Many (erase)
-open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Many (erase)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev Tells)
 open Meaning (evalAt applyAt)
 
-variable {hs : Hints} {s : Sig} {M : Marks} {all : List Module} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
+variable {hs : Hints} {s : Sig} {M : Marks} {all : List Spec} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
 variable (D : Declared s) (full : s.holes = []) {n : Nat} (h : Speaks s M all home hs n)
 
 /-! ### What the source gives, case by case -/
@@ -25,8 +25,6 @@ theorem evalCall {N ρ p f xs} (no : ∀ q x ts, f ≠ .name q x ts) : evalAt al
     (evalAt all N home ρ f).bind fun g => (xs.mapM (evalAt all N home ρ)).bind fun ws => applyAt all N g ws := by
   cases f <;> first | exact (no _ _ _ rfl).elim | (rw [evalAt.eq_def]; rfl)
 
-theorem callCost (K m) : K+m*(cost m+1)+cost m ≤ K+cost (m+1) := by rw [costStep]; omega
-theorem stepCost (K m) : K+cost m+cost m ≤ K+cost (m+1) := by have := costStep m; have := Nat.zero_le (m*(cost m+1)); omega
 theorem lessCost (K m) : K+cost m ≤ K+cost (m+1) := Nat.add_le_add_left (costMono (Nat.le_succ m)) _
 
 /-- The variable that a name means, in the source and in the reading. -/
@@ -286,7 +284,7 @@ theorem speakTuple {p a₀ b want t a} (H : Here s M L θ v c) (w : Wants s (One
     cases q₄
     rw [SigMap.act,SigMap.act]
     refine .pair J₁ ?_
-    rwa [SigMap.actLift (H.closed θ rfl),Param.dropOne]
+    rwa [SigMap.actLift (H.closed θ rfl),plugLift]
 
 include D full h in
 theorem speakRewrite {p back e b want t a} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : term hs (n+1) (.rewrite p back e b) want v c = .ok ((t,a),d))

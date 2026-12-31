@@ -44,16 +44,16 @@
 
 ## P0 着手時の検査経路と残る境界
 
-- verify(`YutaLang/Laws.lean`) は UK35 の宣言構築を使い、実行指定時には [UK4.Driver](../research/ExecutionCompilerDriver.lean) に接続する。Thread(`YutaLang/Thread.lean`) 経由の通常の run、実装単独の実行、プロジェクト(`YutaRun/Project.lean`)、induct(`YutaLang/Induction.lean`) の成功にはそれぞれ異なる意味がある。単独実行を法則の検証済みと表示しない。
+- verify(`YutaLang/Laws.lean`) は UK35 の宣言構築を使い、実行指定時には [Yuta.ProgramEvaluation.Driver](../research/ProgramDriver.lean) に接続する。Thread(`YutaLang/Thread.lean`) 経由の通常の run、実装単独の実行、プロジェクト(`YutaRun/Project.lean`)、induct(`YutaLang/Induction.lean`) の成功にはそれぞれ異なる意味がある。単独実行を法則の検証済みと表示しない。
 - FIFO(`Examples/B64D/FIFO.yuta`) と Layout(`Examples/B64D/Layout.yuta`) は 専用の検査用実装(`Examples/B64D/Verify.lean`) が読む。通常の check は両方とも fn を要求して失敗し、FIFO と Ring の verify も構文段階で止まる。P1 は 公開モデル(`Examples/P1/FIFO.yuta`) と 実装側証明(`Examples/P1/Proof.yuta`) を使い、この試験用記法には依存しない。
-- [動的実行の意味](../research/ExecutionCompilerMeaningRun.lean) の対象と、核の簡約全体を区別する。`yuta verify` と `run` の実行は、VM が値を返せば核の計算と一致するという[証明](kernel/uk4.md)に基づき、入力ごとの照合をしない。`exchange` の実行は照合を続ける。深さや燃料の上限を超えたら未判定とし、証明成功にしない。実メモリ操作を二度実行しない設計が必要。
-- [増分検査](../research/ExecutionCompilerIncrement.lean) と [問い合わせ](../research/ExecutionCompilerIncrementQuery.lean) の結果を再利用する。大域参照の規則や抽象問い合わせの定理だけから、実際の全構文・全編集の安全性は結論できない。受け取り側の資源検査も残る。
+- [動的実行の意味](../research/ProgramMeaning.lean) の対象と、核の簡約全体を区別する。`yuta verify` と `run` の実行は、VM が値を返せば核の計算と一致するという[証明](kernel/uk4.md)に基づき、入力ごとの照合をしない。`exchange` の実行は照合を続ける。深さや燃料の上限を超えたら未判定とし、証明成功にしない。実メモリ操作を二度実行しない設計が必要。
+- [増分検査](../research/ProgramIncrement.lean) と [問い合わせ](../research/IncrementalQuery.lean) の結果を再利用する。大域参照の規則や抽象問い合わせの定理だけから、実際の全構文・全編集の安全性は結論できない。受け取り側の資源検査も残る。
 
 ## 実装順序と完了判定
 
 ### P0　部品交換と検査・実行の境界(`docs/p0.md`)（対象範囲で完了）
 
-二セルの交換(`docs/a4.md`)、[仕様変更の比較](design/b45.md)、[UK4 の回帰試験](../research/ExecutionCompilerReview.lean) を出発点とする。既にある単体試験は再実装しない。最初は毎回完全検査し、キャッシュがなくても正しい判定を得る。
+二セルの交換(`docs/a4.md`)、[仕様変更の比較](design/b45.md)、[UK4 の回帰試験](../research/ProgramReview.lean) を出発点とする。既にある単体試験は再実装しない。最初は毎回完全検査し、キャッシュがなくても正しい判定を得る。
 
 | 入力変更 | 受け取り側で期待する判定 |
 |---|---|
@@ -107,4 +107,4 @@ python3 Tests/b61e.py
 ~~~
 
 - B6.1d は受理10・拒否27。B6.1e は検証21・拒否14・使用量違反1・未解決6。上記 Pop は Taken(One0(C), B)。B6.4 の検査用実装では記号遷移40件と不正変更11件を確認。
-- 追加の一時試験では Ring(`Examples/B63/Ring.yuta`) の run を一度 UK4.prepare し、容量1・2・3・7の278接頭辞を照合した。直接 VM と invoke が各278件一致、エラー0。FIFO 仕様の証明は入力に含めていない。P0 では同じケースを Tests/b63.py --vm に恒久化した。
+- 追加の一時試験では Ring(`Examples/B63/Ring.yuta`) の run を一度 Yuta.ProgramEvaluation.prepare し、容量1・2・3・7の278接頭辞を照合した。直接 VM と invoke が各278件一致、エラー0。FIFO 仕様の証明は入力に含めていない。P0 では同じケースを Tests/b63.py --vm に恒久化した。

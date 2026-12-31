@@ -5,24 +5,11 @@ Spec Count {
   data Done { Closed(once Nat); }
   type Tape { Blank; Mark(Tape); }
 
-  fn size(t: Tape): Nat;
-  fn turn(t: Tape, done: Tape): Tape;
-  fn add(once a: Nat, once b: Nat): Nat;
-  fn close(t: Tape): Done;
-
-  law end(index t: Tape): turn(t, Blank) == t;
-  law sizes(index t: Tape, index u: Tape): size(turn(t, u)) == add(size(t), size(u));
-  law both(index t: Tape): (close(turn(t, Blank)) == close(t), size(turn(t, t)) == add(size(t), size(t)));
-}
-
-Impl TapeOps : Count {
   fn size(t: Tape): Nat { match t { Blank => 0; Mark(r) => S(size(r)); } }
   fn turn(t: Tape, done: Tape): Tape { match t { Blank => done; Mark(r) => Mark(turn(r, done)); } }
   fn add(once a: Nat, once b: Nat): Nat { match a { 0 => b; S(k) => S(add(k, b)); } }
   fn close(t: Tape): Done { Closed(size(t)) }
-}
 
-Proof TapeLaws : Count(TapeOps) {
   law end(index t: Tape): turn(t, Blank) == t { match t { Blank => refl; Mark(r) => rewrite end(r); refl; } }
   law sizes(index t: Tape, index u: Tape): size(turn(t, u)) == add(size(t), size(u)) {
     match t { Blank => refl; Mark(r) => rewrite sizes(r, u); refl; }

@@ -2,7 +2,7 @@
 
 型 `X` を隠したまま受理された利用側は、`X` の2つの実装を区別できない。条件は、実装の値の間に、全部の操作が保つ関係 `ρ` があることである。
 
-核は[1つの文脈の形](one-context.md)。隠した型は文脈の変数 `X : Π Δ. Type l`、操作と法則も文脈の変数である。証明は [Yuta/Kernel/OneContext](../../Yuta/Kernel/OneContext) の Relation、Elimination、Abstraction、Declared、Interchange、Exchange。`sorry` はなく、公理は `propext`、`Classical.choice`、`Quot.sound` だけを使う。
+核は[1つの文脈の形](one-context.md)。隠した型は文脈の変数 `X : Π Δ. Type l`、操作と法則も文脈の変数である。証明は [核の案内](../../Yuta/Kernel/README.md) の Relation、Elimination、Abstraction、Declared、Interchange、Exchange。`sorry` はなく、公理は `propext`、`Classical.choice`、`Quot.sound` だけを使う。
 
 ## 定理
 
@@ -47,7 +47,7 @@ D; Γ ⊢ t : a,   Γ の隠していない変数 x : b で (θᵢ x)ᵢ ∈ ⟦
 
 行数は、以前の1,633行に対して2,321行。以前の証明は型引数を扱っていない。
 
-強正規化の証明(`Param.fundamental`)とは1つにしていない。強正規化の関係は開いた項を含み、計算が変数で止まった項を全部含む。交換の関係で同じことをすると、一方の側だけが計算を続ける組が関係から外れるか、答えの違う組が入る。
+強正規化の証明(`Yuta.Typing.fundamental`)とは1つにしていない。強正規化の関係は開いた項を含み、計算が変数で止まった項を全部含む。交換の関係で同じことをすると、一方の側だけが計算を続ける組が関係から外れるか、答えの違う組が入る。
 
 ## 解釈
 

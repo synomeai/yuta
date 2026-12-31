@@ -443,14 +443,14 @@ theorem representation {sig p w}
       rw [g] at ptr
       exact m.closed j x g i ptr
 
-def CorrectWith (cut : Cut) (d : Surface.Kernel) (t : UK2.Expr) (r : Tree) : Prop :=
+def CorrectWith (cut : Cut) (d : Surface.Kernel) (t : Yuta.Term.Expr) (r : Tree) : Prop :=
     let p := r.lower.program
     ∃ s v w nf,
       (∃ n, ∀ m ≥ n, evaluateWith cut p m = some (s,v)) ∧
       Sorted (limit v) s.rows ∧ OwnedStore s ∧
       Represents d.fams.sig p (image s) v w ∧
-      UK3.Star (Generate.Entry d t) w ∧ UK3.Star w nf ∧
-      (∃ k, ∀ m ≥ k, UK2.computeAt m (Generate.Entry d t) = .ok nf)
+      Yuta.Metatheory.Star (Generate.Entry d t) w ∧ Yuta.Metatheory.Star w nf ∧
+      (∃ k, ∀ m ≥ k, Yuta.Term.computeAt m (Generate.Entry d t) = .ok nf)
 
 abbrev Correct := CorrectWith idle
 
@@ -529,8 +529,8 @@ theorem stable {p n x} (hit : evaluateWith cut p n = some x) (k : Nat) :
 theorem successFrom {d t ty r n s v} (gen : Prepared d t ty r)
     (hit : evaluate r.lower.program n = some (s,v)) :
     OwnedStore s ∧ ∃ w nf, Represents d.fams.sig r.lower.program (image s) v w ∧
-      UK3.Star (Generate.Entry d t) w ∧ UK3.Star w nf ∧
-      (∃ k, ∀ m ≥ k, UK2.computeAt m (Generate.Entry d t) = .ok nf) := by
+      Yuta.Metatheory.Star (Generate.Entry d t) w ∧ Yuta.Metatheory.Star w nf ∧
+      (∃ k, ∀ m ≥ k, Yuta.Term.computeAt m (Generate.Entry d t) = .ok nf) := by
   obtain ⟨_,_,w,nf,⟨k,f⟩,_,own,rep,path,last,comp⟩ := checkedFrom gen
   have eq := stable hit k
   rw [f (n+k) (by omega)] at eq
@@ -540,8 +540,8 @@ theorem successFrom {d t ty r n s v} (gen : Prepared d t ty r)
 theorem success {d t ty r n s v} (gen : Generate.generate d t ty = some r)
     (hit : evaluate r.lower.program n = some (s,v)) :
     OwnedStore s ∧ ∃ w nf, Represents d.fams.sig r.lower.program (image s) v w ∧
-      UK3.Star (Generate.Entry d t) w ∧ UK3.Star w nf ∧
-      (∃ k, ∀ m ≥ k, UK2.computeAt m (Generate.Entry d t) = .ok nf) :=
+      Yuta.Metatheory.Star (Generate.Entry d t) w ∧ Yuta.Metatheory.Star w nf ∧
+      (∃ k, ∀ m ≥ k, Yuta.Term.computeAt m (Generate.Entry d t) = .ok nf) :=
   successFrom (prepared gen) hit
 
 #print axioms Owner.close

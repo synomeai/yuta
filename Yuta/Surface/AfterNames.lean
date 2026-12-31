@@ -86,12 +86,12 @@ theorem no_collision {x y : String} {ns : List String} (a : x ∈ ns) (b : y ∈
   exact Option.some.inj h.symm
 
 /-- An unnamed binder increases kernel depth without adding a source name. -/
-theorem anonymous_gap (b : UK2.Binder) :
+theorem anonymous_gap (b : Yuta.Term.Binder) :
     let s := (({mods := []} : Scope).push b "x").push b "_"
     position "x" (s.vars.map Prod.fst) = some 0 ∧
     s.vars.lookup "x" = some (.var 1) := by
   refine ⟨rfl,?_⟩
-  simp [Scope.push, Scope.enter, Scope.mapTerms, UK2.lift, UK2.mapVars]
+  simp [Scope.push, Scope.enter, Scope.mapTerms, Yuta.Term.lift, Yuta.Term.mapVars]
 
 /-- Replace the spelling of each chosen candidate by its identity.
 This maps each occurrence once, without deduplicating collisions. -/
@@ -107,7 +107,7 @@ theorem resolve_map {α β : Type} (encode : α → β) (ss : List (List α)) :
 end Surface.Names
 
 namespace Surface.Machine
-open UK2
+open Yuta.Term
 
 def Code.relabel (f : String → String) : Code → Code
   | .slot i => .slot i
@@ -151,9 +151,9 @@ private theorem children (g : Code → E Value) (h : Code → E Value)
     rfl
 
 private def EvalLaw (n : Nat) := ∀ g c,
-  evalAt n (g.map (V f)) (C f c) = R f (evalAt n g c)
+  evalWith strict n (g.map (V f)) (C f c) = R f (evalWith strict n g c)
 private def DispatchLaw (n : Nat) := ∀ g rs arms v,
-  dispatchAt n (g.map (V f)) rs (arms.map (C f)) (V f v) = R f (dispatchAt n g rs arms v)
+  dispatchWith strict n (g.map (V f)) rs (arms.map (C f)) (V f v) = R f (dispatchWith strict n g rs arms v)
 
 private theorem mapped (v : Value) : R f (pure v) = pure (V f v) := rfl
 
@@ -174,7 +174,7 @@ private theorem feedLaw {n} (ih : EvalLaw f n) (dh : DispatchLaw f n)
     cases bs with
     | nil => rfl
     | cons bit bs =>
-      simp only [List.map_cons, List.zip_cons_cons, feed,enterLaw f ih]
+      simp only [List.map_cons, List.zip_cons_cons,feed,Eval.field,enterLaw f ih]
       apply commute
       intro v
       cases bit
@@ -194,10 +194,11 @@ private theorem both (n : Nat) : EvalLaw f n ∧ DispatchLaw f n := by
     obtain ⟨ev,di⟩ := ih
     constructor
     · intro g c
-      cases c <;> simp only [evalAt,C,Code.relabel,mapped]
+      cases c <;> simp only [evalWith,Code.layer,Eval.binary,Eval.split,C,Code.relabel,mapped]
       case slot i =>
-        rw [List.getElem?_map]
-        cases g[i]? <;> simp only [V,Value.relabel,Option.map_some,Option.map_none,Option.getD] <;> rfl
+        have eq := lookupSlot_map (V f) g .absent i
+        rw [show V f .absent = .absent by simp [V,Value.relabel]] at eq
+        exact congrArg Except.ok eq
       case absent => simp only [V,Value.relabel] <;> rfl
       case node k j xs =>
         rw [children f _ _ (ev g)]
@@ -232,7 +233,7 @@ private theorem both (n : Nat) : EvalLaw f n ∧ DispatchLaw f n := by
         intro v
         exact di g rs arms v
     · intro g rs arms v
-      simp only [dispatchAt]
+      simp only [dispatchWith,Eval.select,Eval.applyArm]
       cases v <;> simp only [mapped,V,Value.relabel] <;> try rfl
       rename_i k j xs
       rw [List.getElem?_map]
@@ -256,26 +257,26 @@ theorem eval_erase (n : Nat) (c : Code) :
 
 /-- An observer of the data alone cannot recover arbitrary family identities
 after erasure. The two families have identical layouts and the same tag. -/
-private def twins : UK2.Env :=
+private def twins : Yuta.Term.Env :=
   {families := [("A",true,⟨[],[⟨[],[]⟩]⟩),("B",true,⟨[],[⟨[],[]⟩]⟩)]}
 
 theorem no_universal_view :
-    ¬ ∃ observe : Value → E UK25.View, ∀ k : String, k = "A" ∨ k = "B" →
-      observe ((Value.node k 0 []).relabel (fun _ => "")) =
-        viewAt twins 1 (.node k 0 []) := by
+    ¬ ∃ observe : Value → E Yuta.Observation.View, ∀ k : String, k = "A" ∨ k = "B" →
+      observe (Value.relabel (fun _ => "") (.node k 0 [])) =
+        viewAt twins 1 (Value.node k 0 []) := by
   rintro ⟨observe,h⟩
   have a := h "A" (Or.inl rfl)
   have b := h "B" (Or.inr rfl)
   simp only [Value.relabel] at a b
   have e := a.symm.trans b
-  change (Except.ok (UK25.View.node "A" 0 []) : E UK25.View) = .ok (.node "B" 0 []) at e
+  change (Except.ok (Yuta.Observation.View.node "A" 0 []) : E Yuta.Observation.View) = .ok (.node "B" 0 []) at e
   have bad : ("A" : String) = "B" := by injection e with e; injection e
   exact (by decide : ("A" : String) ≠ "B") bad
 
 end Surface.Machine
 
 namespace Surface.Names
-open UK2
+open Yuta.Term
 
 theorem lookup_map (vars : List (String × Expr)) (f : Expr → Expr) (x : String) :
     (vars.map fun (y,t) => (y,f t)).lookup x = (vars.lookup x).map f := by

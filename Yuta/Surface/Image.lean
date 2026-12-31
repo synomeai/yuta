@@ -1,7 +1,7 @@
 import Yuta.Surface.Entry
-import Yuta.Kernel.UK3.Similar
-import Yuta.Kernel.OneContext.Live
-import Yuta.Kernel.OneContext.Moves
+import Yuta.Kernel.Similar
+import Yuta.Kernel.Live
+import Yuta.Kernel.Moves
 
 /-! The kernel term of a term of the elaborator. `θ` gives every name a closed
 term, and every family of the elaborator a family of the kernel with its first
@@ -10,10 +10,10 @@ arguments: the equality of the type `A` is the kernel's one equality family at
 skip them (`Needs.idle`), as `Surface.write` does. It commutes with
 substitution (`SigMap.actSub`) and computation (`SigMap.star`). -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open OneContext.Many (Under)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open Yuta.Admission.Many (Under)
 open Compute (Stars starPack starSplit starElim)
-open OneContext.Moves (starPi starSigma starLam starInst starSpine starArgs)
+open Yuta.Admission.Moves (starPi starSigma starLam starInst starSpine starArgs)
 
 structure SigMap where
   fam : String → Needs := fun k => {name := k}
@@ -37,7 +37,7 @@ def act (θ : SigMap) : Expr → Expr
       ((bs.map θ.act).map ((θ.fam key).idle .once)) (θ.act x)
 
 
-private def actShared (θ : SigMap) := UK2.Shared.run {
+private def actShared (θ : SigMap) := Yuta.Term.Shared.run {
     glob := fun _ => θ.glob
     fam := fun _ k xs => .fam (θ.fam k).name ((θ.fam k).args ++ xs)
     intro := fun _ k i xs => .intro (θ.fam k).name i ((θ.fam k).args ++ xs)
@@ -47,7 +47,7 @@ private def actShared (θ : SigMap) := UK2.Shared.run {
   } (fun _ => θ.act) (by intro d t; cases t <;> rw [act] <;> rfl) 0
 
 @[csimp] private theorem act_eq : @act = @actShared := by
-  funext θ t; unfold actShared; rw [UK2.Shared.run_eq]
+  funext θ t; unfold actShared; rw [Yuta.Term.Shared.run_eq]
 
 def binder (θ : SigMap) (b : Binder) : Binder := ⟨b.mode,θ.act b.ty⟩
 
@@ -111,7 +111,7 @@ theorem actLift (cl : θ.Steady) (n t) : θ.act (lift n t) = lift n (θ.act t) :
   intros; simp [lift,mapVars,act]
 theorem actRun (cl : θ.Steady) (s t) : θ.act (run s t) = run (θ.act ∘ s) (θ.act t) :=
   natural cl _ _ (fun n i => actLift cl n (s i)) _
-theorem actSub (cl : θ.Steady) (xs t) : θ.act (UK2.subst xs t) = UK2.subst (xs.map θ.act) (θ.act t) := by
+theorem actSub (cl : θ.Steady) (xs t) : θ.act (Yuta.Term.subst xs t) = Yuta.Term.subst (xs.map θ.act) (θ.act t) := by
   rw [← runPlug,← runPlug,actRun cl]
   congr 1
   funext i
@@ -125,7 +125,7 @@ theorem actApps (t : Expr) (xs : List Expr) : θ.act (apps t xs) = apps (θ.act 
 /-- What skips the first arguments is itself once it has them. -/
 theorem idleUnder (f : Needs) (c t) : Under f.types.length (f.idle c t) t := by
   unfold Needs.idle
-  have : ∀ qs : List (Expr × Nat), Under qs.length (qs.foldr (fun (a,i) t => .lam c .index (UK2.subst (f.args.take i).reverse a) (lift 1 t)) t) t := by
+  have : ∀ qs : List (Expr × Nat), Under qs.length (qs.foldr (fun (a,i) t => .lam c .index (Yuta.Term.subst (f.args.take i).reverse a) (lift 1 t)) t) t := by
     intro qs
     induction qs with
     | nil => exact .bare
@@ -213,7 +213,7 @@ end SigMap
 variable {L : String → Prop} {θ η : SigMap}
 mutual
 /-- A term with no other variables than its own is not changed by a substitution above them. -/
-theorem actedIn (cl : θ.Closed) (s : Sub) : ∀ {t n}, In L n t → UK3.run (raises s n) (θ.act t) = θ.act t
+theorem actedIn (cl : θ.Closed) (s : Sub) : ∀ {t n}, In L n t → Yuta.Metatheory.run (raises s n) (θ.act t) = θ.act t
   | .univ _,_,_ => by simp [SigMap.act]
   | .var i,n,h => by rw [SigMap.act]; exact belowVar (L := L) s h
   | .global k,_,_ => by simp only [SigMap.act]; exact cl.glob k _
@@ -230,7 +230,7 @@ theorem actedIn (cl : θ.Closed) (s : Sub) : ∀ {t n}, In L n t → UK3.run (ra
   | .elim ..,n,h => by
     simp only [SigMap.act]
     rw [runElim,← cl.idle,actedIn cl s h.1,actedIn cl s h.2.2,cl.idles,actedAll cl s h.2.1]
-theorem actedAll (cl : θ.Closed) (s : Sub) : ∀ {xs n}, Ins L n xs → (xs.map θ.act).map (UK3.run (raises s n)) = xs.map θ.act
+theorem actedAll (cl : θ.Closed) (s : Sub) : ∀ {xs n}, Ins L n xs → (xs.map θ.act).map (Yuta.Metatheory.run (raises s n)) = xs.map θ.act
   | [],_,_ => rfl
   | _::_,_,h => by rw [List.map_cons,List.map_cons,actedIn cl s h.1,actedAll cl s h.2]
 end

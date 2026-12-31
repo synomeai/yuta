@@ -1,9 +1,0 @@
-Spec Network {
-  data Bit { Down; Up; }
-  data Links { Cable(Bit); Series(Links, Links); }
-  data Live(x: Bit) { Connected: Live(Up); }
-  fn both(a: Bit, b: Bit): Bit { match a { Down => Down; Up => b; } }
-  fn forward(t: Links): Bit { match t { Cable(x) => x; Series(l, r) => both(forward(l), forward(r)); } }
-  fn backward(t: Links): Bit { match t { Cable(x) => x; Series(l, r) => both(backward(r), backward(l)); } }
-  law duplex(t: Links, h: Up == forward(t)): (Live(backward(t)), backward(t) == forward(t));
-}

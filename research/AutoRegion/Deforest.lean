@@ -3,7 +3,7 @@ import Chain
 /-! Fuse a list producer and its consumer using Machine.dispatchAt itself.
 There is no runtime stream, intermediate list or new instruction. -/
 namespace AutoRegion.Deforest
-open Surface.Machine UK2 UK3 Fusion
+open Surface.Machine Yuta.Term Yuta.Metatheory Fusion
 
 -- A partial slot renaming. Missing slots are precisely the values which
 -- will not exist (e.g. the mapped tail). Do not rewrite escaping closures.
@@ -38,23 +38,23 @@ theorem moved {ρ t c b g h} (p : move ρ t c = some b) (s : Fits ρ g h) (n) :
       | slot i =>
         simp [move,Option.bind_eq_some_iff] at p
         obtain ⟨j,m,rfl⟩ := p
-        simp only [evalAt.eq_def (n+1),s i j m]
+        simp only [evalAt,evalWith.eq_def strict (n+1),Code.layer,lookupSlot,s i j m]
         exact .refl
       | absent => simp [move] at p; subst b; exact .refl
       | node k j xs =>
         simp [move,Option.bind_eq_some_iff] at p
         obtain ⟨ys,m,rfl⟩ := p
-        simp only [evalAt.eq_def (n+1)]
+        simp only [evalAt,evalWith.eq_def strict (n+1)]
         exact (Cross.mappedEval (d := 0) m (fun _ _ eq => ih eq n)).bind fun _ => .refl
       | pair | call =>
         simp [move,Option.bind_eq_some_iff] at p
         obtain ⟨a,ha,b,hb,rfl⟩ := p
-        simp only [evalAt.eq_def (n+1)]
+        simp only [evalAt,evalWith.eq_def strict (n+1)]
         exact (ih ha n).bind fun _ => (ih hb n).bind fun _ => .refl
       | elim rs arms x =>
         simp [move,Option.bind_eq_some_iff] at p
         obtain ⟨cond,bs,m,y,q,rfl⟩ := p
-        simp only [evalAt.eq_def (n+1)]
+        simp only [evalAt,evalWith.eq_def strict (n+1)]
         exact (ih q n).bind (Cross.flat (d := 0) (by simpa using cond) m
           (fun k _ _ eq => ih eq k))
       | _ => contradiction
@@ -116,19 +116,23 @@ def run (r : Bool) (n : Nat) (g : List Value) (z b : Code) :=
 
 theorem nilRun (r n g z b k) :
     run r (n+1) g z b (.node k 0 []) = evalAt n g z := by
-  simp [run,dispatchAt,routes,arms,feed]
+  rw [run,Cut.select (rs := routes r) (bs := arms r z b) (j := 0)
+    (bits := []) (arm := z) rfl rfl]
+  simp [Cut.row,feed]
 
 theorem consRun (n g z b k x xs) :
     run true (n+2) g z b (.node k 1 [x,xs]) = (do
       let v ← run true (n+1) g z b xs
       evalAt (n+1) (v::xs::x::g) b) := by
-  simp only [run,dispatchAt.eq_def (n+2),routes,arms]
-  simp [evalAt.eq_def (n+1),feed,enter]
+  rw [run,Cut.select (rs := routes true) (bs := arms true z b) (j := 1)
+    (bits := [false,true]) (arm := .fn (.fn (.fn b))) rfl rfl]
+  simp [Cut.row,run,evalAt,evalWith.eq_def strict (n+1),feed,Eval.field,enter,Eval.beta]
 
 theorem shortRun (n g z b k x xs) :
     run false (n+2) g z b (.node k 1 [x,xs]) = evalAt (n+1) (xs::x::g) b := by
-  simp only [run,dispatchAt.eq_def (n+2),routes,arms]
-  simp [evalAt.eq_def (n+1),feed,enter]
+  rw [run,Cut.select (rs := routes false) (bs := arms false z b) (j := 1)
+    (bits := [false,false]) (arm := .fn (.fn (b))) rfl rfl]
+  simp [Cut.row,evalAt,evalWith.eq_def strict (n+1),feed,Eval.field,enter,Eval.beta]
 
 def start (k : String) := Code.node k 0 []
 def push (k : String) (f : Code) := Code.node k 1 [f,.slot 0]
@@ -146,11 +150,11 @@ theorem built {n g k f xs x t v}
     (h : evalAt (n+1) (xs::t::x::g) (push k f) = .ok v) :
     ∃ y, evalAt n (xs::t::x::g) f = .ok y ∧ v = .node k 1 [y,xs] := by
   cases n with
-  | zero => simp [push,evalAt,List.mapM_cons,bindOK] at h
+  | zero => simp [push,evalAt,evalWith,List.mapM_cons,bindOK] at h
   | succ n =>
-    simp only [push,evalAt.eq_def (n+2),List.mapM_cons,List.mapM_nil,bindOK,pureOK] at h
+    simp only [push,evalAt,evalWith.eq_def strict (n+2),List.mapM_cons,List.mapM_nil,bindOK,pureOK] at h
     obtain ⟨_,⟨y,e,_,⟨_,u,_,rfl,rfl⟩,rfl⟩,rfl⟩ := h
-    simp [evalAt,pureOK] at u
+    simp [evalWith,pureOK] at u
     subst_vars
     exact ⟨_,e,rfl⟩
 
@@ -162,15 +166,17 @@ theorem bound {n g f b x v} (h : evalAt n g f = .ok x)
   · cases n with
     | zero => contradiction
     | succ n =>
-      simp only [evalAt.eq_def (n+2),evalAt.eq_def (n+1),List.getElem?_cons_succ,
+      simp only [evalAt,evalWith.eq_def strict (n+2),evalWith.eq_def strict (n+1),
+        Code.layer,lookupSlot,Eval.binary,List.getElem?_cons_succ,
         List.getElem?_cons_zero,Option.getD_some,pure_bind] at e
-      simp only [evalAt.eq_def (n+3),evalAt.eq_def (n+2) g (.slot _),pure_bind,bindOK]
+      simp only [evalAt,evalWith.eq_def strict (n+3),evalWith.eq_def strict (n+2) g (.slot _),
+        Code.layer,lookupSlot,Eval.binary,pure_bind,bindOK]
       refine ⟨x,(evalNext _).1 _ _ _ h,?_⟩
       rename_i j
       cases r : g[j]?.getD .absent <;> rw [r] at e
       all_goals first | exact e | exact (evalNext _).1 _ _ _ e
-  · simp only [evalAt.eq_def (n+2),bindOK]
-    exact ⟨.fn g b,by simp [evalAt,pureOK],x,(evalNext _).1 _ _ _ h,e⟩
+  · simp only [evalAt,evalWith.eq_def strict (n+2),bindOK]
+    exact ⟨.fn g b,by simp [evalWith,pureOK],x,(evalNext _).1 _ _ _ h,e⟩
 
 -- The same induction covers a full fold and an observer that stops at
 -- the first constructor. Only the former needs the induction hypothesis.
@@ -189,14 +195,14 @@ theorem fuse {g : List Value} {i j d r z f b z' f' b' k}
     | 1 => rw [nilRun] at build; contradiction
     | n+2 =>
       rw [nilRun] at build
-      simp [start,evalAt,pureOK] at build
+      simp [start,evalAt,evalWith,Code.layer,pureOK] at build
       subst ys
       rw [nilRun] at consume ⊢
       exact (evalNext _).1 _ _ _ (moved base (baseFits g j u w) _ _ consume)
   | @cons t l x sp ih =>
     match n with
     | 0 => contradiction
-    | 1 => simp [run,routes,arms,dispatchAt,evalAt,bindOK] at build
+    | 1 => simp [run,routes,arms,dispatchAt,dispatchWith,Eval.select,Eval.applyArm,evalWith,bindOK] at build
     | n+2 =>
       rw [consRun] at build
       obtain ⟨ts,ht,hh⟩ := bindOK.mp build
@@ -231,7 +237,7 @@ theorem lexical {tab g} (s : Chain.Frames tab g) (i : Nat) (b : Code)
       cases n with
       | zero => contradiction
       | succ =>
-        simp [evalAt,pureOK] at ev
+        simp [evalAt,evalWith,pureOK] at ev
         subst x; rfl
 
 def loop (r : Bool) (z b : Code) := Code.elim (routes r) (arms r z b) (.slot 0)
@@ -239,7 +245,7 @@ def pipe (i j : Nat) := Code.fn (.call (.slot (j+1)) (.call (.slot (i+1)) (.slot
 
 theorem loopRun (n g r z b x) :
     evalAt (n+2) (x::g) (loop r z b) = run r (n+1) (x::g) z b x := by
-  simp only [loop,evalAt.eq_def (n+2),evalAt.eq_def (n+1),List.getElem?_cons_zero,
+  simp only [loop,evalAt,evalWith.eq_def strict (n+2),evalWith.eq_def strict (n+1),Code.layer,lookupSlot,List.getElem?_cons_zero,
     Option.getD_some,pure_bind,run]
 
 theorem pipeSafe {tab g i j r z b k f d z' f' b'} (s : Chain.Frames tab g)
@@ -253,14 +259,16 @@ theorem pipeSafe {tab g i j r z b k f d z' f' b'} (s : Chain.Frames tab g)
   intro v e
   match n with
   | 0 => contradiction
-  | 1 | 2 | 3 => simp [pipe,Chain.enterOne,evalAt,bindOK,lexical s i _ prod,enter,loop] at e
+  | 1 | 2 | 3 => simp [pipe,Chain.enterOne,evalAt,evalWith,Code.layer,lookupSlot,Eval.binary,Eval.beta,
+      bindOK,lexical s i _ prod,enter,loop] at e
   | n+4 =>
     rw [pipe,Chain.enterOne] at e
-    simp only [evalAt.eq_def (n+4),evalAt.eq_def (n+3) (x::g),evalAt.eq_def (n+2) (x::g),
-      List.getElem?_cons_succ,List.getElem?_cons_zero,lexical s i _ prod,lexical s j _ cons,
+    simp only [evalAt,evalWith.eq_def strict (n+4),evalWith.eq_def strict (n+3) (x::g),evalWith.eq_def strict (n+2) (x::g),
+      Code.layer,lookupSlot,Eval.binary,Eval.beta,List.getElem?_cons_succ,List.getElem?_cons_zero,
+      lexical s i _ prod,lexical s j _ cons,
       Option.getD_some,pure_bind,enter,bindOK] at e
     obtain ⟨ys,build,consume⟩ := e
-    rw [loopRun] at build consume
+    rw [← evalAt,loopRun] at build consume
     rw [Chain.enterOne,loopRun]
     have hm : run true (n+2) (x::g.drop (i+1)) (start k) (push k f) x = .ok ys :=
       (evalNext _).2 _ _ _ _ _ build

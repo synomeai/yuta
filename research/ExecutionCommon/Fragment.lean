@@ -1,4 +1,4 @@
-import Yuta.Kernel.Memory.Compile
+import research.Memory.Compile
 
 /-! One fragment for both instruction types. The two list consumers accept a
 projection so the external kernel can pass its original lists without copying. -/

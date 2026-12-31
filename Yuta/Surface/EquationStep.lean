@@ -5,8 +5,8 @@ import Yuta.Surface.Values
 θ already interprets the private fields of this row. The extension of θ
 from a typed scrutinee belongs to the separate coverage argument. -/
 namespace Surface.Reread.EquationStep
-open UK2 UK3
-open OneContext.Many (erase)
+open Yuta.Term Yuta.Metatheory
+open Yuta.Admission.Many (erase)
 
 variable {θ : SigMap} {v : View} {c d : Case} {x y : Expr}
 
@@ -34,38 +34,18 @@ theorem settled (h : Fits θ v c) (t : Expr) :
   | error m => exact .inl ⟨m,rfl⟩
   | ok u => exact .inr ⟨u,c,rfl,rfl,settleSame h.names.closed h.defs h.facts q⟩
 
-theorem holdsCons {fs} : Holds θ ((x,y)::fs) ↔ Agree θ x y ∧ Holds θ fs := by
-  constructor
-  · exact fun h => ⟨h _ (.head _),fun f m => h f (.tail _ m)⟩
-  · rintro ⟨e,h⟩ f m
-    rcases List.mem_cons.mp m with rfl | m
-    · exact e
-    · exact h f m
-
 open Ground
 
 theorem fieldsHold (cl : θ.Closed) {k l i j xs ys}
     (e : Agree θ (.intro k i xs) (.intro l j ys)) : Holds θ (xs.zip ys) := by
   simp only [Agree,SigMap.act,erase] at e
-  obtain ⟨same,_,w⟩ := OneContext.Moves.Even.ofIntro e
+  obtain ⟨same,_,w⟩ := Yuta.Admission.Moves.Even.ofIntro e
   have w := w.drop (θ.fam k).args.length
   rw [← List.map_drop,← List.map_drop,List.drop_left,cl.alike _ _ same,List.drop_left] at w
   intro p m
   obtain ⟨i,q⟩ := List.mem_iff_getElem?.mp m
   obtain ⟨p1,p2⟩ := List.getElem?_zip_eq_some.mp q
   exact w.get (i := i) (by simp [p1]) (by simp [p2])
-
-theorem findSomeWitness {g : α → Option β} {r : β} :
-    ∀ {xs : List α}, xs.findSome? g = some r → ∃ x ∈ xs, g x = some r
-  | [],h => by cases h
-  | x::xs,h => by
-    rw [List.findSome?_cons] at h
-    cases e : g x with
-    | some t => rw [e] at h; cases h; exact ⟨x,.head _,e⟩
-    | none =>
-      rw [e] at h
-      obtain ⟨a,m,q⟩ := findSomeWitness (xs := xs) h
-      exact ⟨a,.tail _ m,q⟩
 
 /-- The table algorithm uses only congruence and projection of constructor fields. -/
 structure Rules where
@@ -81,25 +61,9 @@ namespace Rules
 variable {R : Rules}
 def Pairs (R : Rules) (fs : Equations) := ∀ p ∈ fs, R.rel p.1 p.2
 
-theorem targetRel {fs} (h : Pairs R fs) (t) : R.rel t (target fs t) := by
-  unfold target
-  cases p : fs.lookup t with
-  | none => exact R.refl _
-  | some u => exact h _ (lookupEdge p)
-
-theorem holdsCons {fs} : Pairs R ((x,y)::fs) ↔ R.rel x y ∧ Pairs R fs := by
-  constructor
-  · exact fun h => ⟨h _ (.head _),fun f m => h f (.tail _ m)⟩
-  · rintro ⟨e,h⟩ f m
-    rcases List.mem_cons.mp m with rfl | m
-    · exact e
-    · exact h f m
-
-
-
 theorem redirectHolds {r} (h : Pairs R r) (e : R.rel x y) :
     Pairs R (redirect r x y) := by
-  apply holdsCons.mpr
+  rw [Pairs,redirect,List.forall_mem_cons]
   refine ⟨e,?_⟩
   intro p m
   obtain ⟨⟨a,b⟩,mem,rfl⟩ := List.mem_map.mp m
@@ -111,7 +75,7 @@ theorem redirectHolds {r} (h : Pairs R r) (e : R.rel x y) :
 
 theorem joinHolds {r p} (h : Pairs R r) (e : R.rel p.1 p.2) :
     Pairs R (Ground.join r p) := by
-  have q := R.trans (R.symm (targetRel h p.1)) (R.trans e (targetRel h p.2))
+  have q := R.trans (R.symm (targetRel R.refl h p.1)) (R.trans e (targetRel R.refl h p.2))
   unfold Ground.join
   dsimp only
   split
@@ -123,7 +87,7 @@ theorem joinHolds {r p} (h : Pairs R r) (e : R.rel p.1 p.2) :
 theorem edgesHold {r} (h : Pairs R r) (ts) : Pairs R (edges ts r) := by
   intro p m
   obtain ⟨t,_,rfl⟩ := List.mem_map.mp m
-  exact R.trans (R.symm (R.layerRel (targetRel h) t)) (targetRel h t)
+  exact R.trans (R.symm (R.layerRel (targetRel R.refl h) t)) (targetRel R.refl h t)
 
 theorem inferred {p q : Expr × Expr}
     (a : R.rel p.1 p.2) (b : R.rel q.1 q.2) : Pairs R (consequences p q) := by
@@ -134,7 +98,7 @@ theorem inferred {p q : Expr × Expr}
   split
   · rename_i e
     cases eq_of_beq e
-    exact holdsCons.mpr ⟨R.trans (R.symm a) b,fun _ m => nomatch m⟩
+    exact List.forall_mem_cons.mpr ⟨R.trans (R.symm a) b,fun _ m => nomatch m⟩
   · split
     · exact fun _ m => nomatch m
     · rename_i e
@@ -147,8 +111,8 @@ theorem inferred {p q : Expr × Expr}
 theorem pendingHolds {fs p} (h : Pairs R fs) (q : pending fs = some p) :
     R.rel p.1 p.2 := by
   unfold pending at q
-  obtain ⟨x,a,e⟩ := findSomeWitness q
-  obtain ⟨y,b,w⟩ := findSomeWitness e
+  obtain ⟨x,a,e⟩ := List.exists_of_findSome?_eq_some q
+  obtain ⟨y,b,w⟩ := List.exists_of_findSome?_eq_some e
   exact inferred (h x (List.mem_filter.mp a).1) (h y b) p (List.mem_of_find?_eq_some w)
 
 theorem closeHolds {r} (h : Pairs R r) (ts rest) :
@@ -169,6 +133,35 @@ theorem initialHolds {fs r} (h : Pairs R fs) (k : Pairs R r) :
   | cons p ps ih =>
     exact ih (fun f m => h f (.tail _ m)) (joinHolds k (h p (.head _)))
 
+/-- The same closure proof transports both semantic equality and scope.
+Only the semantic instance needs to exclude a constructor clash. -/
+theorem compilation {fs} (h : Pairs R fs) :
+    match Ground.compile fs with
+    | some table => Pairs R table
+    | none => ∃ r, Pairs R r ∧ r.any clash = true := by
+  unfold Ground.compile
+  dsimp only
+  have k := closeHolds (initialHolds (r := []) h (fun _ m => nomatch m)) (pool fs) (pool fs)
+  by_cases clashFound : (Ground.close (pool fs) (fs.foldl Ground.join []) (pool fs)).any clash = true
+  · rw [if_pos clashFound]
+    exact ⟨_,k,clashFound⟩
+  · rw [if_neg clashFound]
+    exact fun p m => edgesHold k (pool fs) p (List.mem_filter.mp m).1
+
+theorem solved {fs table} (h : Pairs R fs) (q : solve fs = .ok table) : Pairs R table := by
+  unfold solve at q
+  split at q
+  · cases q; exact h
+  split at q
+  · cases q
+  · rename_i e
+    split at q
+    · cases q
+      have k := compilation h
+      rw [e] at k
+      exact k
+    · cases q
+
 end Rules
 
 def semantic (cl : θ.Closed) : Rules :=
@@ -180,16 +173,18 @@ theorem consistent {fs} (h : Holds θ fs) : fs.any clash = false := by
   have e : Agree θ a b := h _ m
   cases a <;> cases b <;> simp [clash]
   simp only [Agree,SigMap.act,erase] at e
-  simp [(OneContext.Moves.Even.ofIntro e).2.1]
+  simp [(Yuta.Admission.Moves.Even.ofIntro e).2.1]
 
 theorem compileHolds (cl : θ.Closed) {fs} (h : Holds θ fs) :
     ∃ table, Ground.compile fs = some table ∧ Holds θ table := by
-  unfold Ground.compile
-  let ts := pool fs
-  have k := Rules.closeHolds (R := semantic cl) (Rules.initialHolds (r := []) h (fun _ m => nomatch m)) ts ts
-  dsimp only
-  rw [consistent k]
-  exact ⟨_,rfl,fun p m => Rules.edgesHold k ts p (List.mem_filter.mp m).1⟩
+  have k := Rules.compilation (R := semantic cl) h
+  cases eq : Ground.compile fs with
+  | some t => rw [eq] at k; exact ⟨_,rfl,k⟩
+  | none =>
+    rw [eq] at k
+    obtain ⟨r,v,e⟩ := k
+    rw [consistent v] at e
+    contradiction
 
 theorem checked {fs table} (q : solve fs = .ok table) :
     model table fs = true ∧ model table table = true := by
@@ -215,20 +210,11 @@ theorem solveIff (cl : θ.Closed) {fs table} (q : solve fs = .ok table) :
   · intro h p m
     have e := eq_of_beq (List.all_eq_true.mp (solvedModel q) p m)
     exact (canonSame h p.1).trans (e.symm ▸ (canonSame h p.2).symm)
-  · intro h
-    obtain ⟨t,w,k⟩ := compileHolds cl h
-    unfold solve at q
-    split at q
-    · cases q; exact h
-    rw [w] at q
-    dsimp only at q
-    split at q
-    · cases q; exact k
-    · cases q
+  · exact fun h => Rules.solved (R := semantic cl) h q
 
 theorem learned (h : Fits θ v c) (e : Agree θ x y) :
     Safe v c (learn x y) (fun _ d => Fits θ v d) := by
-  have ok : Holds θ ((x,y)::c.equations) := holdsCons.mpr ⟨e,h.equations⟩
+  have ok : Holds θ ((x,y)::c.equations) := List.forall_mem_cons.mpr ⟨e,h.equations⟩
   unfold Safe learn
   dsimp only
   cases q : solve ((x,y)::c.equations) with
@@ -273,7 +259,7 @@ theorem agrees (n : Nat) (h : Fits θ v c) (e : Agree θ x y) :
     split
     · rename_i k i xs l j ys _
       simp only [Agree,SigMap.act,erase] at ab
-      obtain ⟨same,rfl,w⟩ := OneContext.Moves.Even.ofIntro ab
+      obtain ⟨same,rfl,w⟩ := Yuta.Admission.Moves.Even.ofIntro ab
       have w := w.drop (θ.fam k).args.length
       rw [← List.map_drop,← List.map_drop,List.drop_left,
         h.names.closed.alike _ _ same,List.drop_left] at w
@@ -293,7 +279,7 @@ theorem parts (h : Fits θ v c) (k : String) (fs : List Field) (seen : List Expr
   induction fs generalizing c seen with
   | nil => exact ⟨_,_,rfl,h⟩
   | cons f fs ih =>
-    let ty := UK2.subst seen (f.binding k).ty
+    let ty := Yuta.Term.subst seen (f.binding k).ty
     let name := partName c.parts
     let d := {c with parts := c.parts+1, env := {c.env with globals := ⟨name,⟨reuse,ty⟩,.external⟩ :: c.env.globals}}
     exact ih (c := d) ⟨h.names,h.defs,h.facts,h.equations⟩ (.global name::seen)
@@ -304,7 +290,7 @@ def Real (θ : SigMap) (v : View) (c : Case) (t : Expr) (k : String)
     (ix : List Expr) (row : Row) (j : Nat) : Prop :=
   ∀ out d, partsOf k row.fields [] v c = .ok (out,d) →
     Agree θ t (.intro k j out.reverse) ∧
-    ∀ p ∈ ix.zip row.result, Agree θ p.1 (UK2.subst out p.2)
+    ∀ p ∈ ix.zip row.result, Agree θ p.1 (Yuta.Term.subst out p.2)
 
 theorem rowSafe {t k ix row j} (h : Fits θ v c) (real : Real θ v c t k ix row j) :
     Safe v c (shapeOf t k ix row j) (fun _ d => Fits θ v d) := by

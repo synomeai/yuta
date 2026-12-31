@@ -3,12 +3,12 @@ import Yuta.Surface.Extraction
 /-! The connection between a complete run, its actual retries and the
 source judgement. -/
 namespace Surface.Reread.Judgement
-open UK2 UK3
-open _root_.Param (Sig Declared)
-open OneContext.Moves (El)
+open Yuta.Term Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared)
+open Yuta.Admission.Moves (El)
 
-variable {s : Sig} {M : Marks} {all : List Module} {L : String → Prop}
-  {v : View} {c first d : Case} {θ : SigMap} {x : R Unit} {Φ : Facts}
+variable {s : Sig} {M : Marks} {all : List Spec} {L : String → Prop}
+  {v : View} {c first d : Case} {θ : SigMap} {x : R Unit} {Φ : Equations}
 
 def ExtractsNamed (s : Sig) (M : Marks) (fragment : View → Syn → Expr → Prop) :=
   Extracts s M (fun v e a => (∀ x f, Names v x f → (x == "refl") = false) ∧ fragment v e a)
@@ -16,7 +16,7 @@ def ExtractsNamed (s : Sig) (M : Marks) (fragment : View → Syn → Expr → Pr
 /-- Good supplies the case equations. The surrounding source facts need
 only be true and can be carried unchanged under a binder. -/
 structure AtRetry (s : Sig) (M : Marks) (v : View)
-    (L : String → Prop) (θ : SigMap) (c : Case) (Φ : Facts) : Prop where
+    (L : String → Prop) (θ : SigMap) (c : Case) (Φ : Equations) : Prop where
   valid : TrueAt Φ
   frame : ∃ L' η, (∀ k, L k → L' k) ∧ Ext L θ η ∧
     Here s M L' η v c

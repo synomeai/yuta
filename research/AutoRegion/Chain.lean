@@ -3,7 +3,7 @@ import Cross
 /-! Consecutive unary calls. Use the original lexical frame at each step,
 but leave every residual expression indexed in the entry's frame. -/
 namespace AutoRegion.Chain
-open Surface.Machine UK2 UK3 Fusion
+open Surface.Machine Yuta.Term Yuta.Metatheory Fusion
 open Cross (Table)
 
 -- At a slot containing a lambda, its lexical frame is the tail of the
@@ -31,7 +31,7 @@ theorem Frames.lookup {tab vs} (s : Frames tab vs) (i : Nat) (b : Code)
       cases n with
       | zero => contradiction
       | succ =>
-        simp [evalAt,pureOK] at ev
+        simp [evalAt,evalWith,pureOK] at ev
         subst x
         exact ⟨g,rfl,prev⟩
 
@@ -80,10 +80,10 @@ theorem walk_safe {t tab es c out} (ok : walk t tab es c = some out)
       obtain ⟨y,hy,_,body⟩ := p
       match n with
       | 0 => contradiction
-      | 1 => simp [evalAt,bindOK] at ev
+      | 1 => simp [evalAt,evalWith,bindOK] at ev
       | n+2 =>
-        simp only [evalAt.eq_def (n+2),evalAt.eq_def (n+1) vs (.slot i),head,Option.getD_some,pure_bind,
-          enter,bindOK] at ev
+        simp only [evalAt,evalWith.eq_def strict (n+2),evalWith.eq_def strict (n+1) vs (.slot i),
+          Code.layer,lookupSlot,Eval.binary,head,Option.getD_some,pure_bind,enter,bindOK] at ev
         obtain ⟨a,ea,res⟩ := ev
         obtain ⟨m,ey⟩ := ih hy lk s ea
         have empty : Cross.Env m g [] frame := by intro i z eq; simp at eq
@@ -96,12 +96,12 @@ theorem walk_safe {t tab es c out} (ok : walk t tab es c = some out)
       cases n with
       | zero => contradiction
       | succ n =>
-        simp only [evalAt.eq_def (n+1),bindOK] at ev
+        simp only [evalAt,evalWith.eq_def strict (n+1),bindOK] at ev
         obtain ⟨a,ea,res⟩ := ev
         obtain ⟨m,ey⟩ := ih hy lk s ea
         have result := Cross.flat flat hbs (fun k _ _ p => Cross.safe p s k) a v res
         refine ⟨max m (n+d) + 1,?_⟩
-        rw [evalAt.eq_def]
+        rw [evalAt,evalWith.eq_def strict]
         exact bindOK.mpr ⟨a,more (Nat.le_max_left _ _) _ _ _ ey,
           keepsUpto (fun k => (evalNext k).2 g rs bs a) (Nat.le_max_right _ _) _ result⟩
     · exact ⟨_,Cross.safe ok s n _ ev⟩
@@ -119,7 +119,7 @@ def prepare (d t : Nat) (tab : Table) (arity : Nat) (c : Code) : Code :=
 
 theorem enterOne (n g x b) :
     invoke (n+1) g [x] (.fn b) = evalAt (n+1) (x::g) b := by
-  simp [invoke,feed,enter,evalAt.eq_def (n+1) g (.fn b)]
+  simp [invoke,feed,Eval.field,enter,evalAt,evalWith.eq_def strict (n+1) g (.fn b)]
 
 theorem prepare_safe {tab g} (lk : Frames tab g) (d t n xs c v)
     (ev : invoke n g xs c = .ok v) :
@@ -140,7 +140,7 @@ theorem prepare_safe {tab g} (lk : Frames tab g) (d t n xs c v)
         simp [candidate] at p
         obtain ⟨a,ok,rfl⟩ := p
         cases n with
-        | zero => simp [invoke,evalAt,bindOK] at ev
+        | zero => simp [invoke,evalAt,evalWith,bindOK] at ev
         | succ n =>
           rw [enterOne] at ev
           have empty : Cross.Env 1 (x::g) [] g := by intro i e h; simp at h

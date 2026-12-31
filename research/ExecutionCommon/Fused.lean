@@ -1,5 +1,5 @@
 import Emission
-import Yuta.Kernel.OneContext.Walk
+import Yuta.Kernel.Walk
 
 /-! Interpret a target algebra in the kernel's source walk. Reuse checked
 expressions under new binders by composing renamings. -/

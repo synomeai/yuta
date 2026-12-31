@@ -13,10 +13,5 @@ Proof HighOnce : Switch(High) { law twice(b) { refl } }
 Spec Client {
   use Switch;
   fn answer: Bit { set(L) }
-  law stable: set(answer) == answer;
-}
-
-Proof ClientLaws : Client {
-  use Switch;
   law stable: set(answer) == answer { twice(L) }
 }

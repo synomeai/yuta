@@ -1,0 +1,8 @@
+// Keep the full Careful, including its proofs, when running the search.
+Library Observe {
+  use Word; use Bytes; use System; use World; use Careful;
+  data View { View(Turn, Files); }
+  fn now(cs: Choices): View {
+    match run(begin(End, More(9, End)), cs) { At(s, f) => View(turn(s), f); }
+  }
+}

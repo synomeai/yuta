@@ -1,31 +1,31 @@
-import Yuta.Surface.Runs
-import Yuta.Surface.Memory
+import Yuta.Surface.Observation
+import research.Memory.Main
 
 /-! A common observation and a calling convention for the erased machine. -/
 namespace Common
-open UK2 UK3 OneContext Yuta.Memory
+open Yuta.Term Yuta.Metatheory Yuta.Admission Yuta.Memory
 open Surface.Machine
 
 -- The pure evaluator shares definitions. The heap machine expands them.
 -- Their fuel and allocation histories need not agree.
-def MatchResult (D : Fams) (is : List Item) (t : Expr) (p : Program) :=
+def MatchResult {D : Fams} (T : Table D) (m : Yuta.Admission.Module D) (t : Expr) (p : Program) :=
   ∃ v h x w nf,
-    (∃ k, ∀ n ≥ k, loadAt (families D.sig) n is t = .ok v) ∧
+    (∃ k, ∀ n ≥ k, loadAt T.ready n m t = .ok v) ∧
     (∃ n, Yuta.Memory.run n (init p) = .done h x) ∧
     Represents D.sig p h x w ∧ Star w nf ∧
-    (∀ n u, answerAt n is t = .ok u → u = nf) ∧
-    (∀ l b, viewAt (families D.sig) l v = .ok b ↔ UK25.payload (families D.sig) l nf = .ok b) ∧
-    (∀ d, View D.sig w d → Reads h x d)
+    (∀ n u, computeAt n ((scope m.items).at_ t) = .ok u → u = nf) ∧
+    (∀ l b, viewAt (families D.sig) l v = .ok b ↔ Yuta.Observation.payload (families D.sig) l nf = .ok b) ∧
+    (∀ d, Yuta.Memory.View D.sig w d → Yuta.Memory.Reads h x d)
 
-theorem common {D : Fams} {is t a u} (tab : Tabled D) (built : Built D is)
-    (whole : Whole is) (ok : TermOK D (scope is) t a u) :
-    AllResults D.sig ((scope is).at_ t) (fun p =>
-      Guarantees D.sig ((scope is).at_ t) p ∧ MatchResult D is t p) := by
-  obtain ⟨v,z,load,red,norm,answer,showV⟩ := Surface.Machine.runs tab.table.2 built whole ok
-  apply (guarantees tab built whole ok).map
+theorem common {D : Fams} {t a u} (tab : Tabled D) (m : Yuta.Admission.Module D)
+    (whole : Whole m.items) (ok : TermOK D (scope m.items) t a u) :
+    AllResults D.sig ((scope m.items).at_ t) (fun p =>
+      Guarantees D.sig ((scope m.items).at_ t) p ∧ MatchResult tab.table.2 m t p) := by
+  obtain ⟨v,z,load,_,_,answer,showV⟩ := Surface.Machine.runs tab.table.2 m whole ok
+  apply (guarantees tab m.built whole ok).map
   intro p g
-  obtain ⟨n,h,x,w,nf,done,rep,toW,toNF,k,comp⟩ := g.2.2.1
-  have eq := Star.stable (meets (toW.trans toNF) red norm) (Compute.correct (comp k (Nat.le_refl _))).2
+  obtain ⟨n,h,x,w,nf,done,rep,_,toNF,k,comp⟩ := g.2.2.1
+  have eq := answer k nf (comp k (Nat.le_refl _))
   subst nf
   exact ⟨g,v,h,x,w,z,load,⟨n,done⟩,rep,toNF,answer,showV,fun _ => rep.read⟩
 
@@ -131,9 +131,9 @@ theorem exactRun (n p) : decode (loop n (start p)) = run n (init p) := by
 end Yuta.Memory.Threaded
 
 namespace Common
-open UK2 UK3 Yuta.Memory Yuta.Memory.Model Surface.Machine UK25
-open OneContext
-def dataOf : UK25.View → Yuta.Memory.Data
+open Yuta.Term Yuta.Metatheory Yuta.Memory Yuta.Memory.Model Surface.Machine Yuta.Observation
+open Yuta.Admission
+def dataOf : Yuta.Observation.View → Yuta.Memory.Data
   | .node k j xs => .node k j (xs.map dataOf)
   | .pair xs => .pair (xs.map dataOf)
 
@@ -197,7 +197,7 @@ theorem projects {ty} (typed : HeapTyped D.sig p h terms ty)
         obtain ⟨s,x,y,rfl,ps,px,py⟩ := packParts path
         cases s <;> try contradiction
         obtain ⟨rfl,rfl,_⟩ := (join.symm.trans ps.join).sigma
-        simp only [UK25.payload,bindOK,pureOK] at ok
+        simp only [Yuta.Observation.payload,bindOK,pureOK] at ok
         obtain ⟨out,q,rfl⟩ := ok
         rw [dataOf]
         apply Yuta.Memory.View.pair join
@@ -208,7 +208,7 @@ theorem projects {ty} (typed : HeapTyped D.sig p h terms ty)
           · exact py
       | node key row c =>
         obtain ⟨ys,rfl,len,parts⟩ := introParts path
-        simp only [UK25.payload,bindOK,findFamily key,Except.ok.injEq,exists_eq_left',row] at ok
+        simp only [Yuta.Observation.payload,bindOK,findFamily key,Except.ok.injEq,exists_eq_left',row] at ok
         split at ok <;> simp only [bindOK,pureOK] at ok
         obtain ⟨out,q,rfl⟩ := ok
         rw [dataOf]
@@ -218,7 +218,7 @@ theorem projects {ty} (typed : HeapTyped D.sig p h terms ty)
 end Common
 open Yuta.Memory
 namespace Common
-open UK2 UK3 OneContext Surface.Machine Yuta.Memory.Threaded
+open Yuta.Term Yuta.Metatheory Yuta.Admission Surface.Machine Yuta.Memory.Threaded
 
 -- The path used by Link on complete modules.
 theorem displayed (d : Surface.Kernel) {t ty v b}
@@ -228,24 +228,19 @@ theorem displayed (d : Surface.Kernel) {t ty v b}
     AllResults d.fams.sig ((scope d.module.items).at_ (d.entry t)) (fun p =>
       Guarantees d.fams.sig ((scope d.module.items).at_ (d.entry t)) p ∧
       ∃ n h x, loop n (start p) = .done h x ∧ Yuta.Memory.Reads h x (dataOf b)) := by
-  unfold Surface.Kernel.accepts at ok
-  have checked := (Bool.and_eq_true _ _ |>.mp ok).2
-  split at checked
-  · rename_i accepted _
-    obtain ⟨_,yes⟩ := accepted.2.2
-    rw [d.module.eq] at yes
-    apply (common d.log.tabled d.module.built whole yes).map
-    rintro p ⟨g,y,h,x,w,nf,⟨k,hk⟩,⟨n,done⟩,rep,path,_,views,read⟩
-    have eq := Agree.load (d := d.families) k limit d.module.items
-      (d.entry t) y v (hk k (Nat.le_refl _)) loaded
-    subst v
-    refine ⟨g,n,h,x,?_,read _ ?_⟩
-    · rw [← exactRun] at done
-      cases e : loop n (start p) <;> rw [e] at done <;> cases done <;> rfl
-    · obtain ⟨terms,ty,typed,says,live⟩ := rep
-      exact projects (D := d.fams) typed (fun i m => live i (.tail _ m)) limit says
-        (fun i e => live i (by simp [e])) path ((views limit b).mp shown)
-  · contradiction
+  obtain ⟨_,yes⟩ := d.acceptedTerm ok
+  rw [d.module.eq] at yes
+  apply (common d.log.tabled d.module whole yes).map
+  rintro p ⟨g,y,h,x,w,nf,⟨k,hk⟩,⟨n,done⟩,rep,path,_,views,read⟩
+  have eq := Agree.load d.log.tabled.table.2 d.module
+    (d.entry t) k limit y v (hk k (Nat.le_refl _)) loaded
+  subst v
+  refine ⟨g,n,h,x,?_,read _ ?_⟩
+  · rw [← exactRun] at done
+    cases e : loop n (start p) <;> rw [e] at done <;> cases done <;> rfl
+  · obtain ⟨terms,ty,typed,says,live⟩ := rep
+    exact projects (D := d.fams) typed (fun i m => live i (.tail _ m)) limit says
+      (fun i e => live i (by simp [e])) path ((views limit b).mp shown)
 
 -- Every derivation of the direct erasure factors through the existing tree.
 theorem factor {d g t e} : Erase d g t e ↔ ∃ r, TreeAt d g t r ∧ r.lower = e := by
@@ -270,8 +265,8 @@ theorem factor {d g t e} : Erase d g t e ↔ ∃ r, TreeAt d g t r ∧ r.lower =
   | empty => exact ⟨_,.empty,rfl⟩
   | cons _ _ x xs => obtain ⟨_,a,rfl⟩ := x; obtain ⟨_,b,rfl⟩ := xs; exact ⟨_,.cons a b,rfl⟩
 
-theorem budget {d g t e u} (closed : d.slots = []) (sig : Param.Tidy d.sig)
-    (spent : Param.Spends d g t u) (er : Erase d g t e) : Mask u e.uses := by
+theorem budget {d g t e u} (closed : d.slots = []) (sig : Yuta.Typing.Tidy d.sig)
+    (spent : Yuta.Typing.Spends d g t u) (er : Erase d g t e) : Mask u e.uses := by
   obtain ⟨r,paid⟩ := erasePaid closed spent
   have eq := er.unique sig (fun _ b h => ⟨b,h,.refl _⟩) paid.tree.lower
   rw [eq,Tree.use]
@@ -283,11 +278,11 @@ end Common
 #print axioms Yuta.Memory.Threaded.exactRun
 
 namespace Common
-open UK2 Yuta.Memory
+open Yuta.Term Yuta.Memory
 
 -- A raw expression, not a claim about acceptance. The outer name occurs
 -- only in the parameter type. Name dependency and runtime capture differ.
-theorem differentDemand (d : Param.Column) (g : Ctx) :
+theorem differentDemand (d : Yuta.Typing.Column) (g : Ctx) :
     let t := Expr.lam .once linear (.var 0) (.univ 0)
     Surface.Machine.Reads t 0 ∧ ∃ r, TreeAt d g t r ∧ r.lower.uses 0 = false := by
   exact ⟨rfl,_,.lam .univ,rfl⟩
@@ -306,7 +301,7 @@ end Common
 #print axioms Common.treeProgram
 
 namespace Common
-def viewOf : Yuta.Memory.Data → UK25.View
+def viewOf : Yuta.Memory.Data → Yuta.Observation.View
   | .node k j xs => .node k j (xs.map viewOf)
   | .pair xs => .pair (xs.map viewOf)
 
@@ -315,8 +310,8 @@ def viewOf : Yuta.Memory.Data → UK25.View
     (motive_2 := fun xs => (xs.map viewOf).map dataOf = xs) with
   | _ => simp only [viewOf,dataOf,List.map_nil,List.map_cons, *]
 
-@[simp] theorem view_data (x : UK25.View) : viewOf (dataOf x) = x := by
-  induction x using UK25.View.rec
+@[simp] theorem view_data (x : Yuta.Observation.View) : viewOf (dataOf x) = x := by
+  induction x using Yuta.Observation.View.rec
     (motive_2 := fun xs => (xs.map dataOf).map viewOf = xs) with
   | _ => simp only [viewOf,dataOf,List.map_nil,List.map_cons, *]
 

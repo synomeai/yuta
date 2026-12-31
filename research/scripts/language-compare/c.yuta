@@ -1,3 +1,0 @@
-Spec D { data B { A; Z; } }
-Spec L { use D; fn g: B { A } }
-Spec S { use L; fn f: B; }

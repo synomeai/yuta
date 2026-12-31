@@ -1,9 +1,10 @@
+import Yuta.Surface.Window
 import Yuta.Surface.Search
 
 /-! The finite signature and grounded conditions. Terms are kernel terms from
 the open Spec. Only the unknown operations have to be interpreted here. -/
 namespace Surface.Window
-open UK2
+open Yuta.Term
 
 abbrev Word := List String
 abbrev Vector := List Expr

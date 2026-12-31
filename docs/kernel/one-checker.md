@@ -1,4 +1,4 @@
-# 本番の検査器と M1.Total の合否を比べる
+# 本番の検査器と Yuta.Decision.Total の合否を比べる
 
 2026-12-25、UK-H26 と UK-H29。核の規則は変えていない。合否の比較は証明ではなく、反例探しと計測の記録である。
 
@@ -12,10 +12,10 @@
 
 | | 本番 | M1 |
 |---|---|---|
-| 大域の宣言 | `UK3.surveyOne`(`Env.extend` を含む)と `fixedAt` | `globalR`。未解決の宣言と数えない法則では、その各条件 |
+| 大域の宣言 | `Yuta.Metatheory.surveyOne`(`Env.extend` を含む)と `fixedAt` | `globalR`。未解決の宣言と数えない法則では、その各条件 |
 | 族 | `declareData`、`declare` と `familyScoped` | `addFamily` |
 | 要求 | `Request.check` から環境の監査を除いたもの | `decideRequest` |
-| 環境全体 | `UK3.survey` | `M1.Total.audit` |
+| 環境全体 | `Yuta.Metatheory.survey` | `Yuta.Decision.Total.audit` |
 
 `Built` には未解決の宣言がない。そこで比較では、古い宣言についての `Ready` を公理 `assumed` として渡した。未解決の宣言は型、共有、型の使用許可だけを調べ、数えない法則の本体は `Allow` の `live = false` で調べ、数える宣言からの参照は拒否する。**したがって、未解決の宣言を含む行は「`Built` をこう広げたら何を受理するか」の実験で、広げた体系の正しさは示していない。** 環境全体の行と族の行はこの公理を使わない。
 
@@ -61,7 +61,7 @@ M1 の条件を1つ外して比べた。最後の行だけは112本、ほかは6
 
 以前の `allowR` は、適用、組、`split`、共有する束縛に来るたびに、文脈全体の形成と先頭の項の型を最初から求め直していた。`Correct.right`(65,671節)では、この再検査が使用量の時間の大半を占めた。
 
-今は [CheckerTotalInfer.lean](../../research/CheckerTotalInfer.lean) の `walk` が、文脈の形成の証明を受け取り、部分項を1度だけたどって次の2つを返す。
+今は [EnvironmentInference.lean](../../research/EnvironmentInference.lean) の `walk` が、文脈の形成の証明を受け取り、部分項を1度だけたどって次の2つを返す。
 
 ```lean
 structure Walk (d : Env) (g : Ctx) (t : Expr) where
@@ -97,13 +97,13 @@ structure Walk (d : Env) (g : Ctx) (t : Expr) where
 
 1. **`Built` を未解決の宣言へ広げる。** `Foundation` の `images` と `expandedSN` は、展開後の環境の `globals` が空であることを使う。未解決の定数は展開しても残るので、強正規化の証明を直す必要がある。宣言の形は UK-H27 の結果を待って決める。
 2. 使用回数を数えない法則、接続 `weave`、拒否の理由。
-3. 「本番が受理すれば M1 も受理する」の証明を、未解決の宣言と数えない法則へ広げる。閉じた環境については証明した(`M1.Total.production`、UK-H32)。
+3. 「本番が受理すれば M1 も受理する」の証明を、未解決の宣言と数えない法則へ広げる。閉じた環境については証明した(`Yuta.Decision.Total.production`、UK-H32)。
 
 ## 再現
 
 ```sh
 lake build yuta one-kernels
-python3 research/scripts/checker/one_kernels.py 40 23
+python3 research/tests/one_kernels.py 40 23
 ```
 
-1本に使う時間の上限は30分。構文解析器の1本が15分ほど、ほかは合わせて約4分かかる。表は [CheckerKernels.lean](../../research/CheckerKernels.lean) の出力を合計したもの。条件を外す対照は、`40 7 skip=capture` のように引数を足す。定義ごとの時間は `one-kernels profile 1 フォルダ` で出る。
+1本に使う時間の上限は30分。構文解析器の1本が15分ほど、ほかは合わせて約4分かかる。表は [OneKernels.lean](../../research/tests/OneKernels.lean) の出力を合計したもの。条件を外す対照は、`40 7 skip=capture` のように引数を足す。定義ごとの時間は `one-kernels profile 1 フォルダ` で出る。

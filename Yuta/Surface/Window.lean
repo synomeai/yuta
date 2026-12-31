@@ -1,3 +1,4 @@
+import Yuta.Surface.Guess
 import Yuta.Window
 import Yuta.Surface.Versions
 import Yuta.Surface.Print
@@ -6,49 +7,20 @@ import Yuta.Surface.Print
 A question about a successor can itself be an old field. -/
 namespace Surface
 
-def name (x : String) : Syn := .name {} x []
-def call (x : String) (xs : List Syn) : Syn := if xs.isEmpty then name x else .call {} (name x) xs
-
-/-- A term as the pattern that it is the picture of. -/
-partial def isPattern : Syn → Option Pat
-  | .name p x [] => some (if isUpper x then .ctor p x [] else .var p x)
-  | .call p (.name _ x []) xs => if isUpper x then (xs.mapM isPattern).map (.ctor p x) else none
-  | .tuple p (.mk _ _ "" (some a)) b => do return .tuple p (← isPattern a) (← isPattern b)
-  | _ => none
-
-/-- Replace what `f` answers for, in a term without binders. -/
-partial def swap (f : Syn → Option Syn) (e : Syn) : Option Syn :=
-  match f e with
-  | some t => some t
-  | none => match e with
-    | .name .. => some e
-    | .call p g xs => return .call p g (← xs.mapM (swap f))
-    | .cases p x "" arms => do
-      guard (arms.all fun (pat,_) => pat.binds.isEmpty)
-      return .cases p (← swap f x) "" (← arms.mapM fun (pat,b) => do return (pat,← swap f b))
-    | .tuple p (.mk q u "" (some a)) b => return .tuple p (.mk q u "" (some (← swap f a))) (← swap f b)
-    | _ => none
-
-/-- The names of parameters where a body is made for them: a parameter without
-one gets one that nothing else has. -/
-def givenNames (used : List String) (ps : List Param) : List String :=
-  let used := used ++ ps.map Param.name
-  (ps.foldl (fun (xs,i) p => if p.name != "" then (xs ++ [p.name],i) else
-    let i := ((List.range (used.length+1)).find? fun j => !used.contains s!"a{i+j}").getD 0 + i
-    (xs ++ [s!"a{i}"],i+1)) ([],0)).1
-
 namespace Window
 
+def plainSpec (s : Spec) := s.of.isNone && s.via.isNone && s.adoption.isNone
+
 structure Input where
-  spec : Module
+  spec : Spec
   state : String
   data : List DataDecl
   ops : List FnDecl
   laws : List FnDecl
 
-def input (all : List Module) : Option Input := do
+def input (all : List Spec) : Option Input := do
   let [s] := all | none
-  guard (s.role == .spec)
+  guard (plainSpec s)
   let ds := s.items.filterMap fun | .data d => some d | _ => none
   let [x] := ds.filter (·.ctors.isNone) | none
   guard (x.info && x.indices.isEmpty && x.tparams.isEmpty)
@@ -172,7 +144,7 @@ def definition (i : Input) (fields : List Field) (ctor : String) (d : FnDecl) : 
     | some p => .cases {} (name p.name) "" [(.ctor {} ctor (fields.zipIdx.map fun (_,j) => .var {} s!"w{j}"),body)]
   return {d with params := xs.map (.mk d.pos none · none), out := none, body}
 
-def violation (all : List Module) : Option String := Id.run do
+def violation (all : List Spec) : Option String := Id.run do
   let [s] := all | return some "requires a single Spec"
   let ds := s.items.filterMap fun | .data d => some d | _ => none
   let hidden := (ds.filter (·.ctors.isNone)).map DataDecl.name

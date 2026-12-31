@@ -1,42 +1,13 @@
 import AuthorityCore
-import Yuta.Kernel.OneContext.Consumption
+import Yuta.Kernel.Consumption
 
 /-! Interpret a checked use in an immutable graph with exclusive outer
 cells. Placement invariants and rights are ghost state. Only the slot lookup and the
 physical operation need to run, after loading the shell and saving its fields. -/
 namespace AutoRegion.IssuedMemory
-open UK2 UK3 OneContext Regions Authority
+open Yuta.Term Yuta.Metatheory Yuta.Admission Regions Authority
 open Research.Ownership (Addr Rights Valid Join put)
-open YutaUsage (Mode)
-/-- The second channel counts the uses at run time. -/
-def used (u : Uses) (i : Nat) := (u i).get 1 ≠ 0
-
-private theorem addNone : ∀ x y : YutaUsage.Q, x + y = 0 → x = 0 ∧ y = 0 := by
-  intro x y; cases x <;> cases y <;> decide
-private theorem mulNone : ∀ x y : YutaUsage.Q, x * y = 0 → x = 0 ∨ y = 0 := by
-  intro x y; cases x <;> cases y <;> decide
-
-theorem used.left {u v i} (h : used u i) : used (plus u v) i := fun e => h (addNone _ _ e).1
-theorem used.right {u v i} (h : used v i) : used (plus u v) i := fun e => h (addNone _ _ e).2
-
-theorem liveWeight {b : Mode} : b.live = true ↔ b.weight.get 1 ≠ 0 := by
-  cases b with
-  | index | copied => decide
-  | pass b => cases b <;> decide
-
-theorem used.scale {b : Mode} {u i} (l : b.live = true) (h : used u i) : used (times b.weight u) i := by
-  intro e
-  rcases mulNone _ _ e with e | e
-  · exact liveWeight.mp l e
-  · exact h e
-theorem fitsLive {b : Mode} {u : Uses} (f : YutaUsage.Fits b (u 0)) (h : used u 0) : b.live = true := by
-  refine liveWeight.mpr fun e => h ?_
-  have k := (f 1).2
-  rw [e] at k
-  revert k
-  show YutaUsage.rank ((u 0).get 1) ≤ 0 → (u 0).get 1 = 0
-  generalize (u 0).get 1 = q
-  cases q <;> decide
+open Surface.Machine (used)
 abbrev Mem := Research.Ownership.Heap
 abbrev Env := Nat → Option Ref
 abbrev Place := Ref → Addr
@@ -119,11 +90,11 @@ noncomputable def residual (a : Rights) (x : Option Addr) : Rights :=
 def roots (env : Env) (v : Uses) (h : Regions.Heap) (q : Ref) :=
   (∃ i, used v i ∧ env i = some q) ∨ ∃ p n, h p = some n ∧ q ∈ n.edges
 
-theorem target_iff {z} :
-    target (S.consume t) (placed env loc) = some z ↔
-      ∃ i p, subject t = some i ∧
+theorem target_iff (r : Issued D S t) {z} :
+    target r.consume (placed env loc) = some z ↔
+      ∃ i p, (r.output.code (S.names.map (·.live))).takes i ∧
         S.names[i]? = some (.pass .linear) ∧ env i = some p ∧ loc p = z := by
-  simp only [target,placed,Option.map_eq_some_iff,Option.bind_eq_some_iff,Scope.consume_iff]
+  simp only [target,placed,Option.map_eq_some_iff,Option.bind_eq_some_iff,r.consume_iff]
   grind
 
 -- Physical permission is a restriction of the logical linear slots.
@@ -137,7 +108,7 @@ theorem Permits.pick {P : Scope} (perm : Permits P S) {i}
   exact Scope.consume_iff.mpr ⟨sub,perm i l⟩
 
 private theorem chosen {T : Scope} (perm : Permits S T)
-    (part : u = plus ((T.consume t).elim UK3.zero delta) v)
+    (part : u = plus ((T.consume t).elim Yuta.Metatheory.zero delta) v)
     {z} (e : target (S.consume t) (placed env loc) = some z) :
     ∃ i p, S.consume t = some i ∧ S.names[i]? = some (.pass .linear) ∧
       used u i ∧ env i = some p ∧ loc p = z := by
@@ -150,8 +121,8 @@ private theorem chosen {T : Scope} (perm : Permits S T)
 
 -- A successful lookup loads the actual payload and holds the current
 -- generation. A shared ticket in the external frame cannot authorize it.
-theorem load {A : Expr} {bill : Uses} (r : TermOK D S t A bill) (w : Fits S env loc bill h m a f)
-    {z} (e : target (S.consume t) (placed env loc) = some z) :
+theorem load (r : Issued D S t) (w : Fits S env loc r.cost.den h m a f)
+    {z} (e : target r.consume (placed env loc) = some z) :
     ∃ p n, loc p = z ∧ h p = some n ∧ (m z).value = some n.value ∧
       a z = some (m z).gen ∧ f z = none := by
   obtain ⟨i,p,_,l,d,g,rfl⟩ := chosen (S := S) (t := t) (T := S) (fun _ => id) r.partition e
@@ -164,7 +135,7 @@ theorem load {A : Expr} {bill : Uses} (r : TermOK D S t A bill) (w : Fits S env 
 -- The logical scope T accounts for usage, the physical view S selects
 -- the address. Last allows zero demand for already transferred slots.
 theorem Fits.discharge {T : Scope} (w : Fits S env loc u h m a f)
-    (perm : Permits S T) (part : u = plus ((T.consume t).elim UK3.zero delta) v)
+    (perm : Permits S T) (part : u = plus ((T.consume t).elim Yuta.Metatheory.zero delta) v)
     (last : ∀ i, T.names[i]? = some (.pass .linear) → Last u i) :
     let x := target (S.consume t) (placed env loc)
     let gone := fun p => x = some (loc p)
@@ -219,7 +190,7 @@ theorem Fits.discharge {T : Scope} (w : Fits S env loc u h m a f)
         intro hit
         have pick : S.consume t = some i := Scope.consume_iff.mpr ⟨(Scope.consume_iff.mp hit).1,l⟩
         exact ne (by simp [x,target,placed,pick,g])
-      have zeroAt : ((T.consume t).elim UK3.zero delta) i = 0 := by
+      have zeroAt : ((T.consume t).elim Yuta.Metatheory.zero delta) i = 0 := by
         cases e : T.consume t with
         | none => rfl
         | some j =>
@@ -245,13 +216,13 @@ theorem Fits.discharge {T : Scope} (w : Fits S env loc u h m a f)
   · rintro p n load q mem ⟨i,b,l,d,g,eq⟩
     exact w.fields p n (outside load).2 q mem ⟨i,b,l,sub d,g,eq⟩
 
-theorem conserve {A : Expr} {bill : Uses} (r : TermOK D S t A bill) (w : Fits S env loc bill h m a f) :
-    let x := target (S.consume t) (placed env loc)
+theorem conserve (r : Issued D S t) (w : Fits S env loc r.cost.den h m a f) :
+    let x := target r.consume (placed env loc)
     let gone := fun p => x = some (loc p)
     let h' := erase h gone
-    Fits S env loc (S.remaining t bill) h' (retire m x) (residual a x) f ∧
+    Fits S env loc r.remaining h' (retire m x) (residual a x) f ∧
     Research.Ownership.Trace m a (retire m x) (residual a x) ∧
-    Apart h (roots env (S.remaining t bill) h) gone ∧ Same (roots env (S.remaining t bill) h) h h' ∧
+    Apart h (roots env r.remaining h) gone ∧ Same (roots env r.remaining h) h h' ∧
     (∀ p, gone p → h' p = none) := by
   exact w.discharge (t := t) (T := S) (fun _ => id) r.partition fun _ l => linearLast r.budget l
 
@@ -284,25 +255,27 @@ theorem Fits.separate {total : Uses} (w : Fits S env loc total h m a f)
   obtain ⟨fb,jb,wb⟩ := restrict w (fun i d => e.symm ▸ d.right (u := u)) j.comm right
   exact ⟨l,b,fl,fb,j,jl,jb,wl,wb⟩
 
+-- Last is hereditary even on the side with no remaining use.
+theorem partLast {P : Scope} (last : ∀ i, P.names[i]? = some (.pass .linear) → Last u i)
+    {z} (e : u = plus v z) : ∀ i, P.names[i]? = some (.pass .linear) → Last v i := by
+  intro i l before after eq read
+  have live : used v i := by rw [eq]; exact used.left read
+  exact lastOfOnce (last i l v z e live).1 _ _ eq read
+
 -- Reapply to either child by associating the rest of the original bill.
 -- At the root the default remainder is zero.
-theorem separate {A : Expr} {bill : Uses} (r : TermOK D S t A bill) {total : Uses} (w : Fits S env loc total h m a f)
+theorem separate (r : Issued D S t) {total : Uses} (w : Fits S env loc total h m a f)
     (e : total = plus u v) (rest : Uses := zero)
-    (cover : bill = plus total rest := by simp) :
+    (cover : r.cost.den = plus total rest := by simp) :
     ∃ l b fl fb, Join l b a ∧ Join b f fl ∧ Join l f fb ∧
       Fits S env loc u h m l fl ∧ Fits S env loc v h m b fb := by
-  refine w.separate e ?_
-  rintro i l before after eq paid
-  rw [eq,plusAssoc] at cover
-  obtain ⟨one,dead⟩ := linearLast r.budget l _ _ cover paid
-  exact ⟨one,Classical.byContradiction fun usedAfter =>
-    used.left (u := after) (v := rest) usedAfter dead⟩
+  exact w.separate e (partLast (fun _ l => linearLast r.budget l) cover)
 
--- The four accounts of a usage split need no separate memory analysis.
+-- The four accounts of Bridge.Splits need no separate memory analysis.
 -- The observation masks must still be supplied by the evaluation proof.
-theorem four {A : Expr} {bill : Uses} (r : TermOK D S t A bill) (w : Fits S env loc bill h m a f)
+theorem four (r : Issued D S t) (w : Fits S env loc r.cost.den h m a f)
     {k next now ghost : Uses}
-    (e : bill = plus (plus (plus k next) now) ghost) :
+    (e : r.cost.den = plus (plus (plus k next) now) ghost) :
     ∃ all mid ak an aw ag, Join all ag a ∧ Join mid aw all ∧ Join ak an mid ∧
       Assigned S env loc k ak ∧ Assigned S env loc next an ∧
       Assigned S env loc now aw ∧ Assigned S env loc ghost ag := by
@@ -314,12 +287,12 @@ theorem four {A : Expr} {bill : Uses} (r : TermOK D S t A bill) (w : Fits S env 
 
 -- Allocation at the just retired address always succeeds. Existing
 -- observations survive arbitrary replacement there, not just erasure.
-theorem reuse {A : Expr} {bill : Uses} (r : TermOK D S t A bill) (w : Fits S env loc bill h m a f)
-    {z} (hit : target (S.consume t) (placed env loc) = some z) (value : Nat) :
+theorem reuse (r : Issued D S t) (w : Fits S env loc r.cost.den h m a f)
+    {z} (hit : target r.consume (placed env loc) = some z) (value : Nat) :
     ∃ m' b, Research.Ownership.alloc (retire m (some z)) (residual a (some z)) z value =
         some (m',b) ∧ Valid m' b f ∧ (m' z).value = some value ∧
       b z = some ((m z).gen + 1) ∧ b z ≠ a z ∧
-      ∀ p, Visible h (roots env (S.remaining t bill) h) p → m' (loc p) = m (loc p) := by
+      ∀ p, Visible h (roots env r.remaining h) p → m' (loc p) = m (loc p) := by
   have post := conserve r w
   dsimp only at post
   rw [hit] at post

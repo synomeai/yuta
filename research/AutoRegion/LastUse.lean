@@ -1,11 +1,11 @@
-import MachineConsumption
+import Yuta.Kernel.Consumption
 import Safety
 import Routing
 
 /-! The source level end of a use. No occurrence count, liveness pass,
 or execution trace. Demands are taken from the original Admit derivation. -/
 namespace AutoRegion
-open UK2 UK3 OneContext YutaUsage Infer Surface.Machine
+open Yuta.Term Yuta.Metatheory Yuta.Admission YutaUsage Infer Surface.Machine
 
 def coreBody : Expr → Expr
   | .lam _ _ _ t => coreBody t
@@ -23,7 +23,7 @@ theorem Bound.bodyFits {d s t ms} (bound : Bound d s t ms) {u} (proof : Admit d 
     exact ⟨s,u,eq.symm ▸ proof,by simp,by simp⟩
   | @more s k m a t ms _ _ _ ih =>
     cases proof with
-    | lam _ _ body budget =>
+    | useLam _ _ body budget =>
       obtain ⟨ctx,v,h,shift,fit⟩ := ih body
       refine ⟨ctx,v,h,?_,?_⟩
       · intro j
@@ -92,17 +92,17 @@ theorem storedOnce {d s m ms i xs u}
     (live : m.live = true) :
     m = .pass .linear ∧ ∃ rest, Hands d s true ms xs rest ∧ (rest i).get 1 = .none := by
   cases args with
-  | cons head _ rest =>
-    rw [live_consumes live] at head
+  | useCons head _ rest =>
+    rw [Demand.input,live_consumes live] at head
     have paid := used.scale live (varPaid head)
     have split := (routeOnce one).resolve_right fun h => paid h.1
     exact ⟨(LinearMemory.cross split.1).1,_,rest,split.2⟩
 
 -- The identity body has exact demand but still forwards its argument.
-example (d : Fams) (s : OneContext.Scope) (slot : 0 < s.names.length) :
+example (d : Fams) (s : Yuta.Admission.Scope) (slot : 0 < s.names.length) :
     Admit d s true (.var 0) (delta 0) ∧ (delta 0 0).get 1 = .once ∧
     disjoint (instantiate 2 [0] [⟨{src := single (site 1)},true,[1]⟩] []) [1] = false :=
-  ⟨.var slot,by decide,by decide⟩
+  ⟨.useVar slot,by decide,by decide⟩
 
 #print axioms storedOnce
 #print axioms selectedArms

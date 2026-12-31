@@ -27,12 +27,12 @@ law same(n: Nat, g: Env, t: Term): run(n, frame(g), gen(bits(g), t)) == out(mean
 | 確かめたこと | 方法 |
 |---|---|
 | yuta で書いた生成が `same` を満たす | yuta の証明。核が検査する |
-| Lean の `Surface.Machine.gen` が、yuta の生成と同じコードを出す | 例の181個の関数で比較([試験](../../Tests/OneGenerate.lean))。証明ではない |
+| Lean の `WalkWith.walkBoth` が、yuta の生成と同じコードを出す | 例の172個の関数で比較([試験](../../Tests/OneGenerate.lean))。証明ではない |
 | 間違えた生成が通らない | 消える値にコードを出す、変数の番号を間違える、組の印を取り違える、枝を違う変数の並びで訳す、の4つを証明が拒否([試験](../../Tests/codegen.py)) |
 
 確かめていないこと。
 
-- `mean` が、核の計算 `UK2.compute` と一致すること。`mean` は仕様として書いたもので、核の規則から導いたものではない。`yuta run` は今も、結果を核の正規形と毎回比べる。
+- `mean` が、核の計算 `Yuta.Term.compute` と一致すること。`mean` は仕様として書いたもので、核の規則から導いたものではない。`yuta run` は今も、結果を核の正規形と毎回比べる。
 - Lean で書いた機械の実行と、yuta の `run` が同じこと。比べたのは生成したコードだけ。Lean の機械については、検査に通った項で必ず結果を返し、核の計算と一致することを別に証明してある([評価の実装](../kernel/evaluators.md))。
 - `yuta run` は、まだ Lean の生成を使う。
 

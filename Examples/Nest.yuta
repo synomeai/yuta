@@ -8,23 +8,6 @@ Spec Nest {
 
   fn add(a: Nat, b: Nat): Nat { match a { 0 => b; S(k) => S(add(k, b)); } }
 
-  fn zip[A, B](a: List[A], b: List[B]): List[(A, B)];
-  fn lefts[A, B](l: List[(A, B)]): List[A];
-  fn tags(a: List[Nat], b: List[Bit]): List[(Nat, Bit)];
-  fn names(l: List[(Nat, Bit)]): List[Nat];
-
-  fn all(l: List[Nat -> Nat], a: Nat): Nat;
-  fn steps(b: Nat): Nat;
-
-  fn size[T](t: Rose[T]): Nat { match t { Node(x, ts) => S(sizes(ts)); } }
-  fn sizes[T](ts: List[Rose[T]]): Nat { match ts { Nil => 0; Cons(t, r) => add(size(t), sizes(r)); } }
-  fn depth[T](t: Rose[T], n: Nat): Nat { match t { Node(x, ts) => S(depths(ts, n)); } }
-  fn depths[T](ts: List[Rose[T]], n: Nat): Nat { match ts { Nil => n; Cons(t, r) => depth(t, depths(r, n)); } }
-  fn count(t: Rose[Bit]): (Nat, Nat);
-  law same[T](t: Rose[T], index n: Nat): depth(t, n) == add(size(t), n);
-}
-
-Impl NestOps : Nest {
   fn zip[A, B](a: List[A], b: List[B]): List[(A, B)] {
     match a {
       Nil => Nil;
@@ -34,12 +17,16 @@ Impl NestOps : Nest {
   fn lefts[A, B](l: List[(A, B)]): List[A] { match l { Nil => Nil; Cons((x, y), r) => Cons(x, lefts(r)); } }
   fn tags(a: List[Nat], b: List[Bit]): List[(Nat, Bit)] { zip(a, b) }
   fn names(l: List[(Nat, Bit)]): List[Nat] { lefts(l) }
+
   fn all(l: List[Nat -> Nat], a: Nat): Nat { match l { Nil => a; Cons(f, r) => all(r, f(a)); } }
   fn steps(b: Nat): Nat { all(Cons(fn(x) { add(x, b) }, Cons(fn(x) { match x { 0 => b; S(k) => k; } }, Nil)), b) }
-  fn count(t: Rose[Bit]): (Nat, Nat) { (size(t), depth(t, 0)) }
-}
 
-Proof NestLaws : Nest(NestOps) {
+  fn size[T](t: Rose[T]): Nat { match t { Node(x, ts) => S(sizes(ts)); } }
+  fn sizes[T](ts: List[Rose[T]]): Nat { match ts { Nil => 0; Cons(t, r) => add(size(t), sizes(r)); } }
+  fn depth[T](t: Rose[T], n: Nat): Nat { match t { Node(x, ts) => S(depths(ts, n)); } }
+  fn depths[T](ts: List[Rose[T]], n: Nat): Nat { match ts { Nil => n; Cons(t, r) => depth(t, depths(r, n)); } }
+  fn count(t: Rose[Bit]): (Nat, Nat) { (size(t), depth(t, 0)) }
+
   law same[T](t: Rose[T], index n: Nat): depth(t, n) == add(size(t), n) {
     match t { Node(x, ts) => rewrite sames(ts, n); refl; }
   }

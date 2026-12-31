@@ -20,27 +20,6 @@ Spec Laws {
   fn map[T, U](f: T -> U, a: List[T]): List[U] {
     match a { Nil => Nil; Cons(x, r) => Cons(f(x), map(f, r)); }
   }
-  law for_nat(a: List[Nat]): reverse(reverse(a)) == a;
-
-  fn not(b: Bit): Bit { match b { No => Yes; Yes => No; } }
-  fn even(n: Nat): Bit { match n { 0 => Yes; S(m) => odd(m); } }
-  fn odd(n: Nat): Bit { match n { 0 => No; S(m) => even(m); } }
-
-  fn flip(t: Tree): Tree { match t { Leaf(n) => Leaf(n); Fork(ts) => Fork(flips(ts)); } }
-  fn flips(ts: Trees): Trees { match ts { Empty => Empty; Grow(t, r) => Grow(flip(t), flips(r)); } }
-  fn count(t: Tree): Nat { match t { Leaf(n) => 1; Fork(ts) => counts(ts); } }
-  fn counts(ts: Trees): Nat { match ts { Empty => 0; Grow(t, r) => add(count(t), counts(r)); } }
-  fn add(a: Nat, b: Nat): Nat { match a { 0 => b; S(m) => S(add(m, b)); } }
-
-  law le_refl(n: Nat): Le(n, n);
-  law le_suc(index a: Nat, index b: Nat, h: Le(a, b)): Le(a, S(b));
-  law same_map[T, U](index f: T -> U, index g: T -> U, h: (x: T) -> f(x) == g(x), a: List[T]):
-      map(f, a) == map(g, a);
-  law halves(n: Nat): (m: Nat, add(0, m) == n);
-  law use_pair(n: Nat): (add(0, n) == n, even(0) == Yes);
-}
-
-Proof Derivations : Laws {
   law append_nil[T](a: List[T]): append(a, Nil) == a {
     match a { Nil => refl; Cons(x, r) => rewrite append_nil(r); refl; }
   }
@@ -69,12 +48,22 @@ Proof Derivations : Laws {
     }
   }
   law for_nat(a: List[Nat]): reverse(reverse(a)) == a { reverse_twice(a) }
+
+  fn not(b: Bit): Bit { match b { No => Yes; Yes => No; } }
+  fn even(n: Nat): Bit { match n { 0 => Yes; S(m) => odd(m); } }
+  fn odd(n: Nat): Bit { match n { 0 => No; S(m) => even(m); } }
   law not_even(n: Nat): not(even(n)) == odd(n) {
     match n { 0 => refl; S(m) => not_odd(m); }
   }
   law not_odd(n: Nat): not(odd(n)) == even(n) {
     match n { 0 => refl; S(m) => not_even(m); }
   }
+
+  fn flip(t: Tree): Tree { match t { Leaf(n) => Leaf(n); Fork(ts) => Fork(flips(ts)); } }
+  fn flips(ts: Trees): Trees { match ts { Empty => Empty; Grow(t, r) => Grow(flip(t), flips(r)); } }
+  fn count(t: Tree): Nat { match t { Leaf(n) => 1; Fork(ts) => counts(ts); } }
+  fn counts(ts: Trees): Nat { match ts { Empty => 0; Grow(t, r) => add(count(t), counts(r)); } }
+  fn add(a: Nat, b: Nat): Nat { match a { 0 => b; S(m) => S(add(m, b)); } }
   law flip_count(t: Tree): count(flip(t)) == count(t) {
     match t { Leaf(n) => refl; Fork(ts) => flips_count(ts); }
   }
@@ -84,6 +73,7 @@ Proof Derivations : Laws {
       Grow(t, r) => rewrite flip_count(t); rewrite flips_count(r); refl;
     }
   }
+
   law le_refl(n: Nat): Le(n, n) {
     match n { 0 => Zeros(0); S(m) => Sucs(m, m, le_refl(m)); }
   }

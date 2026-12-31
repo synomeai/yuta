@@ -1,7 +1,7 @@
 import Yuta.Surface.Transparency.OpenTransparency
 
 namespace PureYuta
-open UK2 UK3 OneContext.Many
+open Yuta.Term Yuta.Metatheory Yuta.Admission.Many
 
 /-- Expanding the right side at function type preserves the relation,
 including when the codomain depends on the argument. -/
@@ -19,20 +19,20 @@ theorem OpenEq.eta {s g k m A B f h}
   intro i
   cases i
   · exact .refl _
-  · simp only [sides,ite_true,runLam,runApp,runVar,up]
-    rw [show run (UK3.up (θ true)) (lift 1 h) = lift 1 (run (θ true) h) from runLift _ 1 _]
+  · simp only [applyAt,sides,ite_true,runLam,runApp,runVar,up]
+    rw [show run (Yuta.Metatheory.up (θ true)) (lift 1 h) = lift 1 (run (θ true) h) from runLift _ 1 _]
     apply Join.symm
     refine ⟨_,.cons (.beta (.same _) (.same _)) .refl,?_⟩
-    rw [show UK2.subst [x true] (.app (lift 1 (run (θ true) h)) (.var 0)) =
+    rw [show Yuta.Term.subst [x true] (.app (lift 1 (run (θ true) h)) (.var 0)) =
       .app (run (θ true) h) (x true) by
-        rw [← runPlug,runApp,runVar,runPlug,Param.dropOne]; rfl]
+        rw [← runPlug,runApp,runVar,runPlug,Yuta.Typing.dropOne]; rfl]
     exact .refl
 
 #print axioms OpenEq.eta
 
 theorem OpenEq.lam {s g k m A B f h}
-    (d : Param.Declared s) (closed : s.holes = []) (wf : Param.Formed s g)
-    (typed : Param.Types s g (.lam k m A f) (.pi k m A B))
+    (d : Yuta.Typing.Declared s) (closed : s.holes = []) (wf : Yuta.Typing.Formed s g)
+    (typed : Yuta.Typing.Types s g (.lam k m A f) (.pi k m A B))
     (eq : OpenEq s (⟨m,A⟩ :: g) B f h) :
     OpenEq s g (.pi k m A B) (.lam k m A f) (.lam k m A h) := by
   intro θ args
@@ -49,9 +49,9 @@ theorem OpenEq.lam {s g k m A B f h}
   cases u.unique good.given w
   refine Means.closed good.given w (Same.of ?_) r
   intro i
-  have beta (t : Expr) : Join (run (OneContext.Many.bind θ x i) t)
+  have beta (t : Expr) : Join (run (Yuta.Admission.Many.bind θ x i) t)
       (.app (run (θ i) (.lam k m A t)) (x i)) := by
-    change Join (image (OneContext.Many.bind θ x) t i) _
+    change Join (image (Yuta.Admission.Many.bind θ x) t i) _
     rw [bindOpen,runLam]
     exact (Par.join (.beta (.same _) (.same _))).symm
   cases i
@@ -67,31 +67,31 @@ theorem etaSeparation :
     let T := Expr.pi .once .index F F
     let l := Expr.lam .once .index F (.var 0)
     let r := Expr.lam .once .index F (.lam .once .index U (.app (.var 1) (.var 0)))
-    Param.Types {} [] l T ∧ Param.Types {} [] r T ∧ OpenEq {} [] T l r ∧
+    Yuta.Typing.Types {} [] l T ∧ Yuta.Typing.Types {} [] r T ∧ OpenEq {} [] T l r ∧
       ¬ Join l r ∧ ¬ Join (erase l) (erase r) := by
   intro U F T l r
-  have ty : Param.Types {} [] F (.univ 1) := .pi .univ .univ
-  have w : Param.Formed {} [⟨.index,F⟩] := .cons .nil ty
-  have v : Param.Types {} [⟨.index,F⟩] (.var 0) F := by
+  have ty : Yuta.Typing.Types {} [] F (.univ 1) := .pi .univ .univ
+  have w : Yuta.Typing.Formed {} [⟨.index,F⟩] := .cons .nil ty
+  have v : Yuta.Typing.Types {} [⟨.index,F⟩] (.var 0) F := by
     simpa [F,U,lift,mapVars] using
-      (Param.Types.var (d := {}) (g := [⟨.index,F⟩]) (i := 0) (b := ⟨.index,F⟩) rfl)
-  have left : Param.Types {} [] l T := .lam ty v
+      (Yuta.Typing.Derivation.var (d := {}) (g := [⟨.index,F⟩]) (i := 0) (b := ⟨.index,F⟩) rfl)
+  have left : Yuta.Typing.Types {} [] l T := .lam ty v
   refine ⟨left,.lam ty (.lam .univ ?_),?_,?_⟩
   · let g : Ctx := [⟨.index,U⟩,⟨.index,F⟩]
-    have fn : Param.Types {} g (.var 1) F := by
+    have fn : Yuta.Typing.Types {} g (.var 1) F := by
       simpa [F,U,lift,mapVars] using
-        (Param.Types.var (d := {}) (g := g) (i := 1) (b := ⟨.index,F⟩) rfl)
-    have arg : Param.Types {} g (.var 0) U := by
+        (Yuta.Typing.Derivation.var (d := {}) (g := g) (i := 1) (b := ⟨.index,F⟩) rfl)
+    have arg : Yuta.Typing.Types {} g (.var 0) U := by
       simpa [U,lift,mapVars] using
-        (Param.Types.var (d := {}) (g := g) (i := 0) (b := ⟨.index,U⟩) rfl)
-    simpa [UK2.subst,mapVars,U] using
-      (Param.Types.app fn (Join.refl F) (.cons (by rw [runEmpty]; exact arg) .nil))
-  · have e := (OneContext.Many.OpenTransparency.selfRelated .nil rfl w v).eta
+        (Yuta.Typing.Derivation.var (d := {}) (g := g) (i := 0) (b := ⟨.index,U⟩) rfl)
+    simpa [Yuta.Term.subst,mapVars,U] using
+      (Yuta.Typing.Derivation.app fn (Join.refl F) (.cons (by rw [runEmpty]; exact arg) .nil))
+  · have e := (Yuta.Admission.Many.OpenTransparency.selfRelated .nil rfl w v).eta
     simpa [l,r,lift,mapVars] using OpenEq.lam .nil rfl .nil left e
   · have apart : ¬ Join (erase l) (erase r) := by
       intro j
-      have bad := Join.unique (allowGlobals := true) j (by simp [l,F,U,erase,UK2.normal])
-        (by simp [r,F,U,erase,UK2.normal,step])
+      have bad := Compute.unique j (by simp [l,F,U,erase,Compute.settled])
+        (by simp [r,F,U,erase,Compute.settled,step])
       simp [l,r,erase] at bad
     exact ⟨fun j => apart (eraseJoin j),apart⟩
 

@@ -4,7 +4,7 @@ import TreeShape
 /-! Synthesize one residual branch per constructor. The driver and its
 proof are independent of the family name, tag order and number of rows. -/
 namespace AutoRegion.Cut
-open Surface.Machine UK2 UK3 Fusion Deforest
+open Surface.Machine Yuta.Term Yuta.Metatheory Fusion Deforest
 
 def strip : Nat → Code → Option Code
   | 0,b => some b
@@ -133,7 +133,7 @@ def Subject (tab : Cross.Table) (c : Code) (x : Value) :=
 
 theorem loopAt (n g ps as x) :
     evalAt (n+2) (x::g) (.elim ps as (.slot 0)) = dispatchAt (n+1) (x::g) ps as x := by
-  simp only [evalAt.eq_def (n+2),evalAt.eq_def (n+1),List.getElem?_cons_zero,
+  simp only [evalAt,evalWith.eq_def strict (n+2),evalWith.eq_def strict (n+1),Code.layer,lookupSlot,List.getElem?_cons_zero,
     Option.getD_some,pure_bind]
 
 theorem pipeRule {tab g i l ps qs as bs cs d x} (s : Chain.Frames tab g)
@@ -144,14 +144,16 @@ theorem pipeRule {tab g i l ps qs as bs cs d x} (s : Chain.Frames tab g)
   intro v ev
   match n with
   | 0 => contradiction
-  | 1 | 2 | 3 => simp [pipe,Chain.enterOne,evalAt,bindOK,lexical s i _ prod,enter] at ev
+  | 1 | 2 | 3 => simp [pipe,Chain.enterOne,evalAt,evalWith,Code.layer,lookupSlot,Eval.binary,Eval.beta,
+      bindOK,lexical s i _ prod,enter] at ev
   | n+4 =>
     rw [pipe,Chain.enterOne] at ev
-    simp only [evalAt.eq_def (n+4),evalAt.eq_def (n+3) (x::g),evalAt.eq_def (n+2) (x::g),
-      List.getElem?_cons_succ,List.getElem?_cons_zero,lexical s i _ prod,lexical s l _ cons,
+    simp only [evalAt,evalWith.eq_def strict (n+4),evalWith.eq_def strict (n+3) (x::g),evalWith.eq_def strict (n+2) (x::g),
+      Code.layer,lookupSlot,Eval.binary,Eval.beta,List.getElem?_cons_succ,List.getElem?_cons_zero,
+      lexical s i _ prod,lexical s l _ cons,
       Option.getD_some,pure_bind,enter,bindOK] at ev
     obtain ⟨ys,build,consume⟩ := ev
-    rw [loopAt] at build consume
+    rw [← evalAt,loopAt] at build consume
     rw [Chain.enterOne,loopAt]
     have laws : Laws (x::g.drop (i+1)) (ys::g.drop (l+1)) (x::g) ps qs as bs cs := by
       intro j bits pick
@@ -177,9 +179,9 @@ theorem candidateSafe {tab g d c out} (s : Chain.Frames tab g)
     (sp _ _ _ _ rfl (Option.join_eq_some_iff.mp ha)) n
 
 -- Eliminate the tree-shaped input premise at a checked producer call.
-theorem typedCandidate {D : OneContext.Fams} {ctx k ps motive arms f params}
-    (sig : Param.Tidy D.sig) (e : Param.Elimination D.sig ctx k ps motive arms f params)
-    {x t indices} (h : Holds D true x t) (ty : Param.Types D.sig [] t (.fam k indices))
+theorem typedCandidate {D : Yuta.Admission.Fams} {ctx k ps motive arms f params}
+    (sig : Yuta.Typing.Tidy D.sig) (e : Yuta.Typing.Elimination D.sig ctx k ps motive arms f params)
+    {x t indices} (h : Holds D true x t) (ty : Yuta.Typing.Types D.sig [] t (.fam k indices))
     {tab g d i l as out} (s : Chain.Frames tab g)
     (prod : tab[i]? = some (some (.fn (.elim ps as (.slot 0)))))
     (p : candidate d tab 1 (pipe i l) = some out) (n) :

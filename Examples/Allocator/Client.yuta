@@ -14,24 +14,6 @@ Spec Client {
       Scope(n, u) => during(n, alloc(s, n), fn(t) { work(u, t) });
     }
   }
-
-  data Answer { Missing; Seen(N, N); }
-  fn finish(a: N, n: N, reply: IO(a, n)): Answer {
-    match reply { Back(b, j, s, k, y) => match close(free(s, b, j, k)) { Done => Seen(b, y); }; }
-  }
-  fn after(p: Jobs, a: N, n: N, reply: IO(a, n)): Answer {
-    match reply { Back(b, j, s, k, x) => finish(b, j, read(work(p, s), b, j, k, First(j))); }
-  }
-  fn keep(p: Jobs, n: N, g: Grant(n), x: N): Answer {
-    match g { Full(j, s) => match close(s) { Done => Missing; };
-      Got(j, s, a, k) => after(p, a, j, write(s, a, j, k, First(j), x)); }
-  }
-  fn demo(cap: N, p: Jobs, x: N): Answer { keep(p, 0, alloc(init(cap), 0), x) }
-  law sentinel(c: N, p: Jobs, x: N): (a: N, demo(S(c), p, x) == Seen(a, x));
-}
-
-Proof ClientLaws : Client {
-  use Allocator; use Laws;
   law scoped(n: N, g: Grant(n), m: Mem, h: Step(m, n, g), body: (once w: State) -> State,
       rule: (s: State) -> (r: Mem) -> Holds(s, r) -> Holds(body(s), r)):
       Holds(during(n, g, body), m) {
@@ -51,6 +33,19 @@ Proof ClientLaws : Client {
         fn(t) { work(u, t) }, fn(t, r, e) { restored(u, t, r, e) });
     }
   }
+
+  data Answer { Missing; Seen(N, N); }
+  fn finish(a: N, n: N, reply: IO(a, n)): Answer {
+    match reply { Back(b, j, s, k, y) => match close(free(s, b, j, k)) { Done => Seen(b, y); }; }
+  }
+  fn after(p: Jobs, a: N, n: N, reply: IO(a, n)): Answer {
+    match reply { Back(b, j, s, k, x) => finish(b, j, read(work(p, s), b, j, k, First(j))); }
+  }
+  fn keep(p: Jobs, n: N, g: Grant(n), x: N): Answer {
+    match g { Full(j, s) => match close(s) { Done => Missing; };
+      Got(j, s, a, k) => after(p, a, j, write(s, a, j, k, First(j), x)); }
+  }
+  fn demo(cap: N, p: Jobs, x: N): Answer { keep(p, 0, alloc(init(cap), 0), x) }
   law ended(u: Unit): u == Done { match u { Done => refl; } }
   law observed(p: Jobs, s: State, m: Mem, a: N, n: N, q: Key(a, n), x: N, h: Holds(s, m),
       e: word(at(m, add(a, indexOf(n, First(n))))) == x):

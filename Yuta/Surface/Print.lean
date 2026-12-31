@@ -113,15 +113,13 @@ def Item.text : Item → String
       if !b.contains '\n' && head.length + b.length ≤ 90 then head ++ " { " ++ b ++ " }"
       else head ++ " {\n    " ++ b ++ "\n  }"
 
-def Module.text (m : Module) : String :=
-  let role := match m.role with
-    | .spec => "Spec" | .impl => "Impl" | .proof => "Proof"
+def Spec.text (m : Spec) : String :=
   let term := match m.adoption with
     | none => ""
-    | some a => match a.evidence with
-      | none => s!"{a.first} : "
-      | some e => s!"({a.first}, {e}) : "
-  s!"{role} {term}{m.name}" ++ ((m.of.map (" : " ++ ·)).getD "") ++ ((m.via.map ("(" ++ · ++ ")")).getD "") ++
+    | some a => match a.rest with
+      | [] => s!"{a.first} : "
+      | xs => "(" ++ ", ".intercalate (a.first :: xs) ++ ") : "
+  s!"Spec {term}{m.name}" ++ ((m.of.map (" -> " ++ ·)).getD "") ++ ((m.via.map ("(" ++ · ++ ")")).getD "") ++
     " {\n" ++ String.join (m.items.map fun i => "  " ++ i.text ++ "\n") ++ "}\n"
 
 /-! Changing names and holes in a whole tree. -/

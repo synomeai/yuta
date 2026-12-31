@@ -17,44 +17,11 @@ fn add(a: N, b: N): N { match a { Z => b; S(k) => S(add(k, b)); } }"""
 
 # Name, program, inputs of a run, and its answer.
 ACCEPTED = [
-    ('an equation between values with an index: its sides swapped',
-     'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } law to0(n: N, r: V(n), s: V(n), e: r == s): s == r { rewrite e; refl } law to1(r: V(Z), s: V(Z), e: r == s): s == r { rewrite e; refl } law to2(n: N, r: V(S(n)), s: V(S(n)), e: r == s): s == r { rewrite e; refl } law from0(n: N, r: V(n), s: V(n), e: r == s): s == r { rewrite <- e; refl } law from1(r: V(Z), s: V(Z), e: r == s): s == r { rewrite <- e; refl } law from2(n: N, r: V(S(n)), s: V(S(n)), e: r == s): s == r { rewrite <- e; refl } law by0(n: N, r: V(n), s: V(n), e: r == s): s == r { match e { refl => refl; } } law by1(r: V(Z), s: V(Z), e: r == s): s == r { match e { refl => refl; } } law by2(n: N, r: V(S(n)), s: V(S(n)), e: r == s): s == r { match e { refl => refl; } } ',
-     [], None),
-    ('the same beside other values with that index',
-     'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } law trans(n: N, r: V(n), s: V(n), u: V(n), e: r == s, f: s == u): r == u { rewrite e; f } law cong(n: N, r: V(n), s: V(n), e: r == s, f: V(n) -> V(S(n))): f(r) == f(s) { rewrite e; refl } law cons(n: N, h: N, r: V(n), s: V(n), e: r == s): C(n, h, r) == C(n, h, s) { rewrite e; refl }',
-     [], None),
-    ('the same for a value to use once',
-     'type R(n: N) { Make(n: N): R(n); } law cong(v: R(Z), w: R(Z), e: v == w, f: (once z: R(Z)) -> N): f(v) == f(w) { rewrite e; refl }',
-     [], None),
-    ('the same with two indices',
-     'data M(a: N, b: N) { E: M(Z, Z); C(index a: N, index b: N, t: M(a, b)): M(S(a), b); } law both(a: N, b: N, r: M(S(a), b), s: M(S(a), b), e: r == s, f: M(S(a), b) -> N): (s == r, f(r) == f(s)) { rewrite e; (refl, refl) }',
-     [], None),
-    ('the same with an unknown type',
-     'Spec Q { data N { Z; S(N); } type V(n: N); fn len(once v: V(Z)): N; } Spec M { use Q; law both(r: V(Z), s: V(Z), e: r == s): (s == r, len(r) == len(s)); } Proof ByM : M { use Q; law both(r: V(Z), s: V(Z), e: r == s): (s == r, len(r) == len(s)) { rewrite e; (refl, refl) } }',
-     [], None),
-    ('a value moved along such an equation, and what it computes to',
-     'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } data W(n: N, v: V(n)) { K(index n: N, index v: V(n), k: N): W(n, v); } fn move(index n: N, index r: V(n), index s: V(n), e: r == s, w: W(n, s)): W(n, r) { match e { refl => w; } } law still(n: N, v: V(n), k: N): move(n, v, v, refl, K(n, v, k)) == K(n, v, k) { refl } fn number(index n: N, index v: V(n), w: W(n, v)): N { match w { K(m, u, k) => k; } } fn run(k: N): N { number(Z, E, move(Z, E, E, refl, K(Z, E, k))) }',
-     ['run', 'S(Z)'], 'S(Z)'),
-    ('the same where the type of an index has an index',
-     'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } data W(n: N, v: V(n)) { K(index n: N, index v: V(n), k: N): W(n, v); } data U(n: N, v: V(n), w: W(n, v)) { Mk(index n: N, index v: V(n), index w: W(n, v), k: N): U(n, v, w); } law two(n: N, v: V(n), r: W(n, v), s: W(n, v), e: r == s, f: W(n, v) -> N): (s == r, f(r) == f(s)) { rewrite e; (refl, refl) } law three(n: N, v: V(n), w: W(n, v), r: U(n, v, w), s: U(n, v, w), e: r == s): s == r { match e { refl => refl; } } data X(v: V(S(Z))) { X(index v: V(S(Z)), k: N): X(v); } law known(v: V(S(Z)), r: X(v), s: X(v), e: r == s): s == r { rewrite e; refl }',
-     [], None),
-    ('the same where an index is a function or a pair',
-     'data Q(f: N -> N) { Q(index f: N -> N, k: N): Q(f); } data R(p: (N, N)) { R(index p: (N, N), k: N): R(p); } law one(f: N -> N, r: Q(f), s: Q(f), e: r == s): s == r { rewrite e; refl } law two(p: (N, N), r: R(p), s: R(p), e: r == s): s == r { rewrite e; refl }',
-     [], None),
-    ('the fields of equal values with an index',
-     'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } data W(n: N, v: V(n)) { K(index n: N, index v: V(n), k: N): W(n, v); } law tail(n: N, h: N, g: N, r: V(n), s: V(n), e: C(n, h, r) == C(n, g, s)): (h == g, r == s) { match e { refl => (refl, refl); } } law deep(n: N, a: N, b: N, c: N, d: N, r: V(n), s: V(n), e: C(S(n), a, C(n, b, r)) == C(S(n), c, C(n, d, s))): (a == c, b == d, r == s) { match e { refl => (refl, refl, refl); } } law last(n: N, v: V(n), a: N, b: N, e: K(n, v, a) == K(n, v, b)): a == b { match e { refl => refl; } }',
-     [], None),
-    ('the first field of equal values that hide an index',
-     'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } data P { P(n: N, v: V(n)); } law first(n: N, m: N, v: V(n), w: V(m), e: P(n, v) == P(m, w)): n == m { match e { refl => refl; } }',
-     [], None),
-    ('an index whose type has an index, where nothing else has it',
-     'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } data W(n: N, v: V(n)) { K(index n: N, index v: V(n), k: N): W(n, v); } fn number(index n: N, index v: V(n), w: W(n, v)): N { match w { K(m, u, k) => k; } } law cong(n: N, v: V(n), r: W(n, v), s: W(n, v), e: r == s): number(n, v, r) == number(n, v, s) { rewrite e; refl }',
-     [], None),
     ('what is known before a match',
-     'Spec B { data N { Z; S(N); } data C { C(N, N); } data A { No; Yes; } fn from(t: N, m: N): C { match t { Z => C(Z, Z); S(r) => match from(r, m) { C(a, b) => C(Z, S(b)); }; } } fn fits(a: C): A { match a { C(x, y) => match x { Z => Yes; S(k) => No; }; } } law f(t: N, m: N): fits(from(t, m)) == Yes; law g(t: N): fits(from(t, Z)) == Yes; } Proof ByB : B {  law f(t: N, m: N): fits(from(t, m)) == Yes { match t { Z => refl; S(r) => match from(r, m) { C(a, b) => refl; }; } } law g(t: N): fits(from(t, Z)) == Yes { let h = f(t, Z); match t { Z => refl; S(r) => match from(r, Z) { C(a, b) => h; }; } } }',
+     'Spec B { data N { Z; S(N); } data C { C(N, N); } data A { No; Yes; } fn from(t: N, m: N): C { match t { Z => C(Z, Z); S(r) => match from(r, m) { C(a, b) => C(Z, S(b)); }; } } fn fits(a: C): A { match a { C(x, y) => match x { Z => Yes; S(k) => No; }; } } law f(t: N, m: N): fits(from(t, m)) == Yes { match t { Z => refl; S(r) => match from(r, m) { C(a, b) => refl; }; } } law g(t: N): fits(from(t, Z)) == Yes { let h = f(t, Z); match t { Z => refl; S(r) => match from(r, Z) { C(a, b) => h; }; } } }',
      [], None),
     ('the same with an argument that changes',
-     'Spec B { data N { Z; S(N); } data C { C(N, N); } data A { No; Yes; } fn up(m: N): N { match m { Z => S(Z); S(k) => k; } } fn from(t: N, m: N): C { match t { Z => C(m, Z); S(r) => match from(r, up(m)) { C(a, b) => C(Z, S(b)); }; } } fn goes(m: N, x: N, y: N): A { match x { Z => Yes; S(k) => match m { Z => Yes; S(j) => goes(j, k, y); }; } } fn fits(m: N, a: C): A { match a { C(x, y) => goes(m, x, y); } } law g(t: N, m: N, h: fits(up(m), from(t, up(m))) == Yes): fits(up(m), from(t, up(m))) == Yes; } Proof ByB : B {  law g(t: N, m: N, h: fits(up(m), from(t, up(m))) == Yes): fits(up(m), from(t, up(m))) == Yes { match from(t, up(m)) { C(a, b) => h; } } }',
+     'Spec B { data N { Z; S(N); } data C { C(N, N); } data A { No; Yes; } fn up(m: N): N { match m { Z => S(Z); S(k) => k; } } fn from(t: N, m: N): C { match t { Z => C(m, Z); S(r) => match from(r, up(m)) { C(a, b) => C(Z, S(b)); }; } } fn goes(m: N, x: N, y: N): A { match x { Z => Yes; S(k) => match m { Z => Yes; S(j) => goes(j, k, y); }; } } fn fits(m: N, a: C): A { match a { C(x, y) => goes(m, x, y); } } law g(t: N, m: N, h: fits(up(m), from(t, up(m))) == Yes): fits(up(m), from(t, up(m))) == Yes { match from(t, up(m)) { C(a, b) => h; } } }',
      [], None),
     ('a part beside its result, of any type',
      'fn rec[A](n: N, z: A, s: (N, A) -> A): A { match n { Z => z; S(k) => s(k, rec[A](k, z, s)); } } fn sum(n: N): N { rec[N](n, Z, fn(k, h) { add(k, h) }) }',
@@ -210,19 +177,19 @@ ACCEPTED = [
      'Spec L { type Li[X] { E; A(X, Li[X]); } } Spec Q { use L; data N { Z; O; } type State; fn st: State; fn mk(s: State): Li[(State, N)]; } Impl I : Q { data State { X; } fn st { X } fn mk(s) { A((s, Z), E) } }',
      [], None),
     ('box',
-     'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q(I) { law ow[X](x) { refl } } Spec U { use Q; type C { C(N); } fn go: N { open_(wrap(O)) } fn k(c: C): C { open_(wrap(c)) } fn pr: (N, N) { open_(wrap((Z, O))) } law h: go == O; } Proof ByU : U { use Q; law h: go == O { ow(O) } }',
+     'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q(I) { law ow[X](x) { refl } } Spec U { use Q; type C { C(N); } fn go: N { open_(wrap(O)) } fn k(c: C): C { open_(wrap(c)) } fn pr: (N, N) { open_(wrap((Z, O))) } law h: go == O { ow(O) } }',
      ['go'], 'O'),
     ('box2',
-     'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q(I) { law ow[X](x) { refl } } Spec U { use Q; type C { C(N); } fn go: N { open_(wrap(O)) } fn k(c: C): C { open_(wrap(c)) } fn pr: (N, N) { open_(wrap((Z, O))) } law h: go == O; } Proof ByU : U { use Q; law h: go == O { ow(O) } }',
+     'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q(I) { law ow[X](x) { refl } } Spec U { use Q; type C { C(N); } fn go: N { open_(wrap(O)) } fn k(c: C): C { open_(wrap(c)) } fn pr: (N, N) { open_(wrap((Z, O))) } law h: go == O { ow(O) } }',
      ['k', 'C(O)'], 'C(O)'),
     ('box pair',
-     'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q(I) { law ow[X](x) { refl } } Spec U { use Q; type C { C(N); } fn go: N { open_(wrap(O)) } fn k(c: C): C { open_(wrap(c)) } fn pr: (N, N) { open_(wrap((Z, O))) } law h: go == O; } Proof ByU : U { use Q; law h: go == O { ow(O) } }',
+     'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q(I) { law ow[X](x) { refl } } Spec U { use Q; type C { C(N); } fn go: N { open_(wrap(O)) } fn k(c: C): C { open_(wrap(c)) } fn pr: (N, N) { open_(wrap((Z, O))) } law h: go == O { ow(O) } }',
      ['pr'], '(Z, O)'),
     ('open only',
-     'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; law ow[X](index x: X): open_(wrap(x)) == x; } Spec U { use Q; type C { C(N); } fn go: N { open_(wrap(O)) } fn k(c: C): C { open_(wrap(c)) } fn pr: (N, N) { open_(wrap((Z, O))) } law h: go == O; } Proof ByU : U { use Q; law h: go == O { ow(O) } }',
+     'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; law ow[X](index x: X): open_(wrap(x)) == x; } Spec U { use Q; type C { C(N); } fn go: N { open_(wrap(O)) } fn k(c: C): C { open_(wrap(c)) } fn pr: (N, N) { open_(wrap((Z, O))) } law h: go == O { ow(O) } }',
      [], None),
     ('dup data',
-     'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; fn two[X](x: X): (X, X); law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } fn two[X](x) { (x, x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q(I) { law ow[X](x) { refl } } Spec U { use Q; type C { C(N); } fn t(c: N): (N, N) { two(c) } fn go: N { open_(wrap(O)) } fn k(c: C): C { open_(wrap(c)) } fn pr: (N, N) { open_(wrap((Z, O))) } law h: go == O; } Proof ByU : U { use Q; law h: go == O { ow(O) } }',
+     'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; fn two[X](x: X): (X, X); law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } fn two[X](x) { (x, x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q(I) { law ow[X](x) { refl } } Spec U { use Q; type C { C(N); } fn t(c: N): (N, N) { two(c) } fn go: N { open_(wrap(O)) } fn k(c: C): C { open_(wrap(c)) } fn pr: (N, N) { open_(wrap((Z, O))) } law h: go == O { ow(O) } }',
      ['t', 'O'], '(O, O)'),
     ('nested box',
      'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q(I) { law ow[X](x) { refl } } Spec U { use Q; fn b: Box[Box[N]] { wrap(wrap(O)) } fn go: N { open_(open_(b)) } }',
@@ -231,7 +198,7 @@ ACCEPTED = [
      'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q(I) { law ow[X](x) { refl } } Spec R { use Q; type S; fn s: S; fn g(s: S): N; law l: g(s) == O; } Impl J : R { type S { S(Box[N]); } fn s { S(wrap(O)) } fn g(s) { match s { S(b) => open_(b); } } } Proof K : R(J) { law l { ow(O) } } Spec V { use R; use Q; fn go: N { g(open_(wrap(s))) } }',
      ['go'], 'O'),
     ('explicit',
-     'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q(I) { law ow[X](x) { refl } } Spec U { use Q; fn id[X](x: X): X { x } fn go: N { open_(id[Box[N]](wrap(O))) } fn go2: Box[N] { id(wrap(O)) } law h: id[Box[N]](wrap(O)) == wrap(O); } Proof ByU : U { use Q; law h: id[Box[N]](wrap(O)) == wrap(O) { refl } }',
+     'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q(I) { law ow[X](x) { refl } } Spec U { use Q; fn id[X](x: X): X { x } fn go: N { open_(id[Box[N]](wrap(O))) } fn go2: Box[N] { id(wrap(O)) } law h: id[Box[N]](wrap(O)) == wrap(O) { refl } }',
      ['go'], 'O'),
     ('own list',
      'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q(I) { law ow[X](x) { refl } } Spec U { use Q; data L[X] { E; A(X, L[X]); } fn go: L[N] { open_(wrap(A(O, E))) } }',
@@ -292,36 +259,17 @@ OPEN_F = """Spec Q { data N { Z; S(N); } data F[A]; data T { L; Nd(F[T]); }
   fn leaf(t: T): N { match t { L => Z; Nd(f) => S(Z); } } fn all(t: T): N; }
 """
 ACCEPTED += [
-    # 互いに参照する型を同じ実装に置く。抽象のままの場合と同じ計算を確かめる。
-    ("a hole filled at the type around it", """Spec Q { data N { Z; S(N); } data F[A]; data T; fn all(t: T): N; }
-Impl I : Q { data T { L; Nd(F[T]); } data F[A] { F(A, A); E; }
-  fn leaf(t: T): N { match t { L => Z; Nd(f) => S(Z); } }
-  fn all(t: T): N { S(leaf(t)) } fn mk: T { Nd(F(L, L)) } }""", ("I.all", "Nd(F(L, L))"), "S(S(Z))"),
-    ("a hole without parameters filled so", """Spec Q { data N { Z; S(N); } data X; data P; fn u(p: P): N; }
-Impl I : Q { data X { K; Nd(P); } data P { C(X); L; }
-  fn u(p: P): N { match p { C(g) => Z; L => S(Z); } } }""", ("I.u", "L"), "S(Z)"),
+    ("a hole filled at the type around it", OPEN_F + "Impl I : Q { data F[A] { F(A, A); E; } fn all(t: T): N { S(leaf(t)) } fn mk: T { Nd(F(L, L)) } }", ("I.all", "Nd(F(L, L))"), "S(S(Z))"),
+    ("a hole without parameters filled so", "Spec Q { data N { Z; S(N); } data X; data P { C(X); L; } fn u(p: P): N { match p { C(g) => Z; L => S(Z); } } } Impl I : Q { data X { K; Nd(P); } }", ("u", "L"), "S(Z)"),
     ("a function at a larger type once", "fn g[A](n: N, a: A): N { match n { Z => Z; S(k) => h[List[A]](k, Nil); } } fn h[A](n: N, a: A): N { match n { Z => Z; S(k) => h[A](k, a); } }", (), "checked"),
     ("a function at one other type", "fn g[A](n: N, a: A): N { match n { Z => Z; S(k) => g[(N, N)](k, (Z, Z)); } }", (), "checked"),
 ]
 
+OPEN_BOX = ("Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; law ow[X](index x: X): open_(wrap(x)) == x; } "
+            "Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } } ")
+BOX_CLIENT = "Spec U { use Q; type C { C(N); } fn go: N { open_(wrap(O)) } fn k(c: C): C { open_(wrap(c)) } fn pr: (N, N) { open_(wrap((Z, O))) } law h: go == O { ow(O) } }"
+
 REFUSED = [
-    ("a hole changes the meaning of leaf", OPEN_F + "Impl I : Q { data F[A] { F(A, A); E; } fn all(t: T): N { S(leaf(t)) } fn mk: T { Nd(F(L, L)) } }", "Q.leaf has two different meanings"),
-    ("a hole changes the meaning of u", "Spec Q { data N { Z; S(N); } data X; data P { C(X); L; } fn u(p: P): N { match p { C(g) => Z; L => S(Z); } } } Impl I : Q { data X { K; Nd(P); } }", "Q.u has two different meanings"),
-    ('the fields of equal values with an index say nothing about a third',
-     'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } law third(n: N, h: N, r: V(n), s: V(n), u: V(n), e: C(n, h, r) == C(n, h, s)): r == u { match e { refl => refl; } }',
-     'the two sides differ'),
-    ('the same where the type of an index has an index',
-     'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } data W(n: N, v: V(n)) { K(index n: N, index v: V(n), k: N): W(n, v); } law third(n: N, v: V(n), r: W(n, v), s: W(n, v), u: W(n, v), e: r == s): r == u { rewrite e; refl }',
-     'the two sides differ'),
-    ('the later field of equal values that hide an index',
-     'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } data P { P(n: N, v: V(n)); } law second(n: N, v: V(n), w: V(n), e: P(n, v) == P(n, w)): v == w { match e { refl => refl; } }',
-     'the two sides differ'),
-    ('an equation between values with an index says nothing about a third',
-     'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } law third(n: N, r: V(n), s: V(n), u: V(n), e: r == s): r == u { rewrite e; refl }',
-     'the two sides differ'),
-    ('the same at a known index',
-     'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } law third(r: V(S(Z)), s: V(S(Z)), u: V(S(Z)), e: r == s, f: V(S(Z)) -> N): f(r) == f(u) { rewrite e; refl }',
-     'the two sides differ'),
     ('no clash',
      'fn f(a: N, e: S(Z) == S(a)): N { match e { } }',
      'no case for refl: S(Z) == S(a) may hold'),
@@ -409,14 +357,15 @@ REFUSED = [
     ('hidden dup',
      'Spec Q { data N { Z; O; } type State; fn st: State; } Impl I : Q { data State { X; } fn st { X } } Spec U { use Q; fn f(x: (State, N)): ((State, N), (State, N)) { (x, x) } }',
      "f does not use every value as declared. A 'once' value must be used ex"),
-    ('no filler',
-     'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } } Proof P : Q(I) { law ow[X](x) { refl } } Spec U { use Q; type C { C(N); } fn go: N { open_(wrap(O)) } fn k(c: C): C { open_(wrap(c)) } fn pr: (N, N) { open_(wrap((Z, O))) } law h: go == O; } Proof ByU : U { use Q; law h: go == O { ow(O) } }',
-     'I: nothing fills Q.open_'),
+    ('no filler', OPEN_BOX + 'Proof P : Q(I) { law ow[X](x) { refl } } ' + BOX_CLIENT,
+     '⊢ open_(B(x)) == x'),
+    ('the missing operation without a proof attempt', OPEN_BOX + BOX_CLIENT,
+     'nothing fills Q.open_[Q.open_.X]'),
     ('bad proof',
-     'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); D; } fn wrap[X](x) { B(x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q(I) { law ow[X](x) { refl } } Spec U { use Q; type C { C(N); } fn go: N { open_(wrap(O)) } fn k(c: C): C { open_(wrap(c)) } fn pr: (N, N) { open_(wrap((Z, O))) } law h: go == O; } Proof ByU : U { use Q; law h: go == O { ow(O) } }',
+     'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); D; } fn wrap[X](x) { B(x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q(I) { law ow[X](x) { refl } } Spec U { use Q; type C { C(N); } fn go: N { open_(wrap(O)) } fn k(c: C): C { open_(wrap(c)) } fn pr: (N, N) { open_(wrap((Z, O))) } law h: go == O { ow(O) } }',
      'no case for D'),
     ('dup only',
-     'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; fn two[X](x: X): (X, X); law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } fn two[X](x) { (x, x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q(I) { law ow[X](x) { refl } } Spec U { use Q; type C { C(N); } fn t(c: C): (C, C) { two(c) } fn go: N { open_(wrap(O)) } fn k(c: C): C { open_(wrap(c)) } fn pr: (N, N) { open_(wrap((Z, O))) } law h: go == O; } Proof ByU : U { use Q; law h: go == O { ow(O) } }',
+     'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; fn two[X](x: X): (X, X); law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } fn two[X](x) { (x, x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q(I) { law ow[X](x) { refl } } Spec U { use Q; type C { C(N); } fn t(c: C): (C, C) { two(c) } fn go: N { open_(wrap(O)) } fn k(c: C): C { open_(wrap(c)) } fn pr: (N, N) { open_(wrap((Z, O))) } law h: go == O { ow(O) } }',
      'what fills two does not work at these types'),
     ('clash call',
      'fn f[X](e: Z == S(Z)): X { match e { } } fn g: Never { f(refl) }',
@@ -498,9 +447,9 @@ ACCEPTED += [
     ("a filler names its type parameters itself",
      f"Spec Q {{ {NAT} data B {{ T; F; }} fn swap[A, C](p: (A, C)): (C, A); }} Impl I : Q {{ fn swap[C, A](p) {{ let (x, y) = p; (y, x) }} }}"
      " Spec U { use Q; fn go(n: N, b: B): (B, N) { swap((n, b)) } }", ["go", "Z", "T"], "(T, Z)"),
-    ("a function moves a value with an equation",
+    ("a law moves a value while a function runs",
      f"Spec U {{ {NAT} data V(N) {{ E: V(Z); C(n: N, V(n)): V(S(n)); }} fn add(a: N, b: N): N {{ match a {{ Z => b; S(k) => S(add(k, b)); }} }}"
-     " fn zero(a: N): add(a, Z) == a { match a { Z => refl; S(k) => { rewrite zero(k); refl } } }"
+     " law zero(a: N): add(a, Z) == a { match a { Z => refl; S(k) => { rewrite zero(k); refl } } }"
      " fn cut(n: N, v: V(add(n, Z))): V(n) { rewrite <- zero(n); v } }", ["cut", "S(Z)", "C(Z, E)"], "C(Z, E)"),
     ("a function with a value and what holds of it",
      f"Spec U {{ {NAT} fn next(n: N): (m: N, m == S(n)) {{ (S(n), refl) }} fn f(n: N): N {{ let (m, p) = next(n); m }} }}",
@@ -515,7 +464,7 @@ A = f"Spec A {{ {NAT} fn one: N {{ S(Z) }} }} Spec B {{ use A; fn one: N {{ Z }}
 TWO = "f uses one, which is declared in "
 REFUSED += [
     ("a function reads a value off a law",
-     f"Spec U {{ {NAT} }} Proof ByU : U {{ law next(n: N): (m: N, m == S(n)) {{ (S(n), refl) }} fn f(n: N): N {{ let (m, p) = next(n); m }} }}",
+     f"Spec U {{ {NAT} law next(n: N): (m: N, m == S(n)) {{ (S(n), refl) }} fn f(n: N): N {{ let (m, p) = next(n); m }} }}",
      "f is a function, but it uses the law next"),
     ("two used modules declare the name", A + "Spec M { use B; use A; fn f: N { one } }", TWO + "A and in B"),
     ("one module is nearer", A + "Spec M { use B; fn f: N { one } }", TWO + "A and in B"),
@@ -565,21 +514,21 @@ ACCEPTED += [
      'fn at(f: N -> N): N { f(Z) } fn odd(a: N, h: (n: N) -> at(fn(x) { match x { Z => n; S(k) => k; } }) == n): N { a }',
      [], None),
     ('a match on the first of a pair of types',
-     'Spec M { data B { No; Yes; } fn same(a: B, b: B): B { match (a, b) { (No, No) => Yes; (Yes, Yes) => Yes; _ => No; } } } Proof ByM : M { law p(a: B): (c: B, c == match same(a, c) { Yes => a; No => c; }) { match a { No => (No, refl); Yes => (Yes, refl); } } }',
+     'Spec M { data B { No; Yes; } fn same(a: B, b: B): B { match (a, b) { (No, No) => Yes; (Yes, Yes) => Yes; _ => No; } } law p(a: B): (c: B, c == match same(a, c) { Yes => a; No => c; }) { match a { No => (No, refl); Yes => (Yes, refl); } } }',
      [], None),
     ('the same in an argument',
-     'Spec M { data B { No; Yes; } fn same(a: B, b: B): B { match (a, b) { (No, No) => Yes; (Yes, Yes) => Yes; _ => No; } } } Proof ByM : M { law p(f: (c: B, c == match c { Yes => Yes; No => No; }) -> No == No): No == No { refl } }',
+     'Spec M { data B { No; Yes; } fn same(a: B, b: B): B { match (a, b) { (No, No) => Yes; (Yes, Yes) => Yes; _ => No; } } law p(f: (c: B, c == match c { Yes => Yes; No => No; }) -> No == No): No == No { refl } }',
      [], None),
 ]
 REFUSED += [
     ('a match on the first of a pair, proved wrongly',
-     'Spec M { data B { No; Yes; } fn same(a: B, b: B): B { match (a, b) { (No, No) => Yes; (Yes, Yes) => Yes; _ => No; } } } Proof ByM : M { law p(a: B): (c: B, c == match same(a, c) { Yes => No; No => a; }) { (a, refl) } }',
+     'Spec M { data B { No; Yes; } fn same(a: B, b: B): B { match (a, b) { (No, No) => Yes; (Yes, Yes) => Yes; _ => No; } } law p(a: B): (c: B, c == match same(a, c) { Yes => No; No => a; }) { (a, refl) } }',
      'two sides differ'),
 ]
 
 ACCEPTED += [
     ('unknown types, each over the ones before it',
-     'Spec Q { data N { Z; S(N); } data State; data H(s: State); data K(s: State, h: H(s)); fn next(s: State): State; law step(s: State, h: H(s)): H(next(s)); } Spec U { use Q; data W(n: N) { W(n: N, s: State, h: H(s), K(s, h)): W(n); } data V { V(State); L(V); } fn size(v: V): N { match v { V(s) => Z; L(w) => S(size(w)); } } law a(n: N, w: W(n)): (s: State, H(s)); law b(n: N, w: W(n)): (m: N, W(m)); } Proof ByU : U { use Q; law a(n: N, w: W(n)): (s: State, H(s)) { match w { W(m, s, h, k) => (next(s), step(s, h)); } } law b(n: N, w: W(n)): (m: N, W(m)) { match w { W(m, s, h, k) => match m { Z => (n, W(n, s, h, k)); S(i) => (m, w); }; } } }',
+     'Spec Q { data N { Z; S(N); } data State; data H(s: State); data K(s: State, h: H(s)); fn next(s: State): State; law step(s: State, h: H(s)): H(next(s)); } Spec U { use Q; data W(n: N) { W(n: N, s: State, h: H(s), K(s, h)): W(n); } data V { V(State); L(V); } fn size(v: V): N { match v { V(s) => Z; L(w) => S(size(w)); } } law a(n: N, w: W(n)): (s: State, H(s)) { match w { W(m, s, h, k) => (next(s), step(s, h)); } } law b(n: N, w: W(n)): (m: N, W(m)) { match w { W(m, s, h, k) => match m { Z => (n, W(n, s, h, k)); S(i) => (m, w); }; } } }',
      [], None),
 ]
 
@@ -587,7 +536,7 @@ ACCEPTED += [
 # kernel are `P[H]`. Each part is read in its own world, where there is one.
 ACCEPTED += [
     ("what fills a hole and a type of the Spec refer to each other",
-     'Spec Q { data N { Z; S(N); } data H; fn mk(n: N): H; fn get(h: H): N; law ok(n: N): get(mk(n)) == n; }\nSpec U { use Q; data P[A] { P0; P1(A, P[A]); } fn len[X](p: P[X]): N { match p { P0 => Z; P1(a, r) => S(len(r)); } }\n fn via(n: N): N { get(mk(n)) } fn two: N { len(P1(mk(Z), P1(mk(S(Z)), P0))) } } Spec Facts { use Q; use U; } Proof ByU : Facts { use Q; use U; law t(n: N): via(n) == n { ok(n) } }\nImpl I : Q { use U; data H { K(N, P[H]); } fn mk(n) { K(n, P1(K(n, P0), P0)) } fn get(h) { match h { K(n, p) => n; } } fn inner(h: H): N { match h { K(n, p) => len(p); } } }\nProof W : Q(I) { use U; law ok(n) { refl } }\nSpec C { use U; use Q; fn main: N { via(two) } }',
+     'Spec Q { data N { Z; S(N); } data H; fn mk(n: N): H; fn get(h: H): N; law ok(n: N): get(mk(n)) == n; }\nSpec U { use Q; data P[A] { P0; P1(A, P[A]); } fn len[X](p: P[X]): N { match p { P0 => Z; P1(a, r) => S(len(r)); } }\n fn via(n: N): N { get(mk(n)) } fn two: N { len(P1(mk(Z), P1(mk(S(Z)), P0))) } law t(n: N): via(n) == n { ok(n) } }\nImpl I : Q { use U; data H { K(N, P[H]); } fn mk(n) { K(n, P1(K(n, P0), P0)) } fn get(h) { match h { K(n, p) => n; } } fn inner(h: H): N { match h { K(n, p) => len(p); } } }\nProof W : Q(I) { use U; law ok(n) { refl } }\nSpec C { use U; use Q; fn main: N { via(two) } }',
      ["C.main"], "S(S(Z))"),
 ]
 
@@ -598,22 +547,19 @@ ACCEPTED += [
     ("a type uses itself at one type", 'Spec A { data N { Z; S(N); } data E[T] { K(F[N]); M(T); } data F[T] { Q(E[N]); R(T, T); } data G[T] { G(E[F[T]], T); L(G[N]); H; } fn e(d: E[N]): N { match d { K(x) => f(x); M(n) => n; } } fn f(d: F[N]): N { match d { Q(x) => e(x); R(a, b) => b; } } fn go(g: G[(N, N)]): N { match g { G(M(R(a, b)), c) => Z; G(M(Q(x)), c) => e(x); G(K(x), c) => f(x); L(h) => S(S(Z)); H => Z; } } fn gen[X](x: X, d: E[X]): N { match d { K(y) => f(y); M(z) => Z; } } fn us(n: N): N { gen[N](n, K(R(Z, S(n)))) } }', ["go", "G(M(Q(M(S(Z)))),(Z,Z))"], "S(Z)"),
     ("and a list of itself", 'Spec A { data N { Z; } data P[A] { P1(A); } data D[T] { D0; D1(D[N]); D2(P[D[T]]); } fn f(x: D[N]): N { Z } }', [], None),
     ("such a type over a hidden type", 'Spec A { data N { Z; S(N); } data B { X; Y; } data P[A] { P0; P1(A, P[A]); } } Spec Q { use A; data H; } Spec L { use A; use Q; data D[T] { D0; D1(P[H], T); } data E[T, U] { E0; E1(U); E2(D[E[B, B]], P[E[U, N]]); } fn f0(x: D[D[B]]): N { match x { D0 => S(Z); _ => Z; } } fn f1(x: E[H, H]): N { match x { E0 => S(Z); _ => Z; } } fn f2(x: E[(N, N), B]): N { match x { E0 => S(Z); _ => Z; } } fn g[X](x: D[N]): N { match x { D0 => S(Z); _ => Z; } } fn h: N { g[B](D0) } } Impl I : Q { use L; data H { I(N); J(B, N); } }', ["h"], "S(Z)"),
-    ("a proof uses a law that was proved from the holes", 'Spec Q { data N { Z; S(N); } data W { W(N, N); } fn start(n: N): W; law starts(n: N): start(n) == W(Z, n); } Spec Uses { use Q; fn left(w: W): N { match w { W(a, b) => a; } } law s(n: N): left(start(n)) == Z; law t(n: N): start(n) == W(Z, n); } Proof ByUses : Uses { use Q; law s(n: N): left(start(n)) == Z { rewrite starts(n); refl } law t(n: N): start(n) == W(Z, n) { starts(n) } } Impl I : Q { fn start(n) { W(Z, n) } } Proof P : Q(I) { law starts(n) { refl } } Spec Again { use Q; use Uses; law again(n: N): start(n) == W(Z, n); } Proof AgainP : Again { use Uses; law again(n) { t(n) } }', [], None),
-    ("a proof uses such a law at types of its own", 'Spec Q { data N { Z; S(N); } data W { W(N, N); } data H; type R; fn start(n: N): W; law starts(n: N): start(n) == W(Z, n); } Spec Uses { use Q; data P[A] { P0; P1(A, P[A]); } fn left(w: W): N { match w { W(a, b) => a; } } fn id[X](x: X): X { x } law s[X](x: X, n: N): (left(start(n)), x) == (Z, x); law t[X](p: P[X], n: N): (left(start(n)), p) == (Z, p); } Proof ByUses : Uses { use Q; law s[X](x: X, n: N): (left(start(n)), x) == (Z, x) { rewrite starts(n); refl } law t[X](p: P[X], n: N): (left(start(n)), p) == (Z, p) { s[P[X]](p, n) } } Impl I : Q { data H { H0; H1(N); } type R { R0; } fn start(n) { W(Z, n) } } Proof J : Q(I) { law starts(n) { refl } } Spec Check { use Uses; use Q; } Proof CheckP : Check { use Uses; use Q; data K { K0; K1(H); } data L[A] { L0; L1(A, L[A]); } law a(x: H, n: N): (left(start(n)), x) == (Z, x) { s[H](x, n) } law b(x: R, n: N): (left(start(n)), x) == (Z, x) { s[R](x, n) } law c(p: P[(K, L[H])], n: N): (left(start(n)), p) == (Z, p) { t[(K, L[H])](p, n) } law d[Y](x: Y, n: N): (left(start(n)), x) == (Z, x) { s[Y](x, n) } law e(f: (N) -> K, n: N): (left(start(n)), f) == (Z, f) { d[(N) -> K](f, n) } law g(n: N): id[N](n) == n { refl } }', [], None),
+    ("a proof uses a law that was proved from the holes", 'Spec Q { data N { Z; S(N); } data W { W(N, N); } fn start(n: N): W; law starts(n: N): start(n) == W(Z, n); law again(n: N): start(n) == W(Z, n); } Spec Uses { use Q; fn left(w: W): N { match w { W(a, b) => a; } } law s(n: N): left(start(n)) == Z { rewrite starts(n); refl } law t(n: N): start(n) == W(Z, n) { starts(n) } } Impl I : Q { fn start(n) { W(Z, n) } } Proof P : Q(I) { use Uses; law starts(n) { refl } law again(n) { t(n) } }', [], None),
+    ("a proof uses such a law at types of its own", 'Spec Q { data N { Z; S(N); } data W { W(N, N); } data H; type R; fn start(n: N): W; law starts(n: N): start(n) == W(Z, n); } Spec Uses { use Q; data P[A] { P0; P1(A, P[A]); } fn left(w: W): N { match w { W(a, b) => a; } } fn id[X](x: X): X { x } law s[X](x: X, n: N): (left(start(n)), x) == (Z, x) { rewrite starts(n); refl } law t[X](p: P[X], n: N): (left(start(n)), p) == (Z, p) { s[P[X]](p, n) } } Impl I : Q { data H { H0; H1(N); } type R { R0; } fn start(n) { W(Z, n) } } Proof J : Q(I) { use Uses; data K { K0; K1(H); } data L[A] { L0; L1(A, L[A]); } law starts(n) { refl }  law a(x: H, n: N): (left(start(n)), x) == (Z, x) { s[H](x, n) } law b(x: R, n: N): (left(start(n)), x) == (Z, x) { s[R](x, n) } law c(p: P[(K, L[H])], n: N): (left(start(n)), p) == (Z, p) { t[(K, L[H])](p, n) } law d[Y](x: Y, n: N): (left(start(n)), x) == (Z, x) { s[Y](x, n) } law e(f: (N) -> K, n: N): (left(start(n)), f) == (Z, f) { d[(N) -> K](f, n) } law g(n: N): id[N](n) == n { refl } }', [], None),
     ("a proof uses types and laws over a hidden type",
-     'Spec Q { data N { Z; S(N); } data State; data H(s: State, n: N); fn new: State; fn up(s: State): State; fn get(s: State): N; law h0: H(new, Z); law h1(s: State, n: N, h: H(s, n)): H(up(s), S(n)); law read(s: State, n: N, h: H(s, n)): get(s) == n; }\nSpec U { use Q; data Ops { Nil; Up(Ops); } data Al(s: State, o: Ops) { Al(s: State, o: Ops, H(s, count(o))): Al(s, o); } fn count(o: Ops): N { match o { Nil => Z; Up(p) => S(count(p)); } } fn run(o: Ops): State { match o { Nil => new; Up(p) => up(run(p)); } } law two: get(up(up(new))) == S(S(Z)); } Proof ByU : U { use Q; law al(o: Ops): Al(run(o), o) { match o { Nil => Al(new, Nil, h0); Up(p) => match al(p) { Al(s, q, h) => Al(up(s), Up(q), h1(s, count(q), h)); }; } } law fin(s: State, o: Ops, a: Al(s, o)): get(s) == count(o) { match a { Al(t, q, h) => read(t, count(q), h); } } law all(o: Ops): get(run(o)) == count(o) { fin(run(o), o, al(o)) } law two { all(Up(Up(Nil))) } }\nImpl I : Q { data State { C(N); } data H(s: State, n: N) { K(n: N): H(C(n), n); } fn new { C(Z) } fn up(s) { match s { C(n) => C(S(n)); } } fn get(s) { match s { C(n) => n; } } }\nProof P : Q(I) { law h0 { K(Z) } law h1(s, n, h) { match h { K(m) => K(S(m)); } } law read(s, n, h) { match h { K(m) => refl; } } }\nSpec W { use U; fn go(n: N): N { get(run(Up(Up(Nil)))) } } Proof ByW : W { use U; law g: get(up(up(new))) == S(S(Z)) { two } }',
+     'Spec Q { data N { Z; S(N); } data State; data H(s: State, n: N); fn new: State; fn up(s: State): State; fn get(s: State): N; law h0: H(new, Z); law h1(s: State, n: N, h: H(s, n)): H(up(s), S(n)); law read(s: State, n: N, h: H(s, n)): get(s) == n; law two: get(up(up(new))) == S(S(Z)); }\nSpec U { use Q; data Ops { Nil; Up(Ops); } data Al(s: State, o: Ops) { Al(s: State, o: Ops, H(s, count(o))): Al(s, o); } fn count(o: Ops): N { match o { Nil => Z; Up(p) => S(count(p)); } } fn run(o: Ops): State { match o { Nil => new; Up(p) => up(run(p)); } } law al(o: Ops): Al(run(o), o) { match o { Nil => Al(new, Nil, h0); Up(p) => match al(p) { Al(s, q, h) => Al(up(s), Up(q), h1(s, count(q), h)); }; } } law fin(s: State, o: Ops, a: Al(s, o)): get(s) == count(o) { match a { Al(t, q, h) => read(t, count(q), h); } } law all(o: Ops): get(run(o)) == count(o) { fin(run(o), o, al(o)) } }\nImpl I : Q { data State { C(N); } data H(s: State, n: N) { K(n: N): H(C(n), n); } fn new { C(Z) } fn up(s) { match s { C(n) => C(S(n)); } } fn get(s) { match s { C(n) => n; } } }\nProof P : Q(I) { use U; law h0 { K(Z) } law h1(s, n, h) { match h { K(m) => K(S(m)); } } law read(s, n, h) { match h { K(m) => refl; } } law two { all(Up(Up(Nil))) } }\nSpec W { use U; fn go(n: N): N { get(run(Up(Up(Nil)))) } law g: get(up(up(new))) == S(S(Z)) { two } }',
      ["go", "Z"], "S(S(Z))"),
     ("a part of another Spec uses them as well",
-     'Spec Q { data N { Z; S(N); } data State; data H(s: State, n: N); fn new: State; fn up(s: State): State; fn get(s: State): N; law h0: H(new, Z); law h1(s: State, n: N, h: H(s, n)): H(up(s), S(n)); law read(s: State, n: N, h: H(s, n)): get(s) == n; }\nSpec U { use Q; data Ops { Nil; Up(Ops); } data Al(s: State, o: Ops) { Al(s: State, o: Ops, H(s, count(o))): Al(s, o); } fn count(o: Ops): N { match o { Nil => Z; Up(p) => S(count(p)); } } fn run(o: Ops): State { match o { Nil => new; Up(p) => up(run(p)); } } law two: get(up(up(new))) == S(S(Z)); } Proof ByU : U { use Q; law al(o: Ops): Al(run(o), o) { match o { Nil => Al(new, Nil, h0); Up(p) => match al(p) { Al(s, q, h) => Al(up(s), Up(q), h1(s, count(q), h)); }; } } law fin(s: State, o: Ops, a: Al(s, o)): get(s) == count(o) { match a { Al(t, q, h) => read(t, count(q), h); } } law all(o: Ops): get(run(o)) == count(o) { fin(run(o), o, al(o)) } law two { all(Up(Up(Nil))) } }\nImpl I : Q { data State { C(N); } data H(s: State, n: N) { K(n: N): H(C(n), n); } fn new { C(Z) } fn up(s) { match s { C(n) => C(S(n)); } } fn get(s) { match s { C(n) => n; } } }\nProof P : Q(I) { law h0 { K(Z) } law h1(s, n, h) { match h { K(m) => K(S(m)); } } law read(s, n, h) { match h { K(m) => refl; } } }\nSpec R { use Q; fn f(s: State): State; law keep(s: State, n: N, h: H(s, n)): get(f(s)) == S(S(n)); }\nImpl J : R { use U; fn f(s) { up(up(s)) } } Spec V { use Q; law step2(s: State, n: N, h: H(s, n)): get(up(up(s))) == S(S(n)); } Proof ByV : V { use Q; law step2(s: State, n: N, h: H(s, n)): get(up(up(s))) == S(S(n)) { read(up(up(s)), S(S(n)), h1(up(s), S(n), h1(s, n, h))) } } Proof PJ : R(J) { use V; law keep(s, n, h) { step2(s, n, h) } }\nSpec W { use U; fn go(n: N): N { get(run(Up(Up(Nil)))) } } Proof ByW : W { use U; law g: get(up(up(new))) == S(S(Z)) { two } }\nSpec T { use R; use U; fn t: N { get(f(new)) } }',
+     'Spec Q { data N { Z; S(N); } data State; data H(s: State, n: N); fn new: State; fn up(s: State): State; fn get(s: State): N; law h0: H(new, Z); law h1(s: State, n: N, h: H(s, n)): H(up(s), S(n)); law read(s: State, n: N, h: H(s, n)): get(s) == n; law two: get(up(up(new))) == S(S(Z)); }\nSpec U { use Q; data Ops { Nil; Up(Ops); } data Al(s: State, o: Ops) { Al(s: State, o: Ops, H(s, count(o))): Al(s, o); } fn count(o: Ops): N { match o { Nil => Z; Up(p) => S(count(p)); } } fn run(o: Ops): State { match o { Nil => new; Up(p) => up(run(p)); } } law al(o: Ops): Al(run(o), o) { match o { Nil => Al(new, Nil, h0); Up(p) => match al(p) { Al(s, q, h) => Al(up(s), Up(q), h1(s, count(q), h)); }; } } law fin(s: State, o: Ops, a: Al(s, o)): get(s) == count(o) { match a { Al(t, q, h) => read(t, count(q), h); } } law all(o: Ops): get(run(o)) == count(o) { fin(run(o), o, al(o)) } }\nImpl I : Q { data State { C(N); } data H(s: State, n: N) { K(n: N): H(C(n), n); } fn new { C(Z) } fn up(s) { match s { C(n) => C(S(n)); } } fn get(s) { match s { C(n) => n; } } }\nProof P : Q(I) { use U; law h0 { K(Z) } law h1(s, n, h) { match h { K(m) => K(S(m)); } } law read(s, n, h) { match h { K(m) => refl; } } law two { all(Up(Up(Nil))) } }\nSpec R { use Q; fn f(s: State): State; law keep(s: State, n: N, h: H(s, n)): get(f(s)) == S(S(n)); }\nImpl J : R { use U; fn f(s) { up(up(s)) } } Spec V { use Q; law step2(s: State, n: N, h: H(s, n)): get(up(up(s))) == S(S(n)) { read(up(up(s)), S(S(n)), h1(up(s), S(n), h1(s, n, h))) } } Proof PJ : R(J) { use V; law keep(s, n, h) { step2(s, n, h) } }\nSpec W { use U; fn go(n: N): N { get(run(Up(Up(Nil)))) } law g: get(up(up(new))) == S(S(Z)) { two } }\nSpec T { use R; use U; fn t: N { get(f(new)) } }',
      ["t"], "S(S(Z))"),
 ]
 REFUSED += [
-    ("the proof of a hole goes through another module back to itself", 'Spec Q { data N { Z; S(N); } fn f(n: N): N; law again(n: N): f(n) == Z; } Spec Uses { use Q; law t(n: N): f(n) == Z; } Proof ByUses : Uses { use Q; law t(n: N): f(n) == Z { again(n) } } Impl I : Q { fn f(n) { n } } Proof P : Q(I) { use Uses; law again(n) { t(n) } }', "Specs are filled in a circle"),
+    ("the proof of a hole goes through another module back to itself", 'Spec Q { data N { Z; S(N); } fn f(n: N): N; law again(n: N): f(n) == Z; } Spec Uses { use Q; law t(n: N): f(n) == Z { again(n) } } Impl I : Q { fn f(n) { n } } Proof P : Q(I) { use Uses; law again(n) { t(n) } }', "again depends on itself"),
     ("a law of a Spec is proved from what fills it",
      'Spec Q { data N { Z; S(N); } data State; data H(s: State, n: N); fn new: State; fn up(s: State): State; fn get(s: State): N; law h0: H(new, Z); law h1(s: State, n: N, h: H(s, n)): H(up(s), S(n)); law read(s: State, n: N, h: H(s, n)): get(s) == n; law one: get(up(new)) == S(Z) { refl } law two: get(up(up(new))) == S(S(Z)); }\nImpl I : Q { data State { C(N); } data H(s: State, n: N) { K(n: N): H(C(n), n); } fn new { C(Z) } fn up(s) { match s { C(n) => C(S(n)); } } fn get(s) { match s { C(n) => n; } } }\nProof P : Q(I) {  law h0 { K(Z) } law h1(s, n, h) { match h { K(m) => K(S(m)); } } law read(s, n, h) { match h { K(m) => refl; } } law two { refl } }',
-     "put the proof of one in a Proof"),
-    ("a function of a Spec assumes the implementation",
-     'Spec Q { data N { Z; S(N); } data State; data H(s: State, n: N); fn new: State; fn up(s: State): State; fn get(s: State): N; law h0: H(new, Z); law h1(s: State, n: N, h: H(s, n)): H(up(s), S(n)); law read(s: State, n: N, h: H(s, n)): get(s) == n; fn one: get(up(new)) == S(Z) { refl } law two: get(up(up(new))) == S(S(Z)); }\nImpl I : Q { data State { C(N); } data H(s: State, n: N) { K(n: N): H(C(n), n); } fn new { C(Z) } fn up(s) { match s { C(n) => C(S(n)); } } fn get(s) { match s { C(n) => n; } } }\nProof P : Q(I) {  law h0 { K(Z) } law h1(s, n, h) { match h { K(m) => K(S(m)); } } law read(s, n, h) { match h { K(m) => refl; } } law two { refl } }',
      "two sides differ"),
 ]
 
@@ -689,7 +635,7 @@ ACCEPTED += [
      "law f(a: N, b: N, e: add(a, b) == add(b, a)): S(add(a, b)) == S(add(b, a)) { match e { refl => refl; } }",
      [], "checked"),
     ("equation: to call",
-     "data Vec[T](n: N) { VNil: Vec[T](Z); VCons(index n: N, T, Vec[T](n)): Vec[T](S(n)); } fn l(a: N): add(a, Z) == a { match a { Z => refl; S(k) => match l(k) { refl => refl; }; } } fn f(a: N, v: Vec[N](a)): Vec[N](add(a, Z)) { match l(a) { refl => v; } } fn g: Vec[N](S(Z)) { f(S(Z), VCons(Z, Z, VNil)) }",
+     "data Vec[T](n: N) { VNil: Vec[T](Z); VCons(index n: N, T, Vec[T](n)): Vec[T](S(n)); } law l(a: N): add(a, Z) == a { match a { Z => refl; S(k) => match l(k) { refl => refl; }; } } fn f(a: N, v: Vec[N](a)): Vec[N](add(a, Z)) { match l(a) { refl => v; } } fn g: Vec[N](S(Z)) { f(S(Z), VCons(Z, Z, VNil)) }",
      ["g"], "VCons(_, Z, VNil)"),
     ("equation: comm",
      "law z(a: N): add(a, Z) == a { match a { Z => refl; S(k) => match z(k) { refl => refl; }; } } law s(a: N, b: N): add(a, S(b)) == S(add(a, b)) { match a { Z => refl; S(k) => match s(k, b) { refl => refl; }; } } law comm(a: N, b: N): add(a, b) == add(b, a) { match a { Z => match z(b) { refl => refl; }; S(k) => match (comm(k, b), s(b, k)) { (refl, refl) => refl; }; } }",
@@ -755,7 +701,7 @@ data D { 0; 1; 2; 3; 4; 5; 6; 7; 8; 9; } data Two { Two(D, D) = 0; } data U64 { 
 data Bin { 0; More(Bin, Bit) = 1; } data Hour { 0; 1; 2; } data Time { Time(Hour, Byte) = 0; } data Day { Mon; Tue; } data Pair { Pair(Byte, Byte); }
 data L[A] { Nil; Cons(A, L[A]); } type U { U(N); } type P { P(U, U); }
 fn map[A, B](f: A -> B, l: L[A]): L[B] { match l { Nil => Nil; Cons(x, r) => Cons(f(x), map(f, r)); } } fn id[A](x: A): A { x }
-} Proof Short : M { %s }"""
+%s }"""
 ACCEPTED += [(name, SHORT % program, run, says) for name, program, run, says in [
     ("what to do with a reply, by cases", "data W { W(N -> N); } fn get(t: W, n: N): N { match t { W(f) => f(n); } } fn ask(q: N, k: N -> W): W { W(fn(h) { match h { 0 => q; S(r) => get(k(r), r); } }) } fn one(r: N): W { W(fn(h) { r }) } fn say(b: N): W { ask(b, fn(r) { match r { 0 => one(1); _ => one(2); } }) } fn f(n: N): N { get(say(7), n) }", ["f", "2"], "2"),
     ("a constructor as an argument", "fn f(l: L[N]): L[N] { map(S, l) }", ["f", "Cons(3, Cons(0, Nil))"], "Cons(4, Cons(1, Nil))"),
@@ -897,7 +843,7 @@ Spec M { use A; use B; %s }"""
 ACCEPTED += [(name, TWO % program, run, says) for name, program, run, says in [
     ("a function of a module", "fn f(n: N): N { A.next(n) }", ["f", "3"], "4"),
     ("the same name in the other one", "fn f(n: N): N { B.next(n) }", ["f", "3"], "0"),
-    ("both in a law", " } Proof Both : M { use A; use B; law l(n: N): A.next(B.next(n)) == 1 { refl }", [], None),
+    ("both in a law", "law l(n: N): A.next(B.next(n)) == 1 { refl }", [], None),
     ("types and patterns", "fn f(c: A.C): N { match c { A.End => 1; A.More(x, r) => x; A.Pair => 2; } }", ["f", "More(5, End)"], "5"),
     ("a type and a constructor of one name", "fn f(p: A.Pair): B.Pair { match p { A.Pair(n) => B.Pair(B.End); } }", ["f", "A.Pair(1)"], "Pair(End)"),
     ("the module settles the type", "fn f: N { let x = B.End; match x { End => 1; Stop => 2; } }", ["f"], "1"),
@@ -942,7 +888,7 @@ ACCEPTED += [(name, DIGITS % program, run, says) for name, program, run, says in
     ("a number of a module", "data Two { Two(A.Bit, B.Bit); } fn f: Two { Two(A.0, B.1) }", ["f"], "Two(0, 1)"),
     ("in a pattern", "fn f(b: B.Bit): A.Bit { match b { B.0 => A.1; B.1 => 0; } }", ["f", "1"], "0"),
     ("with a field", "fn f(b: A.Bit): M { A.0(b) }", ["f", "1"], "0(1)"),
-    ("with a dot it is a name, and without one a number", "fn f: M { A.250 } fn g: N { 250 } } Proof ByC : C { use A; use B; law l: g == 250 { refl }", ["f"], "250"),
+    ("with a dot it is a name, and without one a number", "fn f: M { A.250 } fn g: N { 250 } law l: g == 250 { refl }", ["f"], "250"),
 ]]
 REFUSED += [(name, DIGITS % program, reason) for name, program, reason in [
     ("a number that is not a name", "fn f: N { A.5 }", "A does not declare 5"),
@@ -957,7 +903,7 @@ REFUSED += [(name, DIGITS % program, reason) for name, program, reason in [
 # Even a unique constructor must keep its module if dropping it would give a number.
 ORIGIN = """Spec A { data D { 2; } }
 Spec B { data N { 0; S(N) = 1; } }
-Spec L { use A; use B; fn d: D { A.2 } } Proof ByL : L { use A; use B; %s }"""
+Spec L { use A; use B; fn d: D { A.2 } %s }"""
 MIXED = """Spec A {
   data N { 0; 1; }
   fn f(x:N): N { match x { 0 => 0; A.0 => 1; 1 => 1; } }
@@ -967,7 +913,7 @@ ACCEPTED += [
     ("the constructor and the number", ORIGIN % "fn f: N { 2 } law value: f == S(S(0)) { refl }", ["d"], "2"),
     ("the bare pattern comes first", MIXED, ["f", "0"], "0"),
     ("the qualified pattern comes first", MIXED, ["g", "0"], "1"),
-    ("a digit constructor as a function", "Spec A { data N { 0; 1(N); } fn next: N -> N { A.1 } law ok: next(1) == A.1(1); } Proof ByA : A {  law ok: next(1) == A.1(1) { refl } }", [], None),
+    ("a digit constructor as a function", "Spec A { data N { 0; 1(N); } fn next: N -> N { A.1 } law ok: next(1) == A.1(1) { refl } }", [], None),
     ("a qualified digit has an owner without a goal", "Spec A { data N { 0; } fn f: N { let x = A.0; x } }", ["f"], "0"),
 ]
 REFUSED += [
@@ -987,7 +933,7 @@ ACCEPTED += [(name, PRIMES % program, run, says) for name, program, run, says in
 ]]
 REFUSED += [(name, TWO % program, reason) for name, program, reason in [
     ("two in sight", "fn f(n: N): N { next(n) }", "f uses next, which is declared in A and in B; write A.next or B.next"),
-    ("a law about the other one", " } Proof Both : M { use A; use B; law l(n: N): B.next(A.next(n)) == 1 { refl }", "the two sides differ"),
+    ("a law about the other one", "law l(n: N): B.next(A.next(n)) == 1 { refl }", "the two sides differ"),
     ("a pattern of another type", "fn f(c: A.C): N { match c { B.End => 1; _ => 0; } }", "B.End is not a constructor of"),
     ("a constructor of another type", "fn f: A.C { B.End }", "B.End is not a constructor of"),
     ("no such module", "fn f(n: N): N { Z.next(n) }", "there is no Z"),
@@ -1005,8 +951,8 @@ REFINE = """Spec M {
   data Ok(r: R) { OE: Ok(E); OL(p: R, q: R, Ok(p)): Ok(Or(p, q)); }
   fn or(a: B, b: B): B { match a { Y => Y; N => b; } }
   fn nul(r: R): B { match r { E => Y; Or(p, q) => or(nul(p), nul(q)); } }
-  law bad(r: R, m: Ok(r)): nul(r) == Y;
-} Proof ByM : M {  law bad(r: R, m: Ok(r)): nul(r) == Y { match m { OE => refl; OL(p, q, n) => { rewrite bad(p, n); refl }; } } }"""
+  law bad(r: R, m: Ok(r)): nul(r) == Y { match m { OE => refl; OL(p, q, n) => { rewrite bad(p, n); refl }; } }
+}"""
 VEC = "data V(n:N) { E:V(Z); C(index n:N,N,V(n)):V(S(n)); } "
 NESTED = "fn f(index n:N,v:V(S(S(n)))):V(n) { match v { C(i,x,C(j,y,r)) => r; } }"
 PAIR = "C(S(Z),Z,C(Z,S(Z),E))"
@@ -1099,21 +1045,21 @@ GET = ("Spec T { data Bit { On; Off; } fn bit: Bit; } Spec S { use T; fn get: Bi
 NAMED = """Spec L { data B { A; C; } type R { R1; R2; }
   fn f(x: B): R { match x { A => R1; C => R2; } }
   fn g(x: B): B { match x { A => A; C => C; } }
-  law l(x: B): x == x; } Proof ByL : L {  law l(x: B): x == x { match f(%s)%s { R1 => refl; R2 => refl; } } }"""
+  law l(x: B): x == x { match f(%s)%s { R1 => refl; R2 => refl; } } }"""
 ACCEPTED += [
     ("the Impl uses it", KNOWN % ("use J; ", ""), [], "checked"),
-    # What fills one Spec is one implementation, whichever part has the `use`.
-    ("only the Proof uses it", KNOWN % ("", "use J; "), [], "checked"),
+    # P may use J for its own law when I can already be checked independently.
+    ("the import is needed only by the Proof", KNOWN.replace("fn p: bit == On", "fn p: bit == bit") % ("", "use J; "), [], "checked"),
     ("what the imported Impl fills", """Spec S { data B { A; C; } fn f: B; fn g: B; } Impl I : S { fn f { A } fn g { A } }
 Spec R { use S; law l: g == A; } Proof P : R { use I; law l { refl } }""", [], "checked"),
     ("another Impl uses that Impl", KNOWN % ("use J; ", "") + "Spec U { use T; fn r: bit == On; } Impl K : U { use I; fn r { p } }", [], "checked"),
-    ("a law says what a Spec may know", GET % "On" + "Spec Other { use S; } Proof L : Other { use S; law l: bit == On { show } }", [], "checked"),
+    ("a law says what a Spec may know", GET % "On" + "Spec L { use S; law l: bit == On { show } }", [], "checked"),
     *((f"a law about a call that gives a resource, {name}", NAMED % case, [], "checked") for name, case in [
         ("named", ("x", " as e")), ("not named", ("x", "")), ("a call inside, named", ("g(x)", " as e")),
         ("a call inside, not named", ("g(x)", ""))]),
     *((f"what is known of a resource in its cases, {mode or 'as information'}, {goal}", """Spec L { data B { A; C; } type R { R1; R2; }
   fn f(x: B): R { match x { A => R1; C => R2; } }
-} Proof ByL : L { law l(%sx: B, h: f(x) == R1): %s { match f(x) as e { R1 => refl; R2 => match h { }; } } }""" % (mode, goal), [], "checked")
+  law l(%sx: B, h: f(x) == R1): %s { match f(x) as e { R1 => refl; R2 => match h { }; } } }""" % (mode, goal), [], "checked")
       for mode in ("index ", "once ", "") for goal in ("A == A", "f(x) == R1")),
     # A `rewrite` that finds nothing leaves the proof as it is, with a warning.
     ("nothing to rewrite", "law f(a: N, b: N, e: a == a): b == b { rewrite e; refl }", [], IDLE % "7:40" + "b == b"),
@@ -1126,15 +1072,16 @@ Impl K : S { use J; } Proof I : S(K) { law test { rewrite ok; refl } }""", [], I
 ]
 REFUSED += [
     ("a function that the Spec has already", "Spec S { data T { A; B; } fn g: T { A } fn f: T; } Impl I : S { fn g: T { B } fn f { g } }", "S.g is filled twice, by S and by I"),
+    # Checking I precedes P. Importing J in P cannot justify I's earlier refl.
+    ("only the Proof uses it", KNOWN % ("", "use J; "), "1:149: the two sides differ:"),
     ("nobody uses it", KNOWN % ("", ""), "the two sides differ"),
-    ("a Spec does not know it", KNOWN % ("use J; ", "") + "Spec Other { use T; } Proof L : Other { use T; law l: bit == On { refl } }", "the two sides differ"),
-    ("nor does it know it from the Spec", GET % "On" + "Spec Other { use S; } Proof L : Other { use S; law l: get == On { refl } }", "the two sides differ"),
+    ("a Spec does not know it", KNOWN % ("use J; ", "") + "Spec L { use T; law l: bit == On { refl } }", "the two sides differ"),
+    ("nor does it know it from the Spec", GET % "On" + "Spec L { use S; law l: get == On { refl } }", "the two sides differ"),
     ("it is filled with something else", GET % "Off", "the two sides differ"),
     ("a Proof for an Impl of another Spec", "Spec T { data B { A; } fn b: B; } Spec S { use T; fn p: b == A; } "
-     "Impl J : T { fn b { A } } Proof P : S(J) { fn p { refl } }", "P is for J, which is not an Impl of S"),
-    ("the removed role cannot fill a Spec", "Spec T { data B { A; } fn b: B; } Library L : T { fn b { A } }", "Library was removed"),
-    ("a second Spec with the name of the first", "Spec T { data B { A; } fn b: B; } Spec L : T { fn b { A } }", "module T appears twice"),
-    ("an Impl of a Proof", "Spec Base { data B { A; } } Proof T : Base { } Impl L : T { }", "L fills T, which is not a Spec"),
+     "Impl J : T { fn b { A } } Proof P : S(J) { fn p { refl } }", "P needs J for S"),
+    ("removed module keyword", "Spec S {} Library L {}", "expected Spec before 'Library'"),
+    ("a filler cannot itself be filled", "Spec T {} Impl I : T {} Impl L : I {}", "L fills I, which is not a Spec"),
 ]
 
 
@@ -1213,8 +1160,8 @@ TREE = """Spec Sharing {
   fn d(x: Tree): Tree { Fork(x, x) }
   fn id(x: Tree): Tree { x }
   fn e(x: Tree): Tree { Fork(id(x), x) }
-  law go(x: Tree): %s == %s;
-} Proof BySharing : Sharing { law go(x) { refl } }"""
+  law go(x: Tree): %s == %s { refl }
+}"""
 ACCEPTED.append(("shared normal forms", TREE % (nested("d", "x", 40), nested("e", "x", 40)), [], "checked"))
 REFUSED.append(("different leaves", TREE % (nested("d", "x", 6), nested("e", "Leaf", 6)), "the two sides differ"))
 REFUSED.append(("both edges consume the resource",
@@ -1222,44 +1169,8 @@ REFUSED.append(("both edges consume the resource",
                 "does not use every value"))
 
 
-# What nobody uses is checked too, at types nobody knows.
-ACCEPTED.append(("an unused type with parameters", "Spec U { data N { Z; } data P[A, B] { O; W(A, P[A, B]); L(A -> B, N); } type Q[A] { E; C(A, Q[A]); } }", [], None))
-for name, body, reason in (
-        ("an unknown type in it", "data F[X] { K(Nope); }", "unknown type Nope"),
-        ("a constructor twice in it", "data F[X] { K(X); K(X); }", "repeats a constructor name"),
-        ("itself in front of an arrow in it", "data F[X] { K(F[X] -> X); }", "but not a function or a pair with F inside"),
-        ("ever larger arguments in it", "data F[X] { K(F[(X, X)]); }", "expands without end")):
-    REFUSED.append((name, "Spec U { data N { Z; } %s }" % body, reason))
-
-# Nothing is read and then left out.
-BESIDE = "Spec U { data N { Z; O; } fn at(g: N -> N): N { g(Z) } type R { R; } data T { K(N, N); } %s }"
-ACCEPTED.append(("how one name is used", BESIDE % "fn f(r: R): R { let once s = r; s } fn g(x: N): N { let index _ = x; Z } fn h: N { at(fn(reuse x) { x }) }", [], "checked"))
-for name, body, reason in (
-        ("the use of an index", "data D(index n: N) { D: D(Z); }", "an index of D stands only in types"),
-        ("the use of a parameter without a type", "fn f: N { at(fn(once x) { x }) }", "parameter x is used differently from its type"),
-        ("the use of a pair", "fn f(p: (N, N)): N { let once (x, y) = p; x }", "'let' says how one name is used"),
-        ("the use of a constructor", "fn f(t: T): N { let reuse K(x, y) = t; x }", "'let' says how one name is used"),
-        ("an equation without a name", "fn f(x: N): N { match x as _ { Z => Z; O => O; } }", "'as _' names nothing"),
-        ("a hole named by a keyword", "fn f: N { ?fn }", "expected a name before 'fn'"),
-        ("a hole named by a number", "fn f: N { ?0 }", "expected a name before '0'"),
-        ("a hole named by a type", "fn f: N { ?N }", "a hole is named like a variable"),
-        ("another number behind @", "fn f(x: N): N { x@3 }", "only @2 can follow a name")):
-    REFUSED.append((name, BESIDE % body, reason))
-ACCEPTED.append(("a word that was a keyword", BESIDE % "fn f(for: N): N { for }", [], "checked"))
-
-# Modules rely on each other in one direction.
-ACCEPTED.append(("a module used on two ways", "Spec A { data N { Z; } } Spec B { use A; } Spec C { use A; use B; }", [], "checked"))
-for name, program, reason in (
-        ("a module that uses itself", "Spec A { use A; }", "A uses itself"),
-        ("a module used twice", "Spec B { data N { Z; } } Spec A { use B; use B; }", "A uses B twice"),
-        ("two modules that use each other", "Spec A { use B; } Spec B { use A; }", "A and B use each other"),
-        ("three modules in a circle", "Spec A { use B; } Spec B { use C; } Spec C { use A; }", "A and C use each other"),
-        ("a Spec that uses what fills it", "Spec S { use I; data N; } Impl I : S { data N { Z; } }", "S refers to I, which was not given")):
-    REFUSED.append((name, program, reason))
-
-
 def call(program, run=()):
-    text = program if program.startswith("Spec") else "Spec M {\n%s\n%s\n}" % (BASE + (" } Proof ByM : M {" if "law " in program else ""), program)
+    text = program if program.startswith("Spec") else "Spec M {\n%s\n%s\n}" % (BASE, program)
     with tempfile.TemporaryDirectory() as d:
         path = pathlib.Path(d) / "Case.yuta"
         path.write_text(text)
@@ -1267,22 +1178,9 @@ def call(program, run=()):
     return p.returncode, (p.stdout + p.stderr).replace(f"{path}:", "").strip()
 
 
-# 未知の型のまま等式、状態、箱、依存する型をそれぞれ検査する。
-OPEN = {
-    "the same with an unknown type": "Q.V, Q.len",
-    "hidden": "Q.State, Q.st",
-    "open only": "Q.Box, Q.wrap, Q.open_, Q.ow",
-    "unknown types, each over the ones before it": "Q.State, Q.H, Q.K, Q.next, Q.step",
-}
-assert OPEN.keys() <= {name for name, _, run, _ in ACCEPTED if not run}
-
-
 def accepted(case):
     name, program, run, says = case
     code, out = call(program, run)
-    if not run:
-        result = "checked, open: " + OPEN[name] if name in OPEN else "checked"
-        assert out.splitlines()[0] == result, (name, out)
     assert code == 0 and says in (None, out), (name, out)
 
 

@@ -1,11 +1,41 @@
-import Yuta.Surface.Outside
+import Tests.Host.Fast
+import Yuta.Surface.Closed
+import Yuta.Surface.Choose
 
-/-! The loop itself works with `Data`: constructors by their names. Between that and
+/-! **The outside is a part too, and its interface is one Spec.** A loop has the
+text of `Tool` and of the types in it, and nobody else gives them. A tool is what
+fills `Tool` (`connect`), so it is checked against the types that the loop knows,
+once, when they meet.
+
+The loop itself works with `Data`: constructors by their names. Between that and
 the values of a machine there is one translation, `Machines.put` and `get`. It
 reads the declarations in the loop's own text, and so no place has numbers of
 constructors in it, or names of a tool. -/
 namespace Outside
 open Surface
+
+/-- What the loop declares: what a tool passes and is given, what a tool is, and
+what the outside may do to files. -/
+def texts : List (String × String) := [
+  ("Examples/Word/Word.yuta",include_str "../../Examples/Word/Word.yuta"),
+  ("Examples/Word/Bytes.yuta",include_str "../../Examples/Word/Bytes.yuta"),
+  ("Examples/Outside/System.yuta",include_str "../../Examples/Outside/System.yuta"),
+  ("Examples/Outside/Tool.yuta",include_str "../../Examples/Outside/Tool.yuta"),
+  ("Examples/Outside/World.yuta",include_str "../../Examples/Outside/World.yuta")]
+
+def own : Err (List Spec) := return (← texts.mapM fun (p,t) => parse p t).flatten
+
+/-- A tool with the loop. -/
+structure Connected where
+  own : List Spec
+  tool : List Spec
+  program : Closed build (own ++ tool)
+
+def connect (tool : List Spec) : Err Connected := do
+  let own ← own
+  -- The loop supplies only Specs and Libraries, so its prefix stays in place.
+  let tool := (← Choose.decided (own ++ tool)).drop own.length
+  return ⟨own,tool,← (release (← certify build (own ++ tool))).close⟩
 
 /-- A value of a type that the loop declares. -/
 inductive Data where
@@ -22,7 +52,7 @@ partial def Data.beq : Data → Data → Bool
 instance : BEq Data := ⟨Data.beq⟩
 
 /-- A declaration of the loop, by the name of the type alone. -/
-def declared (own : List Module) (ty : String) : Err (String × DataDecl) :=
+def declared (own : List Spec) (ty : String) : Err (String × DataDecl) :=
   match own.flatMap fun m => m.items.filterMap fun | .data d => if d.name == ty then some (m.name ++ "." ++ ty,d) else none | _ => none with
   | [x] => .ok x
   | _ => .error s!"the loop has no type {ty}"
@@ -42,11 +72,12 @@ structure Machines where
   /-- Of this type, the constructor with this number, with its fields. -/
   intro : String → Nat → List V → Err V
   out : R → Err (Nat × List R)
-  /-- Cached byte constructors. -/
+  /-- Faster ways for bytes in a row, when it has them. -/
   putBytes : Option (ByteArray → Err V) := none
+  getBytes : R → Option ByteArray := fun _ => none
 
 namespace Machines
-variable (m : Machines) (own : List Module)
+variable (m : Machines) (own : List Spec)
 
 def call (f : String) (xs : List m.V) : Err m.V := do xs.foldlM m.apply (← m.fn f)
 
@@ -88,14 +119,15 @@ partial def getByte (v : m.R) : Err UInt8 := do
   let (_,bits) ← m.top own "Byte" v
   return UInt8.ofNat (← bits.foldlM (init := 0) fun n (t,b) => do return 2*n + (if (← m.top own t b).1 == "1" then 1 else 0))
 
-partial def getBytes (v : m.R) (got : ByteArray := .empty) : Err ByteArray := do
+partial def getBytes' (v : m.R) (got : ByteArray := .empty) : Err ByteArray := do
+  if let some b := m.getBytes v then return got ++ b
   match ← m.top own "Bytes" v with
-  | (_,[(_,x),(_,r)]) => getBytes r (got.push (← m.getByte own x))
+  | (_,[(_,x),(_,r)]) => getBytes' r (got.push (← m.getByte own x))
   | _ => return got
 
 partial def get (ty : String) (v : m.R) : Err Data := match ty with
   | "Byte" => .byte <$> m.getByte own v
-  | "Bytes" => .bytes <$> m.getBytes own v
+  | "Bytes" => .bytes <$> m.getBytes' own v
   | _ => do
     let (c,xs) ← m.top own ty v
     return .con c (← xs.mapM fun (t,x) => get t x)
@@ -103,16 +135,16 @@ partial def get (ty : String) (v : m.R) : Err Data := match ty with
 end Machines
 
 /-- The constructors of the loop's types as functions, each checked by the kernel once. -/
-def constructors {all : List Module} (c : Closed build all) (own : List Module) :
+def constructors {all : List Spec} (c : Closed build all) (own : List Spec) :
     Err (List ((String × Nat) × Fed c.world.env.kernel)) := do
   let ds := own.flatMap fun m => m.items.filterMap fun | .data d => some (m.name ++ "." ++ d.name,d) | _ => none
   return (← ds.mapM fun (key,d) => (d.ctors.getD []).zipIdx.mapM fun (k,j) => do
-    let args ← (← fieldTypes k).mapM fun t => do return UK2.Expr.fam (← declared own t).1 []
-    let f := UK2.Expr.intro key j ((List.range args.length).reverse.map .var)
+    let args ← (← fieldTypes k).mapM fun t => do return Yuta.Term.Expr.fam (← declared own t).1 []
+    let f := Yuta.Term.Expr.intro key j ((List.range args.length).reverse.map .var)
     return ((key,j),← c.load (args.foldr (.lam .many (.pass .reuse)) f) (args.foldr (.pi .many (.pass .reuse)) (.fam key [])))).flatten
 
 /-- The machine of `yuta run`, where each application is proved (`Fed.apply`). -/
-def proved {all : List Module} (c : Closed build all) (made : List ((String × Nat) × Fed c.world.env.kernel)) : Machines where
+def proved {all : List Spec} (c : Closed build all) (made : List ((String × Nat) × Fed c.world.env.kernel)) : Machines where
   V := Fed c.world.env.kernel
   R := Machine.Value
   look := (·.value)
@@ -125,5 +157,27 @@ def proved {all : List Module} (c : Closed build all) (made : List ((String × N
   out
     | .node _ j xs => .ok (j,xs)
     | _ => .error "not a constructor"
+
+/-- The machine with words and arrays (UK-H48), which has no proof yet, and what it has loaded. -/
+def fast {all : List Spec} (c : Closed build all) (s : Fast.Shapes) (m : Fast.Tables) (es : Array Fast.Entry) : Machines where
+  V := Fast.Value
+  R := Fast.Value
+  look := id
+  apply := Fast.enter m Yuta.Term.limit
+  fn key := do
+    let some e := c.world.fns.lookup key | throw s!"no function {key}"
+    let .done f := e.state | throw s!"{key} is not finished"
+    -- The newest is the first.
+    let some e := (c.world.env.kernel.level.get? f.key).bind fun i => es[es.size-1-i]? | throw s!"{key} has no entry"
+    return e.value
+  intro key j xs := do
+    let k := match c.world.env.kernel.entry (.fam key []) with | .fam n _ => n | _ => key
+    let some t := s.findIdx? (·.name == k) | throw s!"no type {key}"
+    return m.intro t j xs
+  out v := match m.out v with | some r => .ok r | none => .error "not a constructor"
+  putBytes := (s.findIdx? (·.kind matches .list ..)).map fun t b => .ok (.piece t b 0)
+  getBytes
+    | .piece _ b i => some (b.extract i b.size)
+    | _ => none
 
 end Outside

@@ -21,9 +21,5 @@ Spec LinearMerge {
     match xs { E => fn(ys) { ys }; C(x, r) => fn(ys) { inner(ys, Merge(x, merge(r))) }; }
   }
   fn run(xs: L, ys: L): L { merge(xs, ys) }
-  law sorted: run(C(0,C(2,E)), C(1,E)) == C(0,C(1,C(2,E)));
-}
-
-Proof LinearMergeLaws : LinearMerge {
   law sorted: run(C(0,C(2,E)), C(1,E)) == C(0,C(1,C(2,E))) { refl }
 }

@@ -27,11 +27,6 @@ Spec Talk {
   }
 
   // What is left after a question and its reply is what the program says.
-  law asks[Q, A, R](q: Q, k: A -> Talk[Q, A, R]): turn(ask(q, k)) == Next(q);
-  law goes_on[Q, A, R](q: Q, k: A -> Talk[Q, A, R], a: A, h: Replies[A]): after(hear(ask(q, k), a), h) == after(k(a), h);
-}
-
-Proof TalkLaws : Talk {
   law asks[Q, A, R](q: Q, k: A -> Talk[Q, A, R]): turn(ask(q, k)) == Next(q) { refl }
   law goes_on[Q, A, R](q: Q, k: A -> Talk[Q, A, R], a: A, h: Replies[A]): after(hear(ask(q, k), a), h) == after(k(a), h) { refl }
 }

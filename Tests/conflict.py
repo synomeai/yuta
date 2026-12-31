@@ -86,16 +86,12 @@ def case(job):
     if got:
         assert code == 1, (name, out)
         # The proof that was printed passes as a file.
-        proof = out[out.index("Spec Refutation"):]
+        proof = out[out.index("Spec "):]
         again = yuta("$0", "$1", texts=[text, proof])[1]
         assert again.startswith("checked, open:"), (name, again)
         # None of these laws can be left out.
         for l in got:
-            reduced = laws_out(text, [l])
-            status, rest = yuta("fill", "$0", texts=[reduced])
-            if (name, l) in {("Loans", "lends"), ("evidence", "allowed"), ("evidence", "busy")}:
-                assert status == 0 and "Impl " in rest and "Proof " in rest, (name, l, rest)
-                assert yuta("$0", "$1", texts=[reduced, rest]) == (0, "checked")
+            rest = yuta("fill", "$0", texts=[laws_out(text, [l])])[1]
             assert not blamed(rest) or not blamed(rest) <= got, (name, l, rest)
     # Without `fill` it is a warning: the Spec is accepted either way.
     code, out = yuta("$0", texts=[text])
@@ -103,12 +99,6 @@ def case(job):
     assert code == 0 and bool(quick) == ("\nwarning: contradiction" in out), (name, out)
     assert not quick or got, (name, "quick")
     return kind, name, got, bool(quick)
-
-
-def check_example(job):
-    _, name, text, _ = job
-    dependencies = {"Array": [HERE / "Word/Word.yuta"]}
-    return yuta(*dependencies.get(name, []), "$0", texts=[text])[1]
 
 
 def main():
@@ -128,7 +118,7 @@ def main():
     with ThreadPoolExecutor(4) as pool:
         rows = list(pool.map(case, fast))
         # The Specs of the examples are met by their parts, so nothing may be said.
-        for (_, name, _, _), out in zip(jobs[len(fast):], pool.map(check_example, jobs[len(fast):])):
+        for (_, name, _, _), out in zip(jobs[len(fast):], pool.map(lambda j: yuta("$0", texts=[j[2]])[1], jobs[len(fast):])):
             assert out.startswith("checked, open:") and not blamed(out), (name, out)
     if "-v" in sys.argv:
         for kind, name, got, quick in rows:

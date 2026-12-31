@@ -1,14 +1,15 @@
-import Yuta.Kernel.UK2.Moving
+import Yuta.Kernel.ContextMovement
+import Yuta.Kernel.Support
 import Yuta.Surface.Parse
-import Yuta.Kernel.OneContext.Erase
+import Yuta.Kernel.Erase
 import Yuta.Surface.Kernel
-import Yuta.Kernel.UK2.Check
-import Yuta.Kernel.UK3.Weaving
+import Yuta.Kernel.Environment
+import Yuta.Kernel.Weaving
 
 /-! Names in scope and the kernel declarations made so far. Everything here
 produces kernel terms; nothing here decides whether a term is accepted. -/
 namespace Surface
-open UK2 UK2.Expr
+open Yuta.Term Yuta.Term.Expr
 open YutaUsage (Mode Calls)
 
 /-- The name in the source, without its module and its type arguments. -/
@@ -68,9 +69,6 @@ structure FnEntry where
   scope : List String
   tps : List (String × TRef) := []
   state : State := .pending
-  /-- Keep the source with its references. Recovery may replace the declaration. -/
-  source : (d : FnDecl) × Thunk {xs : List String // xs = (Item.fn d).refs} :=
-    ⟨decl,Thunk.mk fun _ => ⟨_,rfl⟩⟩
   deriving Inhabited
 
 /-- A known function as conversion sees it. `small` lists, for each parameter,
@@ -92,6 +90,8 @@ inductive Refusal where
   | needsItself (f : String)
   /-- The kernel does not take the declaration `f`. -/
   | kernel (f : String) (why : Reason)
+  /-- `f` fills a law that functions may use, and does not count its uses. -/
+  | uncounted (f : String)
   /-- The kernel does not take the type of `what`, which has no body yet. -/
   | untyped (what : String) (why : Reason)
   /-- The declaration `f` of a part, with what fills its holes in their places. -/
@@ -116,6 +116,7 @@ def Refusal.show : Refusal → String
   | .kernel f why => refused f why
   | .untyped what why => s!"the type of {what} does not hold together here: {why.show.take 400}"
   | .unfit f why => s!"{f} does not fit what fills its holes: {refused f why}"
+  | .uncounted f => s!"{f} fills a law that functions may use, so its proof must count every use; {miscounted f}"
   | .at_ p r => s!"{p.show}: {r.show}"
   | .filling what r => s!"what fills {what} does not work at these types: {r.show}"
 
@@ -130,7 +131,7 @@ def core : Refusal → Refusal
 def noResult (r : Refusal) : Bool := r.core matches .notSmaller .. | .needsItself _
 
 /-- Values are not used as declared. -/
-def usage (r : Refusal) : Bool := r.core matches .kernel _ .usage
+def usage (r : Refusal) : Bool := r.core matches .kernel _ .usage | .uncounted _
 
 end Refusal
 
@@ -234,7 +235,7 @@ structure Renaming where
   sorts : Std.HashMap String (List Expr) := {}
 
 def Renaming.name (n : Renaming) (k : String) : String := (n.consts.get? k).getD (n.fams.getD k k)
-private def Renaming.map (n : Renaming) : UK3.SigMap := ⟨fun k => n.fams.getD k k,fun k => .global (n.consts.getD k k)⟩
+private def Renaming.map (n : Renaming) : Yuta.Metatheory.SigMap := ⟨fun k => n.fams.getD k k,fun k => .global (n.consts.getD k k)⟩
 
 private def Renaming.sorted (n : Renaming) (t : Expr) : Expr := if n.sorts.isEmpty then t else go t
 where go : Expr → Expr
@@ -250,7 +251,6 @@ where go : Expr → Expr
   | t => t
 
 def Renaming.act (n : Renaming) (t : Expr) : Expr := n.map.act (n.sorted t)
-
 private def Renaming.moved (n : Renaming) (t : Expr) : Expr :=
   let x := n.sorted t
   if Shared.large x then n.map.act x
@@ -283,7 +283,7 @@ inductive Recovery where
   | stop
   /-- The step is left out as a hole, and the rest is read. -/
   | go
-  /-- The same, also for a term that `UK2.infer` refuses in these words. The
+  /-- The same, also for a term that `Yuta.Term.infer` refuses in these words. The
   kernel has no other way to say why. -/
   | probe (why : String)
   /-- The kernel has refused the declaration, and is not asked about a proof again. -/
@@ -304,119 +304,62 @@ structure LambdaHint where
 def LambdaHint.rename (h : LambdaHint) (n : Renaming) : LambdaHint :=
   {h with owner := n.name h.owner, term := n.map.act h.term, type := n.map.act h.type}
 
-def FnEntry.sourceOnly (e : FnEntry) : FnEntry := {e with state := .pending}
+/-- A generic premise is checked in its own scope. Only a substitution
+extends the running context. The last two parameters are empty during
+source replay. An editing session instantiates them with certified results. -/
+inductive DerivationStep (α : Type) (check : Type := Empty) (chain : Type := Empty) where
+  | generic (scope : List String) (src : α)
+  | subst (target : Option String) (input : List Spec) (src : α) (names : Renaming)
+  | checked (judgment : check)
+  | composed (judgment : chain)
 
-namespace Names
-open Std
-abbrev Counts := HashMap String Nat
+namespace DerivationStep
+variable {α : Type}
 
-def countsFrom (cap : Nat) : List String → Counts
-  | [] => HashMap.emptyWithCapacity cap
-  | x::xs =>
-    (countsFrom cap xs).alter x fun n => some (n.getD 0 + 1)
+def source : DerivationStep α → α
+  | .generic _ w | .subst _ _ w _ => w
+  | .checked e | .composed e => nomatch e
 
-def counts (xs : List String) := countsFrom xs.length xs
+def generic? : DerivationStep α → Option (List String × α)
+  | .generic scope w => some (scope,w)
+  | _ => none
 
-def references (fillers : List (String × String)) (owner : String)
-    (lookup : String → Option FnEntry) (has : String → Bool) (refs : FnEntry → List String) (k : String) :=
-  let spec := (fillers.find? (·.2 == owner)).map (·.1)
-  let ours := fun m => m == owner || spec.any fun s => fillers.contains (s,m)
-  match lookup k with
-  | some e => (refs e).filterMap fun x => do
-    let (k,f) ← e.scope.findSome? fun m =>
-      let k := m ++ "." ++ bare m x
-      (lookup k).map (k,·)
-    let m := (k.splitOn ".").head!
-    if f.decl.body.isSome then if ours m then some k else none else
-      guard (some m == spec)
-      fillers.findSome? fun (h,by_) =>
-        let k := by_ ++ "." ++ f.decl.name
-        if h == m && has k then some k else none
-  | none => []
+def substitution? : DerivationStep α → Option ((Option String × List Spec × α) × Renaming)
+  | .subst target ms w names => some ((target,ms,w),names)
+  | _ => none
 
-/-- Ignore ownership. A reference to a hole can go to any implementation
-whose key ends in the declared name. -/
-def possible (get : String → Option FnEntry) (keys : List String) (k : String) :=
-  match get k with
-  | none => []
-  | some e => (Item.fn e.decl).refs.flatMap fun x =>
-    match e.scope.findSome? (fun m =>
-      let a := m ++ "." ++ bare m x
-      (get a).map (a,·)) with
-    | none => []
-    | some (a,f) => if f.decl.body.isSome then [a] else
-        keys.filter fun y => ("." ++ f.decl.name).toList.isSuffixOf y.toList
+variable {C P : Type}
 
-/-- Guess a postorder, then tie the intervals crossed by back edges.
-The result is used only after checking every edge. -/
-private def visit (next : String → List String) : Nat → Counts × List String → String → Counts × List String
-  | 0, s, _ => s
-  | n+1, (seen,order), x =>
-    if seen.contains x then (seen,order) else
-    let (seen,order) := (next x).foldl (visit next n) (seen.insert x 0,order)
-    (seen,x::order)
+def embed : DerivationStep α → DerivationStep α C P
+  | .generic scope w => .generic scope w
+  | .subst target ms w names => .subst target ms w names
+  | .checked e | .composed e => nomatch e
 
-private def ranks (next : String → List String) (keys : List String) : Counts := Id.run do
-  let mut pos : Counts := {}
-  let sorted := (keys.foldl (visit next keys.length) ({},[])).2.reverse
-  for x in sorted do pos := pos.insert x pos.size
-  let mut stop := 0
-  let mut start := 0
-  let mut rank : Counts := {}
-  for x in sorted do
-    let i := pos.getD x 0
-    if stop < i then start := i
-    for y in next x do stop := max stop (pos.getD y 0)
-    rank := rank.insert x start
-  return rank
+def premise? : DerivationStep α C P → Option (DerivationStep α)
+  | .generic scope w => some (.generic scope w)
+  | .subst target ms w names => some (.subst target ms w names)
+  | _ => none
 
-def ordered (get : String → Option FnEntry) (keys : List String) : Option Counts := do
-  -- Type instances are appended between calls, without a source index.
-  guard (!(keys.getLast?.any (·.endsWith "]")))
-  let rows := keys.map fun x => (x,possible get keys x)
-  let check := fun (rank : Counts) => rows.all fun (x,ys) =>
-    ys.all fun y => rank.getD y 0 ≤ rank.getD x 0
-  let first := keys.foldl (fun (t : Counts) x => t.insert x t.size) {}
-  if check first then return first
-  let edges := rows.foldl (fun (t : HashMap String (List String)) (x,ys) => t.insert x ys) {}
-  let rank := ranks (edges.getD · []) keys
-  guard (check rank)
-  return rank
+@[simp] theorem premise_embed (s : DerivationStep α) :
+    (embed (C := C) (P := P) s).premise? = some s := by
+  cases s with
+  | generic | subst => rfl
+  | checked e | composed e => cases e
 
-theorem ordered_le {get keys rank} (h : ordered get keys = some rank) :
-    ∀ x ∈ keys, ∀ y ∈ possible get keys x, rank.getD y 0 ≤ rank.getD x 0 := by
-  unfold ordered at h
-  simp [guard] at h
-  split at h <;> simp [failure] at h
-  split at h
-  · cases h; assumption
-  split at h <;> simp at h
-  subst rank
-  assumption
-
-end Names
-
-/-- A lookup hint can only select between provably equal answers. -/
-def IndexHint := Quot (fun _ _ : Bool => True)
-
-def sourceIndex (get : String → Option FnEntry) (keys : Thunk (List String)) (indexed := false) :=
-  (get,Thunk.mk fun _ => (keys.get.length,Names.counts keys.get),
-   Thunk.mk fun _ => Names.ordered get keys.get, (Quot.mk _ indexed : IndexHint))
-
-def sources (xs : List (String × FnEntry)) :=
-  sourceIndex (fun k => (xs.lookup k).map FnEntry.sourceOnly) (Thunk.mk fun _ => xs.map Prod.fst)
+end DerivationStep
 
 structure World where
+  /-- Successful global substitutions during elaboration, by owning declaration.
+  A read is not by itself evidence that a body is indispensable. -/
+  unfolds : Std.HashMap String (List String) := {}
   hints : List LambdaHint := []
+  /-- During elaboration all holes, after construction only undischarged
+  obligations. Open assumptions remain in the kernel context. -/
   holes : List Hole := []
   env : Env := {}
   types : List (String × DataDecl × List String) := []
-  /-- General instances reuse the same declarations across calls to the elaborator. -/
-  typeBy : {get // get = fun k : String => types.find? (·.1 == k)} := ⟨_,rfl⟩
   insts : List Inst := []
   fns : List (String × FnEntry) := []
-  /-- Function references are independent of the current checking state. -/
-  bySource : {get // get = sources fns} := ⟨_,rfl⟩
   /-- Which module fills the holes of a given module. -/
   fillers : List (String × String) := []
   /-- Whether a missing filler leaves an unknown instead of an error. -/
@@ -424,7 +367,7 @@ structure World where
   /-- Bodies used by conversion, with earlier functions expanded. -/
   defs : List (String × Expr) := []
   /-- Normal bodies under their parameters, used only to print terms. -/
-  shapes : Thunk (List Shape) := .pure []
+  shapes : List Shape := []
   equalities : List (Expr × String) := []
   /-- When printing for these modules, types they cannot open stay closed. -/
   readers : Option (List String) := none
@@ -445,45 +388,24 @@ structure World where
   rest : Option World := none
   made : Std.HashMap String Made := {}
   taken : Renaming := {}
-  /-- 今の宣言の型や本体を読む途中で具体化した関数。 -/
-  calls : List String := []
-  /-- 計算後の項から消えても、原文の再読には同じ具体化が要る。 -/
-  readDeps : Std.HashMap String (List String) := {}
   /-- The short forms, by where they are written. -/
   shorts : Std.HashMap Pos Short := {}
   /-- For each `rewrite`, by where it is written, a goal that it left as it was.
   One text can be read for several cases or types, so there is none once it has
   changed a goal. -/
   rewrites : Std.HashMap Pos (Option String) := {}
+  /-- Premises in replay order. Execution uses only the resulting context. -/
+  history : List (DerivationStep World) := []
   deriving Inhabited
 
-/-- Reading a signature does not depend on the state of its body. -/
-def World.sourceDecl (w : World) (k : String) := (w.fns.lookup k).map FnEntry.decl
+/-- Ordered projections for statements about just one kind of premise. -/
+def World.substitutions (w : World) := w.history.filterMap DerivationStep.substitution?
+def World.generics (w : World) := w.history.filterMap DerivationStep.generic?
 
-private def World.indexedDecl (w : World) (k : String) :=
-  (w.bySource.val.1 k).map FnEntry.decl
+/-- Release the replay evidence before execution or further substitution. -/
+def World.core (w : World) : World := {w with history := []}
 
-@[csimp] theorem World.sourceDecl_eq : @World.sourceDecl = @World.indexedDecl := by
-  funext w k
-  simp only [sourceDecl,indexedDecl,w.bySource.property,sources,sourceIndex]
-  cases w.fns.lookup k <;> rfl
-
-def World.firstDecl (w : World) (ms : List String) (x : String) :=
-  (ms.findSome? fun m => w.fns.lookup (m ++ "." ++ bare m x)).map FnEntry.decl
-
-private def World.indexedFirst (w : World) (ms : List String) (x : String) :=
-  ms.findSome? fun m => w.sourceDecl (m ++ "." ++ bare m x)
-
-@[csimp] theorem World.firstDecl_eq : @World.firstDecl = @World.indexedFirst := by
-  funext w ms x
-  exact List.map_findSome? ..
-
-theorem World.sameTypes (w : World) (xs) (f : {get // get = fun k : String =>
-    List.find? (·.1 == k) (xs : List (String × DataDecl × List String))}) (e : xs = w.types) :
-    {w with types := xs, typeBy := f} = w := by
-  subst xs
-  rw [show f = w.typeBy from Subtype.ext (f.property.trans w.typeBy.property.symm)]
-  cases w; rfl
+@[simp] theorem World.core_idem (w : World) : w.core.core = w.core := rfl
 
 /-- What a reading of the `rewrite` at `p` did. -/
 def World.rewrote (w : World) (p : Pos) (idle : Option String) : World :=
@@ -491,6 +413,8 @@ def World.rewrote (w : World) (p : Pos) (idle : Option String) : World :=
 
 /-- Take over what `v` found out about places in the source. -/
 def World.learn (w v : World) : World :=
+  let w := v.unfolds.fold (fun (w : World) k ks =>
+    {w with unfolds := w.unfolds.insert k ((w.unfolds.getD k [] ++ ks).eraseDups)}) w
   v.rewrites.fold World.rewrote {w with shorts := v.shorts.fold (·.insert) w.shorts}
 
 abbrev M := StateT World (Except Refusal)
@@ -519,24 +443,6 @@ def attempt (x : M α) : M (Except Refusal α) := do
 
 def trial (x : M α) : M (Option α) := return (← attempt x).toOption
 
-section
-
-/-- Expanded forwarding calls pass the first value straight through.
-Both the lambda and its argument need one step of fuel. -/
-private def forward : Nat → List Val → Expr → E Val
-  | n+2,x::g,.app (.lam _ _ _ t) (.var 0) => forward (n+1) (x::x::g) t
-  | n,g,t => Val.eval n g t
-
-theorem forward_eq : @Val.eval = @forward := by
-  funext n g t
-  induction n, g, t using forward.induct with
-  | case1 n x g k m a t ih =>
-    rw [forward,← ih]
-    rfl
-  | case2 => rw [forward] <;> assumption
-
-attribute [local csimp] forward_eq
-
 /-- The normal form, written out in at most as many steps as the state allows.
 Evaluation shares what it finds; writing the result out does not. -/
 def readBriefly : Nat → Nat → Val → StateT Nat E Expr
@@ -544,41 +450,31 @@ def readBriefly : Nat → Nat → Val → StateT Nat E Expr
   | n+1,d,v => do
     if (← get) == 0 then throw "too large"
     modify (· - 1)
-    Val.readLayer (fun g t => (Val.eval limit g t : E Val)) (readBriefly n) List.mapM List.mapM d v
+    Val.readLayer (fun g t => (Val.eval limit g t : E Val)) (readBriefly n) d v
 
 /-- The normal form, unless it is large. -/
 def brief (t : Expr) : Option Expr :=
   let read : StateT Nat E Expr := do readBriefly limit 0 (← (Val.eval limit [] t : E Val))
   (read.run 20000).toOption.map Prod.fst
 
-end
-
-/-- Short names for printing. Keep the same readback budget even when
-the result is first requested after more declarations have been added. -/
-def Shape.add (key : String) (arity : Nat) (whole ty : Expr)
-    (families : List (String × Bool × Family)) (rest : List Shape) : List Shape :=
-  match (brief whole).bind (strip arity) with
-  | none | some (.var _) | some (.intro ..) => rest
-  | some t => ⟨key,arity,t,small ty⟩ :: rest
-where
-  strip : Nat → Expr → Option Expr
-    | 0,t => some t
-    | n+1,.lam _ _ _ t => strip n t
-    | _,_ => none
-  small : Expr → List (List Expr)
-    | .pi _ _ (.fam k []) t => ((families.lookup k).elim [] fun (_,f) =>
-        f.rows.zipIdx.filterMap fun (r,j) => if r.fields.isEmpty then some (.intro k j []) else none) :: small t
-    | .pi _ _ _ t => [] :: small t
-    | _ => []
-
-def Shape.delay (key : String) (arity : Nat) (whole ty : Expr)
-    (families : List (String × Bool × Family)) (rest : Thunk (List Shape)) :=
-  Thunk.mk fun _ => add key arity whole ty families rest.get
-
-theorem Shape.delay_eq (k n t a fs r) :
-    (delay k n t a fs r).get = add k n t a fs r.get := rfl
-
 def full (t : Expr) : M Expr := return expand (← get).defs t
+
+/-- expand substitutes already expanded definitions in one pass. Log the
+names actually found in the same table, not every free name. -/
+def expansionReads (defs : List (String × Expr)) (t : Expr) :=
+  (namesIn t []).filter fun k => (defs.lookup k).isSome
+
+theorem expansionReads_iff (defs : List (String × Expr)) (t : Expr) (k : String) :
+    k ∈ expansionReads defs t ↔ k ∈ namesIn t [] ∧ ∃ b, defs.lookup k = some b := by
+  simp [expansionReads,Option.isSome_iff_exists]
+
+def expandFor (owner : String) (t : Expr) : M Expr := do
+  let w ← get
+  let reads := expansionReads w.defs t
+  unless owner.isEmpty || reads.isEmpty do
+    set {w with unfolds := w.unfolds.insert owner ((w.unfolds.getD owner [] ++ reads).eraseDups)}
+  return expand w.defs t
+
 
 def isEq (k : String) : Bool := k.startsWith "="
 
@@ -591,18 +487,7 @@ def anyVar (p : Nat → Bool) (t : Expr) : Bool :=
 def uses (i : Nat) : Expr → Bool := anyVar (· == i)
 
 /-- The free variables of a term, as the bits of a number. -/
-def free : Expr → Nat
-  | .var i => 1 <<< i
-  | .univ _ | .global _ => 0
-  | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t => free a ||| free t >>> 1
-  | .app f x => free f ||| free x
-  | .pack a x y => free a ||| free x ||| free y
-  | .split x m b => free x ||| free m >>> 1 ||| free b >>> 2
-  | .fam _ xs | .intro _ _ xs => all xs
-  | .elim _ _ m bs x => free m ||| all bs ||| free x
-where all : List Expr → Nat
-  | [] => 0
-  | x::xs => free x ||| all xs
+abbrev free := Yuta.Metatheory.footprint
 
 /-- A cheap test that two terms may be equal, before comparing them whole. -/
 def sameHead : Expr → Expr → Bool
@@ -634,38 +519,6 @@ def replaceAll (x y : Expr) (d : Nat) : List Expr → List Expr
   | [] => []
   | e::es => replace x y d e::replaceAll x y d es
 end
-
-/-- Replacing a variable is a variable map with one lifted image. -/
-private def imageAt (i : Nat) (y : Expr) (d j : Nat) : Expr :=
-  if j == i then lift d y else .var (j+d)
-
-private theorem replace_var (i : Nat) (y : Expr) (d : Nat) (e : Expr) :
-    replace (.var i) y d e = mapVars (imageAt i y) d e := by
-  induction e using Expr.rec (motive_2 := fun es => ∀ d,
-      replaceAll (.var i) y d es = es.map (mapVars (imageAt i y) d)) generalizing d with
-  | var j =>
-    have h : lift d (.var i) = .var (i+d) := by simp [lift, mapVars]
-    simp only [replace, sameHead, h, Bool.true_and, beq_iff_eq, Expr.var.injEq, mapVars, imageAt]
-    by_cases hj : j < d
-    · simp [hj, show j ≠ i+d by omega]
-    · simp [hj, Nat.sub_add_cancel (by omega : d ≤ j), show j-d = i ↔ j = i+d by omega]
-  | _ => simp only [replace, replaceAll, sameHead, Bool.false_and, Bool.false_eq_true,
-      ↓reduceIte, mapVars, List.map_nil, List.map_cons, *]
-
-/-- Keep unchanged subtrees and use the shared traversal on large inputs. -/
-def replaceFast (x y : Expr) (d : Nat) (e : Expr) : Expr :=
-  match x with
-  | .var i =>
-    -- With an empty index range this only tests the size. Avoid the
-    -- callback and intermediate options on small, usually unshared terms.
-    if Param.IdleTest.fastVisit 0 0 34 e == 1 then Shared.varsFast (imageAt i y) d e
-    else replace x y d e
-  | _ => replace x y d e
-
-@[csimp] theorem replace_eq : @replace = @replaceFast := by
-  funext x y d e
-  cases x <;> try rfl
-  simp only [replaceFast, replace_var, Shared.vars_eq, Shared.varsFast_eq, ite_self]
 
 partial def namesFamily (k : String) : Expr → Bool
   | .fam i xs | .intro i _ xs => i == k || xs.any (namesFamily k)
@@ -729,7 +582,7 @@ def World.instOf (w : World) (k : String) (ix : List Expr) : Option Inst :=
 
 /-- Whether the types that share a family are told apart by their first index:
 a constructor of one of them never builds another. -/
-def World.sorted (w : World) : Bool := w.insts.all fun i => match UK2.family w.env i.family with
+def World.sorted (w : World) : Bool := w.insts.all fun i => match Yuta.Term.family w.env i.family with
   | .error _ => true
   | .ok f => f.rows.zipIdx.all fun (row,j) => i.ctors.any (·.2 == j) || (i.sort.zip row.result).any fun
     | (.intro _ a [],.intro _ b []) => a != b
@@ -842,7 +695,7 @@ partial def World.print (w : World) (names : List String) (t : Expr) (marks := f
     | _,some i => number i
     | _,_ => w.ctorName k j ++ args (xs.map go)
   | _ =>
-    let folded := w.shapes.get.findSome? fun f => do
+    let folded := w.shapes.findSome? fun f => do
       return say f.key ++ args ((← f.solve t).map go)
     folded.getD <| match t with
       | .pi k m a b => s!"{if k == .once then "type " else ""}({if marks then usageWord m ++ " " else ""}{fresh}: {go a}) -> {under b}"
@@ -1016,12 +869,40 @@ partial def unsettled (w : World) : Expr → Bool
   | .elim _ _ m bs x => (m::x::bs).any (unsettled w)
   | _ => false
 
+/-- The type of a term that has one, read off its shape. Nothing is checked
+here: the kernel does that, once, when the declaration is finished. `unfold` puts
+the definitions in their places. -/
+partial def readType (d : Yuta.Term.Env) (unfold : Expr → M Expr) (g : Ctx) (t : Expr) : M Expr := do
+  let read := fun g t => do normal (← unfold (← readType d unfold g t))
+  match t with
+  | .var i => match g[i]? with
+    | some b => return lift (i+1) b.ty
+    | none => throw (.said "unbound index")
+  | .global k => match d.globals.find? (·.name == k) with
+    | some e => return e.binding.ty
+    | none => throw (.said "unknown global")
+  | .univ l => return .univ (l+1)
+  | .pi _ b a e | .sigma b _ a e => return .univ (max (← sortLevel (← read g a)) (← sortLevel (← read (⟨b,a⟩::g) e)))
+  | .lam k b a e => return .pi k b a (← readType d unfold (⟨b,a⟩::g) e)
+  | .app f x => do
+    let .pi _ _ _ e ← read g f | throw (.said "expected pi")
+    return subst [x] e
+  | .pack s _ _ => return s
+  | .split x m _ => return subst [x] m
+  | .fam .. => return .univ 0
+  | .intro k j xs => do
+    let some row := (← family d k).rows[j]? | throw (.said "invalid constructor")
+    return .fam k (row.result.map (subst xs.reverse))
+  | .elim _ _ m _ x => do
+    let .fam _ ix ← read g x | throw (.said "expected family")
+    return apps m (ix ++ [x])
+
 def typeOf (s : Scope) (t : Expr) : M Expr := do
   let w ← get
-  normal (← full (← readType w.env (expand w.defs) s.ctx t))
+  normal (← expandFor s.owner (← readType w.env (expandFor s.owner) s.ctx t))
 
 /-- Whether a term names a constant with property `p`. -/
-def anyGlobal : (String → Bool) → Expr → Bool := UK3.mentions
+def anyGlobal : (String → Bool) → Expr → Bool := Yuta.Metatheory.mentions
 
 /-- Laws that only other laws may use. Their mode is `index`: nothing counted
 the uses in their proofs, or in the proof that will fill the hole. -/
@@ -1039,9 +920,9 @@ def World.silent (w : World) : Expr → Bool
 so it would answer otherwise with another proof. A type in it may name any law:
 nothing computes with it. -/
 def World.telling (w : World) (what : String) (t : Expr) : Option String :=
-  let t := OneContext.Many.erase t
+  let t := Yuta.Admission.Many.erase t
   let found := w.env.globals.find? fun g =>
     (w.fns.lookup (g.name.splitOn "[").head!).any (·.decl.law) && anyGlobal (· == g.name) t && !w.silent g.binding.ty
-  found.map fun g => s!"{what} uses the law {short g.name}, which gives a value. For a fact needed by a function, write {short g.name} with fn to use what it gives"
+  found.map fun g => s!"{what} uses the law {short g.name}, which gives a value: another proof could give another one. Only an equation can be used from a law; write {short g.name} with fn to use what it gives"
 
 end Surface

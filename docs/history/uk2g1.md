@@ -6,7 +6,7 @@
 
 関数の仮引数、Σ の二成分、帰納型の各欄、帰納仮説の検査で、型と使用条件の組を共有できた。対象は [UK2 の試作核](uk2.md)。関数自身の呼出可能回数、子に再帰するかの選択、型の共有可能性の証拠は別の情報として残る。
 
-[Binder.lean](../../Yuta/Kernel/UK2/Binder.lean) では、先行する束縛を参照できる型 A とモード b を Binder に持たせる。利用側の引数列は宣言順、局所文脈は新しい変数が先頭になる。関数適用、対の導入、構築子の導入は同じ checkArgsFrom で次の処理を行う。
+[Binder.lean](../../Yuta/Kernel/Binder.lean) では、先行する束縛を参照できる型 A とモード b を Binder に持たせる。利用側の引数列は宣言順、局所文脈は新しい変数が先頭になる。関数適用、対の導入、構築子の導入は同じ checkArgsFrom で次の処理を行う。
 
 1. 先行引数を現在の欄の型へ代入する。
 2. 引数の型を照合する。index でも型検査は省かない。
@@ -20,7 +20,7 @@
 | reuse | 0 回以上 | 0 回以上 |
 | ghostReuse | 0 回以上 | なし |
 
-[Check.lean](../../Yuta/Kernel/UK2/Check.lean) の branchScope は各枝の局所文脈、元の欄の参照、枝に渡す参照、再帰する欄のモードをまとめて生成する。Bridge.lean(`research/UK2/Bridge.lean`) もこの結果を使う。元の子は、何度でも使えるものならそのまま、そうでなければ index として保持し([UK-H28](../kernel/kept-parts.md))、帰納仮説は子のモードを継承する。後続の型や結果添字への代入には元の子を使う。
+[Check.lean](../../Yuta/Kernel/Environment.lean) の branchScope は各枝の局所文脈、元の欄の参照、枝に渡す参照、再帰する欄のモードをまとめて生成する。Bridge.lean(`research/UK2/Bridge.lean`) もこの結果を使う。元の子は、何度でも使えるものならそのまま、そうでなければ index として保持し([UK-H28](../kernel/kept-parts.md))、帰納仮説は子のモードを継承する。後続の型や結果添字への代入には元の子を使う。
 
 ## 一律に再帰回数を数えると何が壊れるか
 
@@ -31,8 +31,8 @@
 | keepDemand | 再帰した子を残しても追加の消費はなく、結果は子の使用条件を引き継ぐ。UK-H28 で、常に index にする規則の `descentDemand` から置き換えた |
 | erasedNoRuntime、noRuntimeFrom | 実行に残らない束縛だけの任意長の引数列では、検査成功時の実行時需要が全変数でゼロになる |
 | linearDescent | 線形な再帰だけなら、二つの成分とも従来の再帰数に一致する |
-| [CheckerTermMixed.lean](../../research/CheckerTermMixed.lean) | 同一変数の需要を 5 モード × 3 経路で比較。依存する 5 欄の混在、線形・消去・添字の再帰、誤った共有・捕捉・消去値の利用を検査 |
-| [CheckerTermTests.lean](../../research/CheckerTermTests.lean) | 既存 63 か所の再検査と従来の拒否試験が通過 |
+| [MixedUsageTests.lean](../../research/MixedUsageTests.lean) | 同一変数の需要を 5 モード × 3 経路で比較。依存する 5 欄の混在、線形・消去・添字の再帰、誤った共有・捕捉・消去値の利用を検査 |
+| [TermTests.lean](../../research/TermTests.lean) | 既存 63 か所の再検査と従来の拒否試験が通過 |
 
 ## 残る境界
 

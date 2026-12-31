@@ -1,0 +1,716 @@
+diff --git a/research/CommonIR/Backward.yuta b/research/CommonIR/Backward.yuta
+new file mode 100644
+--- /dev/null
++++ b/research/CommonIR/Backward.yuta
+@@ -0,0 +1,6 @@
++Impl Backward : Palette {
++  fn rotate(t) { match t { Red => Blue; Green => Red; Blue => Green; } }
++}
++Proof BackwardProof : Palette(Backward) {
++  law cycle(t) { match t { Red => refl; Green => refl; Blue => refl; } }
++}
+diff --git a/research/CommonIR/Bench.lean b/research/CommonIR/Bench.lean
+new file mode 100644
+--- /dev/null
++++ b/research/CommonIR/Bench.lean
+@@ -0,0 +1,45 @@
++import Checkpoint
++open Surface CommonIR
++
++private def loadSource (dir key : String) : IO (List Module) := do
++  IO.ofExcept (parse key (← IO.FS.readFile (dir ++ "/" ++ key ++ ".yuta")))
++
++-- Both paths go through finishBuild and close. Parsing is outside the clock.
++private def measureCheck (candidate : List Module) (cache : Option Checkpoint) : IO Nat := do
++  let t ← IO.monoNanosNow
++  let done : Err (Closed build candidate) := match cache with
++    | none => do (release (← certify build candidate)).close
++    | some cp => verified cp candidate
++  let world ← IO.ofExcept done
++  unless world.world.fns.length > 0 do throw (IO.userError "empty")
++  return (← IO.monoNanosNow) - t
++
++def main (args : List String) : IO Unit := do
++  let [dir] := args | throw (IO.userError "expected directory")
++  let spec ← loadSource dir "Spec"
++  let forward ← loadSource dir "Forward"
++  let backward ← loadSource dir "Backward"
++  discard <| IO.ofExcept (save (spec ++ forward))
++  for count in [1,16,64] do
++    let defs := (List.range count).map fun i =>
++      "fn twice" ++ toString i ++ "(t: Tone): Tone { rotate(rotate(t)) }"
++    let client ← IO.ofExcept (parse "client" ("Spec Client { use Palette; " ++
++      String.intercalate "\n" defs ++ " }"))
++    let a := spec ++ client ++ forward
++    let b := spec ++ client ++ backward
++    let start ← IO.monoNanosNow
++    let cp ← IO.ofExcept (save a)
++    let init := (← IO.monoNanosNow) - start
++    unless hit cp b do throw (IO.userError "expected hit")
++    discard <| measureCheck a none
++    discard <| measureCheck b (some cp)
++    let mut cold := []
++    let mut warm := []
++    for i in [:7] do
++      let ms := if i%2 == 0 then a else b
++      let first := i%4 < 2
++      let l ← measureCheck ms (if first then none else some cp)
++      let r ← measureCheck ms (if first then some cp else none)
++      cold := (if first then l else r)::cold
++      warm := (if first then r else l)::warm
++    IO.println s!"clients={count} init_us={init/1000} cold_us={cold.mergeSort[3]! / 1000} warm_us={warm.mergeSort[3]! / 1000}"
+diff --git a/research/CommonIR/Bridge.lean b/research/CommonIR/Bridge.lean
+new file mode 100644
+--- /dev/null
++++ b/research/CommonIR/Bridge.lean
+@@ -0,0 +1,104 @@
++import Yuta.Surface.Compile
++import Yuta.Surface.Closed
++
++/-! Translation validation at a finite boundary. Neither a successful type
++check nor identical signatures are taken as evidence for the answer. -/
++namespace CommonIR
++open Surface
++
++abbrev Eval := Nat → Option Nat
++
++/-- A finite endomorphism. Do not turn two failures into agreement. -/
++def matchesAt (count : Nat) (a b : Eval) (i : Nat) : Bool :=
++  match a i, b i with
++  | some x, some y => x < count && x == y
++  | _,_ => false
++
++def validates (count : Nat) (a b : Eval) : Bool :=
++  count > 0 && (List.range count).all (matchesAt count a b)
++
++theorem matches_sound {n i : Nat} {a b : Eval} (ok : validates n a b)
++    (inside : i < n) : ∃ x, x < n ∧ a i = some x ∧ b i = some x := by
++  simp only [validates, Bool.and_eq_true, List.all_eq_true, List.mem_range] at ok
++  have e := ok.2 i inside
++  unfold matchesAt at e
++  cases ha : a i <;> cases hb : b i <;> simp [ha,hb] at e
++  exact ⟨_,e.1,rfl,congrArg some e.2.symm⟩
++
++/-- Keep only the executable when proof arguments are erased. -/
++structure Checked (count : Nat) (spec : Eval) where
++  run : Eval
++  valid : validates count spec run
++
++def validate (n : Nat) (spec candidate : Eval) : Except String (Checked n spec) :=
++  if h : validates n spec candidate then .ok ⟨candidate,h⟩
++  else .error "translation mismatch or no answer"
++
++theorem Checked.correct {n i : Nat} {spec : Eval} (c : Checked n spec) (h : i < n) :
++    c.run i = spec i := by
++  obtain ⟨_,_,a,b⟩ := matches_sound c.valid h
++  exact b.trans a.symm
++
++/-- Compare the constructor family and tag. Fields, closures, stopped or
++multiword results are outside this experiment. -/
++def reference (family : String) (v : Machine.Value) : Eval := fun i =>
++  match Machine.enter (Machine.evalAt UK2.limit) v (.node family i []) with
++  | .ok (.node k j []) => if k == family then some j else none
++  | _ => none
++
++structure Image where
++  bodies : Array Wasm.Body
++  tables : Wasm.Tables
++  entry : Nat
++
++def Image.eval (a : Image) : Eval := fun i =>
++  match Wasm.run a.bodies a.tables 10000 a.entry [.num i] with
++  | [.num j] => some j
++  | _ => none
++
++structure Trial where
++  count : Nat
++  family : String
++  value : Machine.Value
++  typed : Wasm.IR.Typed
++  plain : Image
++  tidy : Image
++  rows : Image
++
++def Trial.spec (a : Trial) := reference a.family a.value
++
++/-- Only process one checked, closed export over an unboxed enumeration.
++Look up the selected implementation, not just the public name. -/
++def extract {ms : List Module} (c : Closed build ms) (key : String) : Err Trial := do
++  let f ← c.fn key
++  let .pi _ _ (.fam k []) (.fam out []) := f.ty | throw "expected a unary enum"
++  let some (_,fam) := c.world.env.kernel.families.families.lookup k | throw "unknown family"
++  let n := fam.rows.length
++  unless k == out && n > 0 && n ≤ 256 && fam.rows.all (·.fields.isEmpty) do
++    throw "not a small enumeration"
++  let some e := c.world.fns.lookup key | throw "missing source entry"
++  let .done decl := e.state | throw "unchecked declaration"
++  let w ← Compile.world c.world
++  let some level := w.names.lookup decl.key | throw "not a concrete implementation"
++  let w := {w with names := [(key,level)]}
++  let ([(name,id)],s) ← ((Compile.exported [key]).run w).run {} | throw "one export required"
++  let some info := s.infos[id]? | throw "missing metadata"
++  let some body := s.fns[id]? | throw "missing function"
++  let kind := Wasm.IR.Kind.data (k ++ "[]") false
++  unless name == key && info.sig.args == [kind] && info.sig.result == [kind] &&
++    s.layouts.lookup (k ++ "[]") == some (List.replicate n []) && n ≤ w.dataStart do
++    throw "unexpected layout"
++  let data : Wasm.Tables := ⟨w.dataStart,s.data⟩
++  let fresh := Wasm.Rows.fresh s.infos s.layouts
++  let tidy := s.fns.mapIdx fun j b => b.tidy j fresh
++  return ⟨n,k,f.value,⟨info,body⟩,⟨s.fns.map Wasm.Fn.plain,data,id⟩,
++    ⟨tidy,data,id⟩,⟨Wasm.Rows.finish s.fns data s.infos s.layouts,data,id⟩⟩
++
++def Trial.checked (a : Trial) : Err (Checked a.count a.spec) := do
++  let _ ← validate a.count a.spec a.plain.eval
++  let _ ← validate a.count a.spec a.tidy.eval
++  validate a.count a.spec a.rows.eval
++
++#print axioms matches_sound
++#print axioms Checked.correct
++end CommonIR
+diff --git a/research/CommonIR/Checkpoint.lean b/research/CommonIR/Checkpoint.lean
+new file mode 100644
+--- /dev/null
++++ b/research/CommonIR/Checkpoint.lean
+@@ -0,0 +1,142 @@
++import Yuta.Surface.Closed
++import Yuta.Surface.SyntaxEq
++
++/-! In-memory reuse at the actual Surface.build boundary. No deserialization,
++no position-insensitive equality, no use of the previous linked world. -/
++open Surface
++namespace CommonIR
++open Surface.SourceEq
++
++private def decBy {α : Type} (test : α → α → Bool)
++    (sound : ∀ x y, test x y = true ↔ x = y) : DecidableEq α :=
++  fun x y => decidable_of_iff _ (sound x y)
++
++local instance : DecidableEq Syn := decBy syn syn_eq
++local instance : DecidableEq Surface.Param := decBy param (by
++  intro a b
++  simpa [params] using params_eq [a] [b])
++local instance : DecidableEq Pos := decBy pos pos_eq
++deriving instance DecidableEq for Role, Adoption
++local instance : DecidableEq Ctor := fun a b => by
++  cases a; cases b; simp only [Ctor.mk.injEq]; infer_instance
++local instance : DecidableEq DataDecl := fun a b => by
++  cases a; cases b; simp only [DataDecl.mk.injEq]; infer_instance
++local instance : DecidableEq FnDecl := fun a b => by
++  cases a; cases b; simp only [FnDecl.mk.injEq]; infer_instance
++local instance : DecidableEq Item := fun a b => by
++  cases a <;> cases b <;> simp <;> infer_instance
++local instance : DecidableEq Module := fun a b => by
++  cases a; cases b; simp only [Module.mk.injEq]; infer_instance
++
++def basis (others : List Module) : Steps Basis := do
++  if others.isEmpty then pure none else do
++    let (w,trials) ← checkAll (← load others [] true false)
++    pure (some (others,w,trials))
++
++-- Same continuation as splitting. split_eq below checks for drift.
++def fillParts (all : List Module) (rest : Basis) : Steps (List Part) := do
++  let out ← (all.filterMap (·.of)).eraseDups.mapM fun spec => do
++    let fill := all.filter (·.of == some spec)
++    let ms := beside all fill
++    let missing := (openHoles ms).filter fun (_,x) => x.startsWith (spec ++ ".")
++    if let some (p,x) := missing.find? fun (_,x) => isUpper (short x) then fail p s!"nothing fills {x}"
++    -- data の利用者は値を複製したり捨てたりできるので、資源の型では埋められない。
++    for hole in (all.filter (·.name == spec)).flatMap (·.items) do
++      let .data h := hole | continue
++      for item in fill.flatMap (·.items) do
++        let .data d := item | continue
++        if h.ctors.isNone && h.name == d.name && h.info && !d.info then
++          fail d.pos s!"{spec} says data {d.name}, so a type of resources cannot fill it"
++    let (w,trials) ← checkFillers ms fill spec ((rest.map (·.2.1)).getD {}) false
++    return (⟨some spec,ms,w,trials,true⟩ : Part)
++  return partsOf all rest out
++
++def assemble (all : List Module) (parts : List Part) : Steps (Except Refused Built) := do
++  let specs := parts.filterMap (·.spec)
++  let holes := openHoles all
++  let parts ← order specs (parts.length+1) parts []
++  let trials := parts.flatMap fun p => p.trials.map fun t => (p.modules,t)
++  let owed := parts.flatMap Part.owes
++  let failed := (parts.flatMap (·.world.failed)).eraseDups
++  if owed.any (·.kind matches .wrong _) || !failed.isEmpty then
++    return .error ⟨failed,parts.flatMap fun p => p.owes.map (p.world,·)⟩
++  if specs.isEmpty then
++    let some p := parts.head? | (throw "no modules" : Err _)
++    return .ok {world := p.world, owed := p.owes, trials}
++  if let some p := parts.head? then
++    unless owed.isEmpty do return .ok {world := p.world, owed, trials}
++  -- 担当する仕様の穴は残せない。外から使う仕様だけは仮定のまま結合する。
++  for (p,x) in holes do
++    if specs.contains ((x.splitOn ".").headD "") then fail p s!"nothing fills {x}"
++  let (w,placed) ← link parts (!holes.isEmpty)
++  return .ok ⟨{w with fillers := all.filterMap fun m => m.of.map (·,m.name)},[],trials,placed⟩
++
++def fixed (all : List Module) := all.filter (·.of.isNone)
++
++theorem assoc {α β γ : Type} (a : Steps α) (f : α → Steps β) (g : β → Steps γ) :
++    ((a >>= f) >>= g) = (a >>= fun x => f x >>= g) := by
++  induction a with
++  | done r => cases r <;> rfl
++  | seen w k ih => exact congrArg (Steps.seen w) (funext ih)
++
++theorem split_eq (ms : List Module) :
++    splitting ms false = (basis (fixed ms) >>= fillParts ms) := by
++  unfold splitting basis fixed
++  dsimp only
++  split
++  · rfl
++  · simp only [assoc]
++    rfl
++
++theorem assess_eq (ms : List Module) :
++    assessing ms false = (splitting (oneName ms) false >>= assemble (oneName ms)) := by rfl
++
++theorem last_bind {α β : Type} (a : Steps α) (f : α → Steps β) :
++    (a >>= f).last = (a.last >>= fun x => (f x).last) := by
++  induction a with
++  | done r => cases r <;> rfl
++  | seen _ _ ih => exact ih ()
++
++structure Checkpoint where
++  key : List Module
++  value : Basis
++  valid : (basis key).last = .ok value
++
++def save (ms : List Module) : Err Checkpoint :=
++  let key := fixed (oneName ms)
++  match h : (basis key).last with
++  | .ok v => .ok ⟨key,v,h⟩
++  | .error e => .error e
++
++def fetch (cp : Checkpoint) (ms : List Module) : Err Basis :=
++  if cp.key = ms then .ok cp.value else (basis ms).last
++
++theorem fetch_eq (cp : Checkpoint) (ms : List Module) : fetch cp ms = (basis ms).last := by
++  unfold fetch
++  split
++  · subst ms; exact cp.valid.symm
++  · rfl
++
++def resume (cp : Checkpoint) (ms : List Module) : Err Built := do
++  let all := oneName ms
++  let base ← fetch cp (fixed all)
++  let parts ← (fillParts all base).last
++  match ← (assemble all parts).last with
++  | .ok b => return b
++  | .error _ => throw "refused"
++
++theorem resume_eq (cp : Checkpoint) (ms : List Module) : resume cp ms = build ms := by
++  unfold resume build
++  dsimp only
++  rw [fetch_eq,assess_eq,split_eq,last_bind,last_bind]
++  simp only [bind_assoc]
++  rfl
++
++def verified (cp : Checkpoint) (ms : List Module) : Err (Closed build ms) := do
++  match h : resume cp ms with
++  | .error e => throw e
++  | .ok b => (release (← finishBuild build ms b ((resume_eq cp ms).symm.trans h))).close
++
++def hit (cp : Checkpoint) (ms : List Module) := decide (cp.key = fixed (oneName ms))
++#print axioms resume_eq
++end CommonIR
+diff --git a/research/CommonIR/Client.yuta b/research/CommonIR/Client.yuta
+new file mode 100644
+--- /dev/null
++++ b/research/CommonIR/Client.yuta
+@@ -0,0 +1,4 @@
++Spec Client {
++  use Palette;
++  fn twice(t: Tone): Tone { rotate(rotate(t)) }
++}
+diff --git a/research/CommonIR/Driver.c b/research/CommonIR/Driver.c
+new file mode 100644
+--- /dev/null
++++ b/research/CommonIR/Driver.c
+@@ -0,0 +1,16 @@
++#include <stdint.h>
++#include <inttypes.h>
++#include <stdio.h>
++#ifdef SEPARATE
++#define ENTRY client_twice
++#else
++#define ENTRY yuta_eval
++#endif
++extern uint64_t ENTRY(uint64_t);
++int main(void) {
++    for (uint64_t i = 0; i < 3; ++i) {
++        printf("%s%" PRIu64, i ? " " : "", ENTRY(i));
++    }
++    puts("");
++    return ENTRY(3) != UINT64_MAX || ENTRY(UINT64_MAX) != UINT64_MAX;
++}
+diff --git a/research/CommonIR/Forward.yuta b/research/CommonIR/Forward.yuta
+new file mode 100644
+--- /dev/null
++++ b/research/CommonIR/Forward.yuta
+@@ -0,0 +1,6 @@
++Impl Forward : Palette {
++  fn rotate(t) { match t { Red => Green; Green => Blue; Blue => Red; } }
++}
++Proof ForwardProof : Palette(Forward) {
++  law cycle(t) { match t { Red => refl; Green => refl; Blue => refl; } }
++}
+diff --git a/research/CommonIR/Invalid.yuta b/research/CommonIR/Invalid.yuta
+new file mode 100644
+--- /dev/null
++++ b/research/CommonIR/Invalid.yuta
+@@ -0,0 +1,6 @@
++Impl Invalid : Palette {
++  fn rotate(t) { match t { Red => Green; Green => Green; Blue => Red; } }
++}
++Proof InvalidProof : Palette(Invalid) {
++  law cycle(t) { match t { Red => refl; Green => refl; Blue => refl; } }
++}
+diff --git a/research/CommonIR/Lower.lean b/research/CommonIR/Lower.lean
+new file mode 100644
+--- /dev/null
++++ b/research/CommonIR/Lower.lean
+@@ -0,0 +1,49 @@
++import Bridge
++
++/-! Direct lowering of consecutive, exhaustive tag switches, not of the
++validator's expected answers. Source names never become LLVM identifiers. -/
++namespace CommonIR
++open Surface Wasm
++
++abbrev Stage := List Nat
++abbrev Plan := List Stage
++
++private def stages (n current : Nat) : List Ins → List Operand → Except String Plan
++  | [], [.var v] => if v == current then pure [] else throw "wrong return register"
++  | .set t (.tag (.var a)) :: .switch (.var s) cases [v] :: rest, rets => do
++    unless a == current && t == s && cases.length == n do throw "non-chain switch"
++    let ys ← cases.mapM fun
++      | ([],[.const j]) => if j < n then pure j else throw "tag out of range"
++      | _ => throw "nonconstant switch arm"
++    return ys :: (← stages n v rest rets)
++  | _,_ => throw "unsupported instruction or return"
++
++def lower (n : Nat) (p : IR.Typed) : Except String Plan := do
++  unless p.erase.params == 1 && p.erase.results == 1 do throw "unsupported ABI"
++  stages n 0 p.erase.code p.erase.rets
++
++def interpret (n : Nat) (plan : Plan) : Eval := fun i => do
++  guard (i < n)
++  plan.foldlM (fun j ys => ys[j]?) i
++
++/-- Use a checked external boundary. Inside a stage the selector is in range,
++so the word interpreter's saturated last arm and this switch coincide. -/
++def llvm (n : Nat) (plan : Plan) : String := Id.run do
++  let mut text := "define i64 @yuta_eval(i64 %x0) {\nentry:\n"
++  text := text ++ s!"  %ok = icmp ult i64 %x0, {n}\n  br i1 %ok, label %stage0, label %bad\nbad:\n  ret i64 -1\nstage0:\n"
++  for (ys,k) in plan.zipIdx do
++    text := text ++ s!"  switch i64 %x{k}, label %bad [\n"
++    for (_,j) in ys.zipIdx do
++      text := text ++ s!"    i64 {j}, label %case{k}_{j}\n"
++    text := text ++ "  ]\n"
++    for (_,j) in ys.zipIdx do
++      text := text ++ s!"case{k}_{j}:\n  br label %stage{k+1}\n"
++    let incoming := ys.zipIdx.map fun (v,j) => s!"[ {v}, %case{k}_{j} ]"
++    text := text ++ s!"stage{k+1}:\n  %x{k+1} = phi i64 " ++ ", ".intercalate incoming ++ "\n"
++  return text ++ s!"  ret i64 %x{plan.length}\n" ++ "}\n"
++
++def checkedPlan (a : Trial) : Except String Plan := do
++  let candidate ← lower a.count a.typed
++  let _ ← validate a.count a.spec (interpret a.count candidate)
++  return candidate
++end CommonIR
+diff --git a/research/CommonIR/Meaning.lean b/research/CommonIR/Meaning.lean
+new file mode 100644
+--- /dev/null
++++ b/research/CommonIR/Meaning.lean
+@@ -0,0 +1,33 @@
++import Bridge
++open Surface UK2
++
++namespace CommonIR
++
++theorem reference_ok {key f i j} (h : reference key f i = some j) :
++    Machine.enter (Machine.evalAt limit) f (.node key i []) = .ok (.node key j []) := by
++  unfold reference at h
++  split at h
++  · rename_i k t eq
++    split at h
++    · rename_i same
++      cases h
++      exact (beq_iff_eq.mp same) ▸ eq
++    · contradiction
++  · contradiction
++
++/-- Transfer the kernel representation relation from the original function
++and argument to the tag returned by a validated machine-independent evaluator.
++The premises are explicit; an untyped integer is not a typing derivation. -/
++theorem Checked.holds {n : Nat} {key : String} {vf : Machine.Value}
++    (impl : Checked n (reference key vf)) {i : Nat} (inside : i < n)
++    {D : OneContext.Fams} (T : OneContext.Table D) {f x : Expr} {k b A B}
++    (jf : _root_.Param.Types D.sig [] f (.pi k b A B))
++    (jx : _root_.Param.Types D.sig [] x A)
++    (hf : Machine.Holds D true vf f)
++    (hx : Machine.Holds D true (.node key i []) x) :
++    ∃ j, j < n ∧ impl.run i = some j ∧ Machine.Holds D true (.node key j []) (.app f x) := by
++  obtain ⟨j,hj,ref,actual⟩ := matches_sound impl.valid inside
++  exact ⟨j,hj,actual,(Machine.applied T jf jx hf hx (reference_ok ref)).2⟩
++
++#print axioms Checked.holds
++end CommonIR
+diff --git a/research/CommonIR/Outcomes.lean b/research/CommonIR/Outcomes.lean
+new file mode 100644
+--- /dev/null
++++ b/research/CommonIR/Outcomes.lean
+@@ -0,0 +1,15 @@
++import Bridge
++open Surface.Wasm
++
++/-! A hand-built, unoptimized typed IR body. The distinction is intentional:
++run projects values, whereas an emitted instruction can stop execution. -/
++def main (args : List String) : IO Unit := do
++  let [file] := args | throw (IO.userError "expected output path")
++  let f : Fn := ⟨1,1,2,[.set 1 (.bin .div (.var 0) (.const 0))],[.const 7]⟩
++  let info : IR.Info := {sig := {args := [.num],result := [.num],role := .entry},
++                         locals := [(0,.num),(1,.num)],
++                         arithmetic := [(1,.word (.var 0),.word (.const 0))]}
++  IO.ofExcept (IR.Check.program [] #[info] #[f])
++  let [.num 7] := run #[f.plain] Tables.empty 16 0 [.num 1] | throw (IO.userError "changed outcome")
++  IO.FS.writeBinFile file (binary #[f.plain] [("probe",0)] Tables.empty)
++  IO.println "unoptimized typed IR: value projection returned 7"
+diff --git a/research/CommonIR/Run.lean b/research/CommonIR/Run.lean
+new file mode 100644
+--- /dev/null
++++ b/research/CommonIR/Run.lean
+@@ -0,0 +1,61 @@
++import Checkpoint
++import Separate
++
++open Surface CommonIR
++
++private def read (dir file : String) : IO (List Module) := do
++  let path := dir ++ "/" ++ file ++ ".yuta"
++  IO.ofExcept (parse path (← IO.FS.readFile path))
++
++private def require (p : Bool) (msg : String) : IO Unit :=
++  unless p do throw (IO.userError msg)
++
++private def emit (out label : String) (t : Trial) : IO Unit := do
++  let checked ← IO.ofExcept t.checked
++  let plan ← IO.ofExcept (checkedPlan t)
++  let some expected := (List.range t.count).mapM checked.run | throw (IO.userError "IR failed")
++  IO.FS.writeFile (out ++ "/" ++ label ++ ".ll") (llvm t.count plan)
++  IO.FS.writeFile (out ++ "/" ++ label ++ ".expected") (String.intercalate " " (expected.map toString))
++  IO.println s!"{label}: {plan.length} stages, {expected}"
++
++def main (args : List String) : IO Unit := do
++  let [dir,out] := args | throw (IO.userError "expected source and output directories")
++  let spec ← read dir "Spec"
++  let client ← read dir "Client"
++  let forward ← read dir "Forward"
++  let backward ← read dir "Backward"
++  let a := spec ++ client ++ forward
++  let b := spec ++ client ++ backward
++  let cp ← IO.ofExcept (save a)
++  require (hit cp b) "failed to reuse unchanged spec and client"
++  let ca ← IO.ofExcept (verified cp a)
++  let cb ← IO.ofExcept (verified cp b)
++  let x ← IO.ofExcept (extract ca "Client.twice")
++  let y ← IO.ofExcept (extract cb "Client.twice")
++  emit out "Forward" x
++  emit out "Backward" y
++  let f ← IO.ofExcept (extract ca "Palette.rotate")
++  let g ← IO.ofExcept (extract cb "Palette.rotate")
++  emit out "Direct" f
++  emit out "Inverse" g
++  let left ← IO.ofExcept (separate x f)
++  let right ← IO.ofExcept (separate y g)
++  require (left == right && left.steps == 2 && left.llvm == right.llvm) "different client objects"
++  require (!(separate x g).isOk) "wrong implementation for the captured function"
++  IO.FS.writeFile (out ++ "/Client.ll") left.llvm
++  IO.println s!"separate client: {left.steps} calls, identical emitted LLVM for both worlds"
++  let unsupported := {x.typed with erase := {x.typed.erase with code := [.call [1] 42 [.var 0]]}}
++  require (!(lower x.count unsupported).isOk) "unsupported call accepted"
++  require (!(validates x.count x.spec (interpret x.count [[0,1,2]]))) "mutated switch accepted"
++  require (!(validates y.count y.spec x.rows.eval)) "stale code accepted"
++  require (!(validates 3 (fun _ => none) (fun _ => none))) "two failures accepted"
++  require (!(validates 0 some some)) "empty domain accepted"
++  require (!(validates 3 (fun _ => some 3) (fun _ => some 3))) "invalid result accepted"
++  let moved ← IO.ofExcept (parse "other-file" (← IO.FS.readFile (dir ++ "/Spec.yuta")))
++  let changed := moved ++ client ++ backward
++  require (!(hit cp changed)) "source locations ignored"
++  let _ ← IO.ofExcept (verified cp changed)
++  let bad ← read dir "Invalid"
++  let rejected := spec ++ client ++ bad
++  require (hit cp rejected && !(verified cp rejected).isOk) "invalid proof accepted or no hit"
++  IO.println "checkpoint hit, cold fallback, proof rejection and stale-code rejection passed"
+diff --git a/research/CommonIR/Separate.lean b/research/CommonIR/Separate.lean
+new file mode 100644
+--- /dev/null
++++ b/research/CommonIR/Separate.lean
+@@ -0,0 +1,58 @@
++import Lower
++
++/-! A high-level symbolic import must survive until the decision to inline.
++Here the caller is a chain of unary applications of a single imported value. -/
++namespace CommonIR
++open Surface
++
++def repeatCall (f : Eval) : Nat → Eval
++  | 0 => some
++  | k+1 => fun i => (repeatCall f k i).bind f
++
++/-- Any checked implementation of the chosen import may replace it throughout
++the chain. This needs agreement with the selected implementation on the entire
++domain, a stronger condition than satisfying a non-unique public law. -/
++theorem relink {n i : Nat} {f : Eval} (c : Checked n f) (inside : i < n) (k : Nat) :
++    ∃ j, j < n ∧ repeatCall c.run k i = some j ∧ repeatCall f k i = some j := by
++  induction k with
++  | zero => exact ⟨i,inside,rfl,rfl⟩
++  | succ k ih =>
++    obtain ⟨j,hj,a,b⟩ := ih
++    obtain ⟨r,hr,x,y⟩ := matches_sound c.valid hj
++    simp only [repeatCall,a,b]
++    exact ⟨r,hr,y,x⟩
++
++/-- Slot zero is the argument. All other slots are relative to the closure.
++Do not use a slot number as the linker's external symbol. -/
++def calls (slot : Nat) : Machine.Code → Option Nat
++  | .slot 0 => some 0
++  | .call (.slot (k+1)) x => if k == slot then (calls slot x).map Nat.succ else none
++  | _ => none
++
++structure Chain where
++  count : Nat
++  steps : Nat
++  deriving BEq
++
++/-- The driver supplies the candidate import by its public key. Verify both
++the binding and the resulting composition against this concrete closed world. -/
++def separate (client impl : Trial) : Err Chain := do
++  unless client.family == impl.family && client.count == impl.count do throw "ABI mismatch"
++  let .fn frame code := client.value | throw "expected unary function"
++  let .call (.slot (slot+1)) _ := code | throw "not a direct imported call"
++  let some steps := calls slot code | throw "not a single-import chain"
++  let some captured := frame[slot]? | throw "missing capture"
++  let _ ← validate impl.count impl.spec (reference impl.family captured)
++  let _ ← validate client.count client.spec (repeatCall impl.spec steps)
++  return ⟨client.count,steps⟩
++
++/-- The only external symbol in this single-import ABI is yuta_eval. -/
++def Chain.llvm (c : Chain) : String := Id.run do
++  let mut out := "declare i64 @yuta_eval(i64)\ndefine i64 @client_twice(i64 %x0) {\n"
++  out := out ++ s!"  %ok = icmp ult i64 %x0, {c.count}\n  br i1 %ok, label %good, label %bad\nbad:\n  ret i64 -1\ngood:\n"
++  for i in [:c.steps] do
++    out := out ++ s!"  %x{i+1} = call i64 @yuta_eval(i64 %x{i})\n"
++  return out ++ s!"  ret i64 %x{c.steps}\n" ++ "}\n"
++
++#print axioms relink
++end CommonIR
+diff --git a/research/CommonIR/Spec.yuta b/research/CommonIR/Spec.yuta
+new file mode 100644
+--- /dev/null
++++ b/research/CommonIR/Spec.yuta
+@@ -0,0 +1,5 @@
++Spec Palette {
++  data Tone { Red; Green; Blue; }
++  fn rotate(t: Tone): Tone;
++  law cycle(t: Tone): rotate(rotate(rotate(t))) == t;
++}
+diff --git a/research/CommonIR/check.py b/research/CommonIR/check.py
+new file mode 100644
+--- /dev/null
++++ b/research/CommonIR/check.py
+@@ -0,0 +1,80 @@
++"""Run in an explicit yuta checkout containing Surface.Compile (tested on 7d0ecdaa)."""
++from pathlib import Path
++import subprocess as sp
++import os
++import tempfile
++import sys
++
++here = Path(__file__).resolve().parent
++args = [x for x in sys.argv[1:] if x != "--bench"]
++root = Path(args[0]).resolve() if args else here.parents[1]
++if not (root / 'Yuta/Surface/Compile.lean').exists():
++    sys.exit("Supply the main checkout containing Yuta/Surface/Compile.lean as argument 1.")
++env = os.environ.copy()
++
++
++def invoke(*cmd, stdin=None):
++    r = sp.run(list(map(str, cmd)), input=stdin, cwd=root, env=env,
++               capture_output=True, text=True)
++    if r.returncode:
++        sys.exit(f"{cmd} exited {r.returncode}\n{r.stdout[-2500:]}\n{r.stderr[-2500:]}")
++    return r.stdout.strip()
++
++
++def test(tmp):
++    invoke("lake", "build", "-q", "yuta", "Yuta.Surface.Closed",
++           "Yuta.Surface.Compile", "Yuta.Surface.SyntaxEq", "Yuta.Kernel.UK2.Independent")
++    print(invoke("lake", "env", "lean", "Tests/Incremental.lean"))
++    env["LEAN_PATH"] = str(tmp) + (os.pathsep + env["LEAN_PATH"] if env.get("LEAN_PATH") else "")
++    for name in ("Checkpoint", "Bridge", "Meaning", "Lower", "Separate"):
++        log = invoke("lake", "env", "lean", "-R", here, "-o", tmp / f"{name}.olean",
++                     here / f"{name}.lean")
++        if "sorryAx" in log or "declaration uses 'sorry'" in log:
++            sys.exit(log)
++        if log:
++            print(log)
++    print(invoke("lake", "env", "lean", "--run", here / "Run.lean", here, tmp))
++    print(invoke("lake", "env", "lean", "--run", here / "Outcomes.lean", tmp / "probe.wasm"))
++    print(invoke("node", here / "probe.mjs", tmp / "probe.wasm"))
++    if "--bench" in sys.argv:
++        print(invoke("lake", "env", "lean", "--run", here / "Bench.lean", here))
++    yuta = root / ".lake/build/bin/yuta"
++    tags = ["Red", "Green", "Blue"]
++    inputs = "\n".join(tags) + "\n"
++    for name, impl, fn in [("Forward", "Forward", "Client.twice"),
++                           ("Backward", "Backward", "Client.twice"),
++                           ("Direct", "Forward", "Palette.rotate"),
++                           ("Inverse", "Backward", "Palette.rotate")]:
++        files = [here / f"{f}.yuta" for f in ("Spec", "Client", impl)]
++        exe = tmp / f"{name}-wasm"
++        invoke(yuta, "build", *files, "--", exe, "--", fn)
++        expected = (tmp / f"{name}.expected").read_text().strip()
++        want = [tags[int(i)] for i in expected.split()]
++        for runner in ([yuta, "run", *files, "--", fn, "-"], [exe, "-"]):
++            got = invoke(*runner, stdin=inputs).splitlines()
++            if got != want:
++                sys.exit(f"{runner} got {got}, expected {want}")
++        print(f"{name}: run = IR = WebAssembly = {want}")
++    print(invoke("clang", "--version").splitlines()[0])
++    for opt in ("-O0", "-O2"):
++        obj = tmp / "client.o"
++        invoke("clang", opt, "-c", tmp / "Client.ll", "-o", obj)
++        client = obj.read_bytes()
++        for name in ("Forward", "Backward", "Direct", "Inverse"):
++            unit = tmp / f"{name}.o"
++            invoke("clang", opt, "-c", tmp / f"{name}.ll", "-o", unit)
++            for separate in ([False, True] if name in ("Direct", "Inverse") else [False]):
++                target = {"Direct": "Forward", "Inverse": "Backward"}[name] if separate else name
++                exe = tmp / "native"
++                invoke("clang", opt, here / "Driver.c", unit,
++                       *(["-DSEPARATE", obj] if separate else []), "-o", exe)
++                got = invoke(exe)
++                want = (tmp / f"{target}.expected").read_text().strip()
++                if got != want or obj.read_bytes() != client:
++                    sys.exit(f"{opt} {name} separate={separate}: {got} vs {want}")
++        print(f"{opt}: native pass, 4 generated exports and 2 relinks with the same client.o")
++
++
++if __name__ == "__main__":
++    with tempfile.TemporaryDirectory(prefix="yuta-common-ir-") as tmp:
++        test(Path(tmp))
+diff --git a/research/CommonIR/probe.mjs b/research/CommonIR/probe.mjs
+new file mode 100644
+--- /dev/null
++++ b/research/CommonIR/probe.mjs
+@@ -0,0 +1,6 @@
++import assert from 'node:assert/strict'
++import { readFileSync } from 'node:fs'
++const m = new WebAssembly.Module(readFileSync(process.argv[2]))
++const { probe } = new WebAssembly.Instance(m).exports
++assert.throws(() => probe(1n), WebAssembly.RuntimeError)
++console.log("unoptimized emitted Wasm: trapped as expected")

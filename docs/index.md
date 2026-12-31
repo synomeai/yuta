@@ -7,7 +7,6 @@
 - [理論の地図](theory.md)　定義、判定規則、主定理を依存の順に並べ、証明の状態と対象の核を示す。
 - [仮説と検証結果の一覧](hypotheses.md)　成立、反証、条件付き、未決着と、その根拠。新しい仮説の試し方もここにある。
 - [完成条件と実装順序](v5-completion.md)
-- [yuta build の規模と出力](build-scaling.md)　大きさを2倍ずつにした時間、メモリ、Wasm の大きさ。
 
 ## 文書の置き場所
 
@@ -43,17 +42,15 @@ git switch --detach archive/before-proof-cleanup   # 当時のコマンドを動
 - [以前の例の行き先](surface/one-examples.md)、[一つの言葉にする設計](surface/one-language.md)
 - [辞書式の再帰](surface/lex-recursion.md)　`ack` と `merge` を書き換えずに書く。UK-H50。
 - [外した書き方と残した書き方](surface/dropped-forms.md)　以前の書き方、理由、戻し方。
-- [モジュールの参照は一方向](surface/one-way.md)　`use` の輪を断る規則、正しさと手数の証明。
 - [不要だった制限](surface/one-limits.md)　外した制限、残した制限と理由。UK-H19。
 - [入力の深さの上限](kernel/input-size.md)　長い入力で止まる原因と、環境による正規化。UK-H14、UK-H17。
-- [評価と正規化の実装](kernel/evaluators.md)　UK-H23 の整理と、その後に導入した M1 の直接正規化。
+- [評価と正規化の実装](kernel/evaluators.md)　型検査から実行までの流れ、Machine と核の計算結果の一致、所有権管理との統合方針。
 - [yuta で書いたコード生成](surface/yuta-codegen.md)、[字句解析](surface/yuta-lexer.md)、[構文解析](surface/yuta-parser.md)　処理系の部品を yuta で書き、正しさを yuta で証明した例。
 - [仕様に実装が入り込むか](surface/spec-leak.md)　状態の表す関係を仕様の穴にする書き方。UK-H36。
-- [Build an executable](surface/build.md)　`yuta build` (experimental WebAssembly).
 - [外の世界とつなぐ](surface/outside.md)　道具を1歩の関数、外の世界を選択を受け取る関数で書く。UK-H41。
 - [バイト列と機械の数](surface/bytes.md)　検査は1回、適用は何度でも。バイトの速い実装は、元のコードと全部のバイトで照合する。UK-H42。
 - [構成子を関数として渡すことと、数の書き方](surface/short-forms.md)　型から決まる短い書き方を、完全な形に書き下してから読む。UK-H45、UK-H46、UK-H47。
-- [数の表現と算術式の探索](surface/machine.md)　1語の数、配列、普通の順番の書き方、`wc` と `grep`。証明はこれから。UK-H48。[コンパイラの設計](surface/compiler.md) はその続きの案。
+- [型の表現を1つの条件で決める](surface/machine.md)　1語の数、配列、普通の順番の書き方、`wc` と `grep`。証明はこれから。UK-H48。[コンパイラの設計](surface/compiler.md) はその続きの案。
 - [証拠の添字と入れ子のパターン](nested-patterns.md)　添字の等式を1段ずつ解き、入れ子のパターンと起こらない場合を1つの形で扱う。UK-H60。
 - [本の貸し出し管理を .yuta だけで書く](surface/uk-h8-lending.md)、[内部の形を仕様に書かずに部品を交換する](surface/uk-h3.md)
 - [外したコマンドと、失われた機能](history/removed-commands.md)　作り直すときの出発点。[旧核から UK への移行の記録](kernel/uk-migration.md)
@@ -69,9 +66,9 @@ git switch --detach archive/before-proof-cleanup   # 当時のコマンドを動
 - [観測の統一](kernel/uk-observation.md)　交換、状態の移行、コンパイラの正しさを1つの関係で扱う UK-H16。
 - [使用回数を数えない法則](kernel/uk-uncounted.md)　UK-H18。[型を返す match](kernel/large-elimination.md)　UK-H24。[待っている match の型の共有](kernel/shared-matches.md)　核の共有の規則を広げる検証と、今の核で書く深い再帰。UK-H25。[再帰した部品を、結果と一緒に使う](kernel/kept-parts.md)　UK-H28。
 - 保存則: [全体](kernel/uk3.md)、[置換](kernel/uk3-substitution.md)、[簡約](kernel/uk3-reduction.md)、[資源と実行](kernel/uk3-execution.md)、[計算の証拠](kernel/uk3g1-9.md)
-- 共通項の再利用と実行: [UK3.5](kernel/uk35.md)、[再生と実行の接続](kernel/uk35-integration.md)、[UK4](kernel/uk4.md)
+- 共通項の再利用と実行: [Yuta.Metatheory.5](kernel/uk35.md)、[再生と実行の接続](kernel/uk35-integration.md)、[UK4](kernel/uk4.md)
 - 統一仮説: [受理の統一](history/uk-unification.md)、[部分解の引き継ぎ](history/uk-handoff.md)、[交換後に何が解けるか](history/uk-residual-exchange.md)、[モデルを証明項に還元する](history/uk-model.md)
-- 規則を決めた経緯: [UK0](history/uk0.md)、[UK1.0](history/uk10.md)、[UK1.1](history/uk11.md)、[UK2](history/uk2.md)、[UK2.G1](history/uk2g1.md)、[UK2.G2〜G8](history/uk2g2-8.md)、[UK2.G9〜G13](history/uk2g9-13.md)、[UK2.5](history/uk25.md)
+- 規則を決めた経緯: [UK0](history/uk0.md)、[UK1.0](history/uk10.md)、[UK1.1](history/uk11.md)、[UK2](history/uk2.md)、[Yuta.Term.G1](history/uk2g1.md)、[Yuta.Term.G2〜G8](history/uk2g2-8.md)、[Yuta.Term.G9〜G13](history/uk2g9-13.md)、[Yuta.Term.5](history/uk25.md)
 
 ## M1　自己適用に必要な論理核
 
@@ -106,4 +103,4 @@ git switch --detach archive/before-proof-cleanup   # 当時のコマンドを動
 
 ## 研究フォルダ
 
-[案内](../research/README.md)　research の証明と反例を、理論の順に読む。[CS・T〜Z の研究総覧](../research/PrinciplesBoundaryOverview.md)、[基礎研究の索引](../research/EarlyFoundations.md)、[統合レビュー](../research/EarlyFoundationsReview.md)
+[案内](../research/README.md)　ノート、実験、スクリプトを種類から探す。[CS・T〜Z の研究総覧](../research/notes/csz/README.md)、[基礎研究の索引](../research/foundations/README.md)、[統合レビュー](../research/foundations/review.md)

@@ -2,7 +2,7 @@ import Live
 import FlowTests
 
 namespace Arena.Live.Tests
-open UK2 Yuta.Memory Generate Generate.Tests Arena.Tests Arena.Flow.Tests
+open Yuta.Term Yuta.Memory Generate Generate.Tests Arena.Tests Arena.Flow.Tests
 
 def bothRuns (k : Surface.Kernel) (t ty : Expr) (passes := 1) := do
   let (old,v) ← Flow.execute k t ty 8192 passes

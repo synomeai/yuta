@@ -1,4 +1,4 @@
-import Yuta.Surface.Memory
+import research.Memory.Acceptance
 
 /-! Boundaries of local reuse. These are VM heap examples, not source
     programs that pass the checker. No live child counter is adjusted. -/

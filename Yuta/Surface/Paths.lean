@@ -5,17 +5,16 @@ for shapes consists of the families, the next field and the equations.
 The branch relation below is independent of the examined program and of
 the interpretation used to select a branch. -/
 namespace Surface.Reread.Derivation
-open UK2 UK3
-open _root_.Param (Sig Declared)
-open OneContext.Moves (El)
+open Yuta.Term Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared)
+open Yuta.Admission.Moves (El)
 
-abbrev Facts := List (Expr × Expr)
 
 structure ContextOfSplit where
   families : Fams
   parts : Nat
-  facts : Facts
-  equations : Facts
+  facts : Equations
+  equations : Equations
 
 def atSplit (c : Case) : ContextOfSplit := ⟨c.env.families,c.parts,c.facts,c.equations⟩
 

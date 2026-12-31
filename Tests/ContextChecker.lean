@@ -1,4 +1,4 @@
-import Yuta.Kernel.Parameters.Check
+import Yuta.Kernel.Declarations
 
 /-! One context for constants and local variables, tried outside the kernel.
 
@@ -9,9 +9,9 @@ a function or a law has it as an earlier variable, and a family over them has
 them as parameters. There is no `global`. The checker is not verified: it is
 here so that counterexamples can be looked for. -/
 namespace OneContextTrial
-open UK2 (Expr E Info Uses Ctx Binder Field Row Family Branch lift subst mapVars apps limit compute same sortLevel fixedAt)
-open UK2.Expr
-open Param (Decl family self uniform idle given branchScope former)
+open Yuta.Term (Expr E Info Uses Ctx Binder Field Row Family Branch lift subst mapVars apps limit compute same sortLevel fixedAt)
+open Yuta.Term.Expr
+open Yuta.Typing (Decl family self uniform idle given branchScope former)
 open YutaUsage (Mode Calls Fits)
 
 /-! `x^n : A` says that `x a₁ … aₙ` is a type whose values may be copied. The
@@ -60,7 +60,7 @@ def claimed (f : Free) (s : Slip) : Nat → Expr → Bool
   | _,_ => false
 
 /-- May values of this normal type be copied? -/
-def copies (d : Param.Table) (s : Slip) (fuel : Nat) (f : Free) : Expr → Bool := match fuel with
+def copies (d : Yuta.Typing.Table) (s : Slip) (fuel : Nat) (f : Free) : Expr → Bool := match fuel with
   | 0 => fun _ => false
   | n+1 => fun
     | .univ _ | .pi .many .. => true
@@ -72,7 +72,7 @@ def copies (d : Param.Table) (s : Slip) (fuel : Nat) (f : Free) : Expr → Bool 
     | t => claimed f s 0 t
 
 /-- `x` keeps the promise that the binder type `a` makes. -/
-def keeps (d : Param.Table) (s : Slip) (f : Free) (a x : Expr) : E Unit := do
+def keeps (d : Yuta.Typing.Table) (s : Slip) (f : Free) (a x : Expr) : E Unit := do
   if s == .claim then return
   if let some n := (unmark a).1 then
     let x := apps (lift n x) ((List.range n).reverse.map .var)
@@ -90,12 +90,12 @@ structure Mode' where
   slip : Slip := .none
   lets : Bool := true
 
-def validate (d : Param.Table) (o : Mode') (f : Free) (b : Binder) : E Unit := do
+def validate (d : Yuta.Typing.Table) (o : Mode') (f : Free) (b : Binder) : E Unit := do
   if b.mode == .pass .reuse || b.mode == .pass .ghostReuse then
     unless o.slip == .evidence || copies d o.slip limit f (← compute (unmark b.ty).2) do throw "sharing requires evidence"
 
 mutual
-partial def infer (d : Param.Table) (o : Mode') (active : Bool) (g : Tel) (t : Expr) : E Got := do
+partial def infer (d : Yuta.Typing.Table) (o : Mode') (active : Bool) (g : Tel) (t : Expr) : E Got := do
   let go := infer d o
   match t with
   | .var i =>
@@ -148,21 +148,21 @@ partial def infer (d : Param.Table) (o : Mode') (active : Bool) (g : Tel) (t : E
     let .sigma b c a u ← compute p.ty | throw "expected pair"
     let (m',_) ← sort d o ({binding := .index p.ty}::g) m
     let q ← go active ({binding := ⟨c,u⟩}::{binding := ⟨b,a⟩}::g) e
-    same q.ty (UK2.exposePair p.ty m')
+    same q.ty (Yuta.Term.exposePair p.ty m')
     (Binder.mk b a).close active (q.use 1)
     (Binder.mk c u).close active (q.use 0)
     return ⟨.split p.out m' q.out,subst [p.out] m',fun i => p.use i + q.use (i+2)⟩
   | .fam id xs =>
-    let f ← Param.family d id
+    let f ← Yuta.Typing.family d id
     let (xs',_) ← args d o false g [] (f.shape.indices.map Binder.index) xs
     return ⟨.fam id xs',.univ 0,zero⟩
   | .intro id j xs =>
-    let f ← Param.family d id
+    let f ← Yuta.Typing.family d id
     let some row := f.shape.rows[j]? | throw "invalid constructor"
     let (xs',u) ← args d o active g [] (row.fields.map (Field.binding id)) xs
     return ⟨.intro id j xs',.fam id (row.result.map (subst xs'.reverse)),u⟩
   | .elim id routes m bs x =>
-    let f ← Param.family d id
+    let f ← Yuta.Typing.family d id
     unless routes.length == f.shape.rows.length && bs.length == f.shape.rows.length do throw "coverage"
     let p ← go active g x
     let .fam k ix ← compute p.ty | throw "expected family"
@@ -174,7 +174,7 @@ partial def infer (d : Param.Table) (o : Mode') (active : Bool) (g : Tel) (t : E
     let q ← go false g m
     let m' := q.out
     let land ← compute q.ty
-    same land (given .many (subst ps.reverse (Param.motiveTy id f (UK2.motiveLevel land))))
+    same land (given .many (subst ps.reverse (Yuta.Typing.motiveTy id f (Yuta.Term.motiveLevel land))))
     let mut plans := []
     let mut outs := []
     for ((row,j),(bits,b)) in (f.shape.rows.zipIdx).zip (routes.zip bs) do
@@ -185,10 +185,10 @@ partial def infer (d : Param.Table) (o : Mode') (active : Bool) (g : Tel) (t : E
       plans := plans ++ [(scope.recursive,({ty := q.ty,use := q.use} : Info))]
       outs := outs ++ [q.out]
     let all := plans
-    return ⟨.elim id routes m' outs p.out,apps m' (ix ++ [p.out]),fun i => p.use i + UK2.charge all i⟩
+    return ⟨.elim id routes m' outs p.out,apps m' (ix ++ [p.out]),fun i => p.use i + Yuta.Term.charge all i⟩
 
 /-- A type of a binder, with its mark. -/
-partial def sort (d : Param.Table) (o : Mode') (g : Tel) (a : Expr) : E (Expr × Nat) := do
+partial def sort (d : Yuta.Typing.Table) (o : Mode') (g : Tel) (a : Expr) : E (Expr × Nat) := do
   let (n,a) := unmark a
   let p ← infer d o false g a
   let l ← sortLevel p.ty
@@ -198,14 +198,14 @@ partial def sort (d : Param.Table) (o : Mode') (g : Tel) (a : Expr) : E (Expr ×
     unless former n (← compute p.out) do throw "only a type can be shared"
     return (mark n p.out,l)
 
-partial def call (d : Param.Table) (o : Mode') (active : Bool) (g : Tel) (f x : Expr) : E Got := do
+partial def call (d : Yuta.Typing.Table) (o : Mode') (active : Bool) (g : Tel) (f x : Expr) : E Got := do
   let p ← infer d o active g f
   let .pi _ b a e ← compute p.ty | throw "expected pi"
   let (xs,u) ← args d o active g [] [⟨b,a⟩] [x]
   let [x'] := xs | throw "arity"
   return ⟨.app p.out x',subst [x'] e,fun i => p.use i + u i⟩
 
-partial def args (d : Param.Table) (o : Mode') (active : Bool) (g : Tel) : List Expr → List Binder → List Expr → E (List Expr × Uses)
+partial def args (d : Yuta.Typing.Table) (o : Mode') (active : Bool) (g : Tel) : List Expr → List Binder → List Expr → E (List Expr × Uses)
   | seen,[],[] => return (seen.reverse,zero)
   | seen,b::bs,x::xs => do
     let p ← infer d o (active && b.mode.consumes) g x
@@ -217,16 +217,16 @@ partial def args (d : Param.Table) (o : Mode') (active : Bool) (g : Tel) : List 
   | _,_,_ => throw "arity"
 end
 
-def small (d : Param.Table) (o : Mode') (g : Tel) (a : Expr) (why : String) : E Expr := do
+def small (d : Yuta.Typing.Table) (o : Mode') (g : Tel) (a : Expr) (why : String) : E Expr := do
   let (a,l) ← sort d o g a
   unless l == 0 do throw why
   return a
 
 /-- A family is closed: what it needs of a Spec is a parameter. -/
-def accept (d : Param.Table) (o : Mode') (f : Decl) : E Unit := do
+def accept (d : Yuta.Typing.Table) (o : Mode') (f : Decl) : E Unit := do
   if f.name == self || (d.find f.name).isSome then throw "name is taken"
   unless uniform f.params f.shape do throw "a parameter changes"
-  unless UK2.familyScoped f.name f.shape do throw "unbound variable"
+  unless Yuta.Term.familyScoped f.name f.shape do throw "unbound variable"
   if let some s := f.share then unless s.all (· < f.params) do throw "sharing names a parameter"
   let mut params : Tel := []
   for (a,i) in f.shape.indices.zipIdx do
@@ -256,7 +256,7 @@ def accept (d : Param.Table) (o : Mode') (f : Decl) : E Unit := do
 
 /-- A variable that stands in the context of a module. Its mode asks nothing of
 its type: whoever puts a term here puts it at every mention. -/
-def assume (d : Param.Table) (o : Mode') (g : Tel) (b : Binder) (body : Option Expr) : E Ent := do
+def assume (d : Yuta.Typing.Table) (o : Mode') (g : Tel) (b : Binder) (body : Option Expr) : E Ent := do
   let (a,_) ← sort d o g b.ty
   let some t := body | return {binding := ⟨b.mode,a⟩}
   let p ← infer d o b.mode.consumes g t

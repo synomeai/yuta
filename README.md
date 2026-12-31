@@ -1,84 +1,90 @@
-# Yuta
+# yuta
 
-[日本語](README.ja.md) · [Examples](Examples/README.md) · [Theory](docs/theory.md) · [Apache 2.0](LICENSE)
+[研究・開発索引](docs/index.md) · [yuta の原則](docs/principles.md)
 
-**Let's build a world without software bugs.**
+yuta は、実装を交換しても、守りたい性質が成り立つかを確かめられるプログラミング言語です。
 
-Yuta is a programming language for proving that code meets its specification, including limits on work and memory use.
+たとえば「[変換に失敗したら元のデータを返す](Examples/Format/Spec.yuta)」と仕様に書けば、自分が書いた実装も AI が提案した実装も、同じ仕様で検査できます。
 
-- **Dependent types** let you express specifications as types and write programs and proofs in the same language.
-- **Linear types** let you require exactly one use of a resource, such as a memory block, at compile time.
-- **Referential transparency** means replacing an expression with its value preserves program behavior. Lean 4 proofs cover substitution in the kernel and, [under stated conditions](#referential-transparency), in source programs. [Further proofs](research/MeaningSharedEvaluation.lean) establish conditions for sharing a computed value.
-
-## Properties proved in Yuta
-
-| Area | Guarantee under the linked specification and model |
+| できること | 仕組み |
 |---|---|
-| [Leak prevention](Examples/Allocator/Client.yuta) | When all nested allocation scopes end, the entire memory map returns to its initial state, including free space. |
-| [Memory isolation](Examples/Allocator/Laws.yuta) | Writing to one live block preserves the value read from another. |
-| [Memory use](Examples/CopyCost.yuta) | Copying n bits uses exactly n output cells. |
-| [Work](Examples/CopyCost.yuta) | Copying n bits takes exactly 2n reads and writes in total. |
-| [Correctness](Examples/CopyCost.yuta) | For every input bit string, the copy matches the input. |
-| [Backward compatibility](Examples/Compatibility.yuta) | The new reader recovers every message written by the old encoder. |
-| [Data migration](Examples/Queue/Move.yuta) | Migrating a queue preserves item order. Adding the same item to both versions preserves agreement. |
-| [Command authorization](Examples/SignedCommand.yuta) | If verified signatures are authentic and the signer signs only authorized commands, the receiver accepts only authorized commands. |
+| 空でない列だけを受け取り、空の場合の処理を省ける | [依存型](Examples/Indexed.yuta) |
+| 資源の使い忘れや二重使用に実行前に気づける | [線形型](Examples/Desk.yuta) |
+| 式をその計算結果に置き換えても、周りの計算結果が変わらない | [参照透過性](Yuta/Surface/Transparency/README.md) |
 
-The copy model counts output cells, reads, and writes. It excludes peak process memory and elapsed time.
+メモリ安全性は現在証明中です。
 
-## Future applications
+## 始める
 
-These are proposed verification goals.
+Lean の道具 [elan](https://github.com/leanprover/elan) を入れておくと、[指定の版の Lean](lean-toolchain) は最初のビルドのときに自動で入ります。ほかのライブラリは使いません。
 
-| Area | Property to prove |
-|---|---|
-| Memory safety | A stale reference cannot read or write freed memory. |
-| Concurrency | No permitted schedule leads to deadlock. |
-| Crash recovery | After a power failure during a write, the system can restore the last committed state. |
-| Refactoring | The original and revised implementations produce identical outputs for every input the specification permits. |
-| AI-generated code | A generated implementation meets predefined correctness and memory requirements. |
-
-## Specifications, implementations, and proofs
-
-You can keep a specification (`Spec`) fixed and write a proof (`Proof`) for each implementation (`Impl`). In the [file format example](Examples/Format), two implementations upgrade a V1 header to V2 while preserving the payload.
-
-## Referential transparency
-
-If `id` is the identity function, replacing the right-hand side of `let x = id(A); f(x)` with `A` does not change the result. Yuta justifies such replacements by reduction in its kernel.
-
-**If two terms reduce to a common term, then substituting each of them into the same body also gives results that reduce to a common term.** This also holds when the variable occurs in the result type. It follows from [`joinOpen`](Yuta/Kernel/OneContext/Conversion.lean) in the kernel.
-
-For source programs, two theorems are proved in Lean, under conditions on reading in a closed world and on name binding.
-
-- `acceptedSubstitution`: when two expressions of the same type are bound by `let`, their agreement under kernel reduction carries over to the body and its result type.
-- `acceptedInline`: when a `let` binding can be removed without changing what its variables refer to, the expressions before and after have the same kernel term and type.
-
-These theorems do not guarantee that type inference and usage checking succeed again after an arbitrary rewrite. See the [assumptions and scope](Yuta/Surface/Transparency/README.md) and the [Lean theorems](Yuta/Surface/Transparency/Substitution/Accepted.lean).
-
-`yuta run` checks its inputs and then evaluates the call once. It uses the execution machine when every declaration has a body, and normalizes in the kernel when a declaration is still undefined. The checked return type and the computed result give the printed answer. Error diagnosis does not run the call again.
-
-A separate [evaluator](Tests/SourceProof/Meaning.lean) that runs source programs directly and compares them with the kernel is used only in tests.
-
-## Build and verify
-
-Yuta is a research preview. Install [elan](https://github.com/leanprover/elan), then run the following commands.
-
-```sh
-git clone https://github.com/synomeai/yuta.git
-cd yuta
-lake build -q
-.lake/build/bin/yuta Examples/CopyCost.yuta
+~~~sh
+lake build -q                       # コマンド yuta を作る
+d=Examples/Format
+# 仕様、実装、証明を検査する
+.lake/build/bin/yuta $d/Spec.yuta $d/Direct.yuta
 # checked
-```
+# 検査してから実行する
+.lake/build/bin/yuta run $d/Spec.yuta $d/Direct.yuta -- upgrade 'Cons(V1, Cons(Data, Nil))'
+# Ok(Cons(V2, Cons(Data, Nil)))
+# 別の実装に交換する
+.lake/build/bin/yuta run $d/Spec.yuta $d/Rebuild.yuta -- upgrade 'Cons(V1, Cons(Data, Nil))'
+# 書きかけの所に、何が使えて何が要るかを見る
+.lake/build/bin/yuta $d/Spec.yuta $d/Draft.yuta
+~~~
 
-To compile a checked program, see [Build an executable with `yuta build`](docs/surface/build.md) (experimental WebAssembly).
+Spec、Impl、Proof は同じ言葉で書きます。自分の部品を書くときは、[書き方](docs/language.md)と[例の案内](Examples/README.md)から始めてください。
 
-To check the proofs and run the language tests:
+## 穴を埋める、比べる、交換する
 
-```sh
-lake build Yuta               # kernel and language implementation proofs
-sh Tests/Transparency/run.sh  # referential transparency: proofs, axioms, examples
-lake build yuta Tests source-meaning one-link one-parser round-trip host qualified arithmetic-forms compiled yuta-wasm
-python3 Tests/run.py          # language tests
-```
+書きかけの所に入る式や証明は、処理系に探させられます。見つかった候補は、人が書いたものと同じ検査を通ったときだけ表示します。[使い方と限界](docs/one-search.md)
 
-[Examples](Examples/README.md) · [Language guide](docs/language.md) · [Kernel proofs](Yuta/Kernel/README.md) · [Documentation](docs/index.md) (mostly in Japanese)
+~~~sh
+d=Examples/Queue
+# 仕様から実装と証明を作る
+.lake/build/bin/yuta fill Examples/Format/Spec.yuta
+# 二つの仕様のどちらが強いかを調べる
+.lake/build/bin/yuta compare OLD.yuta -- NEW.yuta
+# 動いている部品の状態を、新しい部品に移して続ける
+.lake/build/bin/yuta exchange $d/Spec.yuta $d/Chain.yuta -- $d/Spec.yuta $d/Tagged.yuta \
+  -- $d/Move.yuta -- live A B C
+# Held(Held(Held(End, A), B), C)
+~~~
+
+Spec・Impl・Proof はすべて AI に書かせられます。守りたい法則と、その意味を決める依存先は利用側が別に持ち、提案された実装をその仕様で検査します。仕様の側を変えられると結果が逆転する例は [B4.0](docs/design/b40.md) にあります。
+
+以前の構文と、そのコマンド `yuta-old`、`yuta-gen` は 2026-12-25 に外しました。タグ `archive/yuta-old` で読めます。[外したものと代わり](docs/history/removed-commands.md)
+
+## 何がどこにあるか
+
+| 場所 | 内容 |
+|---|---|
+| [Yuta/Surface](Yuta/Surface) | 処理系。構文解析、検査、実行、探索と、それについての証明 |
+| [Yuta/Kernel](Yuta/Kernel/README.md) | 核。型と使用量の規則、検査器、その正しさの証明 |
+| [Examples](Examples/README.md) | `.yuta` で書いた例 |
+| [Tests](Tests) | 試験。`python3 Tests/run.py` で走らせる |
+| [docs](docs/index.md) | 文書。書き方、理論、設計、経緯 |
+| [research](research/README.md) | 模型、以前の核、実験の記録。`yuta` は使わない |
+
+| 知りたいこと | 読むもの |
+|---|---|
+| 書き方と制限 | [一つの言葉での書き方](docs/language.md) |
+| 核の規則、主定理、証明の状態 | [理論の地図](docs/theory.md) |
+| 何を試し、何が成り立たなかったか | [仮説と検証結果の一覧](docs/hypotheses.md) |
+| 部品の配り方、互換性の言い方 | [yuta の原則](docs/principles.md) |
+| 完成条件 | [完成条件と実装順序](docs/v5-completion.md) |
+
+## 証明と試験を確かめる
+
+~~~sh
+lake build Yuta        # 核と処理系の証明を全部検査する
+sh Tests/Transparency/run.sh  # 参照透過性の証明、公理依存、実行例を検査する
+lake build Tests source-meaning one-link one-parser round-trip host qualified
+python3 Tests/run.py   # 言語の試験
+~~~
+
+`lake build Research` は、文書が根拠にしている模型と以前の核を検査します。
+
+## ライセンス
+
+[Apache License 2.0](LICENSE)

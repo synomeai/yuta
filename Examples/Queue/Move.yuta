@@ -16,10 +16,5 @@ Proof Moved : Exchange(Move) {
 }
 Spec Live {
   use Exchange;
-  fn live(x: Page, y: Page, z: Page): Rest;
-}
-
-Impl LiveOps : Live {
-  use Exchange;
   fn live(x: Page, y: Page, z: Page): Rest { close@2(put@2(moveState(put(put(start, x), y)), z)) }
 }

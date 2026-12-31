@@ -1,21 +1,21 @@
 import ExecutionCommon
 
 namespace Projection
-open UK2 UK3 OneContext Yuta.Memory Yuta.Memory.Model
+open Yuta.Term Yuta.Metatheory Yuta.Admission Yuta.Memory Yuta.Memory.Model
 
 /-- One cut between kernel reduction and running the erased term.
 The bill belongs to the residual term, not necessarily to its source. -/
 def AtCut (D : Fams) (e : Expr) (p : Program) :=
-  (∃ bill tree, Param.Spends (Param.flat D.sig) [] e bill ∧
-    Paid (Param.flat D.sig) [] e tree bill ∧ Mask bill tree.lower.uses ∧
+  (∃ bill tree, Yuta.Typing.Spends (Yuta.Typing.flat D.sig) [] e bill ∧
+    Paid (Yuta.Typing.flat D.sig) [] e tree bill ∧ Mask bill tree.lower.uses ∧
     tree.lower.program = p) ∧ Guarantees D.sig e p
 
 -- Generalize the entry point of Memory.acceptedEval and Memory.certify
 -- to any closed checked term. There is one Paid derivation throughout.
 theorem project {D : Fams} {e : Expr} {bill : Uses} (tab : Tabled D)
-    (ck : Checked D e) (sp : Param.Spends (Param.flat D.sig) [] e bill) :
+    (ck : Checked D e) (sp : Yuta.Typing.Spends (Yuta.Typing.flat D.sig) [] e bill) :
     AllResults D.sig e (AtCut D e) := by
-  obtain ⟨r,paid⟩ := erasePaid (by simp [Param.flat,tab.table.2.closed]) sp
+  obtain ⟨r,paid⟩ := erasePaid (by simp [Yuta.Typing.flat,tab.table.2.closed]) sp
   have gen : Compiles D.sig e r.lower.program := ⟨_,paid.tree.lower,rfl⟩
   refine ⟨⟨_,gen⟩,fun p other => ?_⟩
   rw [compiled_unique tab.table.2.ready.tidy other gen]
@@ -53,36 +53,35 @@ theorem cut {D : Fams} {is t a u e} (tab : Tabled D) (built : Built D is)
 
 -- The reference display must work for every successful load, not just
 -- the particular value chosen in the termination theorem.
-def Displays (D : Fams) (is : List Item) (t : Expr) (h : Heap) (x : Value) :=
-  ∀ m l v b, Surface.Machine.loadAt (Surface.Machine.families D.sig) m is t = .ok v →
+def Displays {D : Fams} (T : Table D) (mod : Yuta.Admission.Module D) (t : Expr) (h : Heap) (x : Value) :=
+  ∀ m l v b, Surface.Machine.loadAt T.ready m mod t = .ok v →
     Surface.Machine.viewAt (Surface.Machine.families D.sig) l v = .ok b →
     Reads h x (Common.dataOf b)
 
-def Coherent (D : Fams) (is : List Item) (t : Expr) :=
-  let source := (scope is).at_ t
-  ∃ nf, Star source nf ∧ normal true nf = true ∧
+def Coherent {D : Fams} (T : Table D) (mod : Yuta.Admission.Module D) (t : Expr) :=
+  let source := (scope mod.items).at_ t
+  ∃ nf, Star source nf ∧ Compute.settled nf = true ∧
     ∀ e, Star source e → AllResults D.sig e (fun p =>
       AtCut D e p ∧ (∃ k, ∀ m ≥ k, computeAt m e = .ok nf) ∧
       ∃ n h x w, Yuta.Memory.run n (init p) = .done h x ∧
-        Represents D.sig p h x w ∧ Star w nf ∧ Displays D is t h x)
+        Represents D.sig p h x w ∧ Star w nf ∧ Displays T mod t h x)
 
 -- Pick the normal form BEFORE the cut, the compiler result and all fuel bounds.
-theorem uniform {D : Fams} {is t a u} (tab : Tabled D) (built : Built D is)
-    (whole : Whole is) (ok : TermOK D (scope is) t a u) :
-    Coherent D is t := by
+theorem uniform {D : Fams} {t a u} (tab : Tabled D) (mod : Yuta.Admission.Module D)
+    (whole : Whole mod.items) (ok : TermOK D (scope mod.items) t a u) :
+    Coherent tab.table.2 mod t := by
   unfold Coherent
   dsimp only
-  obtain ⟨v,nf,⟨k,load⟩,path,norm,_,views⟩ := Surface.Machine.runs tab.table.2 built whole ok
-  refine ⟨nf,path,norm,fun e steps => (cut tab built whole ok steps).map ?_⟩
+  obtain ⟨v,nf,⟨k,load⟩,path,norm,_,views⟩ := Surface.Machine.runs tab.table.2 mod whole ok
+  refine ⟨nf,path,norm,fun e steps => (cut tab mod.built whole ok steps).map ?_⟩
   intro p proof
   obtain ⟨n,h,x,w,z,done,rep,red,last,j,comp⟩ := proof.2.2.2.1
-  have eq := Star.stable (Surface.Machine.meets (steps.trans (red.trans last)) path norm)
+  have eq := Compute.starSettled (Surface.Machine.meets (steps.trans (red.trans last)) path norm)
     (Compute.correct (comp j (Nat.le_refl _))).2
   subst z
   refine ⟨proof,⟨j,comp⟩,n,h,x,w,done,rep,last,?_⟩
   intro m l y b loaded shown
-  have same := Surface.Machine.Agree.load (d := Surface.Machine.families D.sig)
-    m k is t y v loaded (load k (Nat.le_refl _))
+  have same := Surface.Machine.Agree.load tab.table.2 mod t m k y v loaded (load k (Nat.le_refl _))
   subst y
   apply rep.read
   obtain ⟨terms,ty,typed,says,live⟩ := rep
@@ -91,24 +90,18 @@ theorem uniform {D : Fams} {is t a u} (tab : Tabled D) (built : Built D is)
 
 theorem fromChecker (d : Surface.Kernel) {t ty} (ok : d.accepts t ty = true)
     (whole : Whole d.module.items) :
-    Coherent d.fams d.module.items (d.entry t) := by
-  unfold Surface.Kernel.accepts at ok
-  have checked := (Bool.and_eq_true _ _ |>.mp ok).2
-  split at checked
-  · rename_i accepted _
-    obtain ⟨_,yes⟩ := accepted.2.2
-    rw [d.module.eq] at yes
-    exact uniform d.log.tabled d.module.built whole yes
-  · contradiction
-
+    Coherent d.log.tabled.table.2 d.module (d.entry t) := by
+  obtain ⟨_,yes⟩ := d.acceptedTerm ok
+  rw [d.module.eq] at yes
+  exact uniform d.log.tabled d.module whole yes
 
 namespace Limits
 -- The two different normal forms even have the same type and bill.
 def piTy (k : YutaUsage.Calls) := Expr.pi k linear (.univ 0) (.univ 0)
 
 theorem forgotten (D : Fams) (k : YutaUsage.Calls) :
-    Param.Types D.sig [] (piTy k) (.univ 1) ∧
-    Shown D [] (piTy k) ∧ Param.Spends (Param.flat D.sig) [] (piTy k) zero ∧
+    Yuta.Typing.Types D.sig [] (piTy k) (.univ 1) ∧
+    Shown D [] (piTy k) ∧ Yuta.Typing.Spends (Yuta.Typing.flat D.sig) [] (piTy k) zero ∧
     TreeOf D.sig (piTy k) .imm ∧ computeAt 8 (piTy k) = .ok (piTy k) := by
   exact ⟨.pi .univ .univ,.pi (by intro h; contradiction) .univ .univ,.pi,.pi,rfl⟩
 
@@ -116,8 +109,8 @@ theorem forgotten (D : Fams) (k : YutaUsage.Calls) :
 -- reconstruct kernel normalization, even on this closed fragment.
 theorem noRecovery (D : Fams) :
     ¬ ∃ f : Tree → Expr → Uses → Expr, ∀ t a u r nf,
-      Param.Types D.sig [] t a → Shown D [] t →
-      Param.Spends (Param.flat D.sig) [] t u → TreeOf D.sig t r →
+      Yuta.Typing.Types D.sig [] t a → Shown D [] t →
+      Yuta.Typing.Spends (Yuta.Typing.flat D.sig) [] t u → TreeOf D.sig t r →
       computeAt 8 t = .ok nf → f r a u = nf := by
   rintro ⟨f,h⟩
   have eq (k) : f .imm (.univ 1) zero = piTy k := by
@@ -131,20 +124,20 @@ def idTree := Tree.fn .once linear (.univ 1) (.var 0) (.var 0)
 def before := (Tree.call idTree (.cons .imm .nil)).lower.program
 def after := Tree.imm.lower.program
 
-theorem fnType (s : Param.Sig) :
-    Param.Types s [] idFn (.pi .once linear (.univ 1) (.univ 1)) := by
-  apply Param.Types.lam .univ
-  simpa [lift,mapVars] using (Param.Types.var (d := s) (g := [⟨linear,.univ 1⟩])
+theorem fnType (s : Yuta.Typing.Sig) :
+    Yuta.Typing.Types s [] idFn (.pi .once linear (.univ 1) (.univ 1)) := by
+  apply Yuta.Typing.Derivation.lam .univ
+  simpa [lift,mapVars] using (Yuta.Typing.Derivation.var (d := s) (g := [⟨linear,.univ 1⟩])
     (i := 0) (b := ⟨linear,.univ 1⟩) rfl)
 
 theorem exampleChecked (D : Fams) :
-    Checked D call ∧ Param.Spends (Param.flat D.sig) [] call zero ∧
+    Checked D call ∧ Yuta.Typing.Spends (Yuta.Typing.flat D.sig) [] call zero ∧
     Compiles D.sig call before ∧ Star call (.univ 0) ∧
     Compiles D.sig (.univ 0) after := by
   have j := fnType D.sig
-  have jd : Param.Types D.sig [] ((Param.flat D.sig).view.act idFn)
+  have jd : Yuta.Typing.Types D.sig [] ((Yuta.Typing.flat D.sig).view.act idFn)
       (.pi .once linear (.univ 1) (.univ 1)) := by simpa [idFn,SigMap.act] using j
-  refine ⟨⟨⟨_,.app j (.refl _) (.cons (by simp [UK2.subst,mapVars]; exact .univ) .nil)⟩,
+  refine ⟨⟨⟨_,.app j (.refl _) (.cons (by simp [Yuta.Term.subst,mapVars]; exact .univ) .nil)⟩,
     .app j (.refl _) (.lam (by intro h; contradiction) .univ .var) .univ
       (by intro h; contradiction)⟩,?_,?_,?_,⟨_,.univ,rfl⟩⟩
   · have cost : plus (tail (delta 0)) (plus (times linear.weight zero) zero) = zero := by
@@ -158,7 +151,7 @@ theorem exampleChecked (D : Fams) :
   · exact ⟨_,.app jd (.refl _) (.lam .var) (.keep rfl .univ .nil),rfl⟩
   · have step := Par.beta (k := .once) (b := linear) (a := .univ 1)
       (.same (.var 0)) (.same (.univ 0))
-    simp [UK2.subst,lift,mapVars] at step
+    simp [Yuta.Term.subst,lift,mapVars] at step
     exact .cons step .refl
 
 theorem differentHeap :
@@ -169,7 +162,7 @@ theorem differentHeap :
 -- Even a normal form and both usage coordinates lose intermediate allocations.
 theorem noHeapPrediction (D : Fams) :
     ¬ ∃ f : Expr → Uses → Nat, ∀ t u p nf, Checked D t →
-      Param.Spends (Param.flat D.sig) [] t u → Compiles D.sig t p →
+      Yuta.Typing.Spends (Yuta.Typing.flat D.sig) [] t u → Compiles D.sig t p →
       computeAt 8 t = .ok nf →
       f nf u = (heapOf (Yuta.Memory.run 2 (init p))).length := by
   rintro ⟨f,h⟩

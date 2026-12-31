@@ -1,6 +1,6 @@
 import Yuta.Surface.Reread
 namespace Tests.EmptyArms
-open Surface UK2
+open Surface Yuta.Term
 
 def source (index arms : String) := "Spec M {
   data N { Z; S(N); }

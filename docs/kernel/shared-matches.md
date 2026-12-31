@@ -33,11 +33,11 @@
 
 | 定理 | 内容 |
 |---|---|
-| `UK3.shares_iff` | 検査器の判定と、判断 `Shares` が一致する |
-| `UK3.Shares.anywhere` | 代入で保たれる |
-| `UK3.Shares.par` | 簡約で保たれる |
-| `UK3.Shares.moved` | 部品の接続で保たれる |
-| `UK3.Shares.closed` | 閉じた具体例の正規形には待っている `match` が残らず、以前の規則の形になる。組の2番目は、1番目の値ごとに同じことを言う |
+| `Yuta.Metatheory.shares_iff` | 検査器の判定と、判断 `Shares` が一致する |
+| `Yuta.Metatheory.Shares.anywhere` | 代入で保たれる |
+| `Yuta.Metatheory.Shares.par` | 簡約で保たれる |
+| `Yuta.Metatheory.Shares.moved` | 部品の接続で保たれる |
+| `Yuta.Metatheory.Shares.closed` | 閉じた具体例の正規形には待っている `match` が残らず、以前の規則の形になる。組の2番目は、1番目の値ごとに同じことを言う |
 
 UK3 と M1 の既存の定理は、主張を変えずに通った。強正規化と使用量の保存の証明は、共有の判定に依存していない。
 
@@ -51,7 +51,7 @@ UK3 と M1 の既存の定理は、主張を変えずに通った。強正規化
 - UK-H25 の時点では、再帰の枝で部品を添字としてしか使えなかったので、元の値をもう一度渡し、同じ値だという等式を添えていた。[UK-H28](kept-parts.md) でどちらも要らなくなった。
 - 普通の関数が `y` と `Below(y)` を受け取り、`y` を何段 `match` しても、その分だけ `Below(y)` の計算が進む。
 
-[試験](../../research/CheckerDeepRecursion.lean)で、`half`、`fib`、2つの引数を2段ずつ減らす `minus`、結果の型が引数に依存する例、資源を返す例が、今の核で通る。`half(S(S(k))) = S(half(k))` と `fib(S(S(k))) = add(fib(S(k)), fib(k))` は、`k` が変数のままで計算だけで成り立つ。値そのものでの再帰の呼び出しは拒否される。
+[試験](../../research/tests/DeepRecursion.lean)で、`half`、`fib`、2つの引数を2段ずつ減らす `minus`、結果の型が引数に依存する例、資源を返す例が、今の核で通る。`half(S(S(k))) = S(half(k))` と `fib(S(S(k))) = add(fib(S(k)), fib(k))` は、`k` が変数のままで計算だけで成り立つ。値そのものでの再帰の呼び出しは拒否される。
 
 ## 残り
 
@@ -62,8 +62,8 @@ UK3 と M1 の既存の定理は、主張を変えずに通った。強正規化
 ## 再現
 
 ```sh
-lake build research.CheckerDeepRecursion
+lake build research.tests.DeepRecursion
 git switch --detach archive/UK-H25
-lake build research.UK3.Copyable research.CheckerRuleWeaveSharing Research
+lake build research.UK3.Copyable research.SharedDeclarations Research
 lake env lean --run Tests/ShareSearch.lean 60000
 ```

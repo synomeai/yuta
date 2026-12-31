@@ -1,14 +1,14 @@
 import Tests.SourceProof.Meaning
-import Yuta.Kernel.OneContext.Module
-import Yuta.Kernel.UK3.Families
+import Yuta.Kernel.Module
+import Yuta.Kernel.FamilyArguments
 import Yuta.Surface.World
 
 /-! What it means that the translation of a program is right. `Surface.Meaning`
 says what the source means, and the kernel accepts a context with holes. The
 claim holds these two together. It is stated here and not proved. -/
 namespace Surface.Translation
-open UK2 UK2.Expr UK3 Meaning
-open OneContext (Moved scope)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory Meaning
+open Yuta.Admission (Moved scope)
 
 /-- The constructor `c` of the declaration `m.x` behind a constructor of the
 kernel, and how many parameters the kernel's has. Several types of the source
@@ -27,7 +27,7 @@ def target (w : World) : Target where
 
 /-- The type that a reference means. `unknown` gives the types put in place of
 type parameters. -/
-def typeOf (all : List Module) (n : Nat) (unknown : String → Option Ty) : TRef → Ty
+def typeOf (all : List Spec) (n : Nat) (unknown : String → Option Ty) : TRef → Ty
   | .mk key as => (unknown key).getD <|
     let home := ".".intercalate (key.splitOn ".").dropLast
     -- A declared type has a name, so this reads the declaration and what fills it.
@@ -39,15 +39,15 @@ def typeOf (all : List Module) (n : Nat) (unknown : String → Option Ty) : TRef
 
 /-- The term for a declaration at some types, with `θ` in the holes: the entry
 of the accepted context, or its body, as every mention of the name reads it. -/
-def made (all : List Module) (n : Nat) (unknown : String → Option Ty) (w : World) (θ : Sub) (m : Module) (d : FnDecl) (args : List Ty) (t : Expr) : Prop :=
+def made (all : List Spec) (n : Nat) (unknown : String → Option Ty) (w : World) (θ : Sub) (m : Spec) (d : FnDecl) (args : List Ty) (t : Expr) : Prop :=
   ∃ (key : String) (e : FnEntry) (f : FnInfo), (key,e) ∈ w.fns ∧ (key.splitOn "[").head? = some s!"{m.name}.{d.name}" ∧ e.state = .done f ∧
-    args = e.tps.map (fun (_,a) => typeOf all n unknown a) ∧ t = UK3.run θ ((scope w.env.kernel.module.items).at_ (w.env.kernel.entry (.global f.key)))
+    args = e.tps.map (fun (_,a) => typeOf all n unknown a) ∧ t = Yuta.Metatheory.run θ ((scope w.env.kernel.module.items).at_ (w.env.kernel.entry (.global f.key)))
 
 /-- **The claim.** `w` is the result of checking `own`, whose holes may be open.
 However `more` and typed terms `θ` fill them, every declaration computes to what
 its source says, if the terms in the holes do. -/
-def Right (own : List Module) (w : World) : Prop :=
-  ∀ (more : List Module) (unknown : String → Option Ty) (θ : Sub),
+def Right (own : List Spec) (w : World) : Prop :=
+  ∀ (more : List Spec) (unknown : String → Option Ty) (θ : Sub),
     Moved w.env.kernel.fams θ (scope w.env.kernel.module.items).ctx [] →
     ∃ N, ∀ n ≥ N, (target w).Faithful own more n (made (own ++ more) n unknown w θ)
 

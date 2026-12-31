@@ -1,6 +1,6 @@
 import Tests.ContextExchange
 import Yuta.Surface.Entry
-import Yuta.Surface.Runs
+import Yuta.Surface.Observation
 
 /-! **The premises of the main theorems can be met.** Each `def` below ends with
 the theorem applied to closed declarations, so its type is the conclusion, with
@@ -8,24 +8,22 @@ no premise left. A premise that a decision procedure settles is taken from the
 proof that the procedure returns; `#guard` runs it and says that there is one.
 What is not decided is proved here. -/
 namespace Tests.Witnesses
-open UK2 UK2.Expr UK3 YutaUsage Param OneContext OneContext.Many
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory YutaUsage Yuta.Typing Yuta.Admission Yuta.Admission.Many
 open Tests.ContextExchange
 
 /-! ### A module with holes -/
 
-structure Checked (D : Fams) (is : List OneContext.Item) where
-  built : Built D is
+structure Checked (D : Fams) (is : List Yuta.Admission.Item) extends Prepared D is where
   known : Known D (scope is)
 
-def checked {D : Fams} (ok : Ready D.sig) : (is : List OneContext.Item) → Option (Checked D is)
+def checked {D : Fams} (ok : Ready D.sig) : (is : List Yuta.Admission.Item) → Option (Checked D is)
   | [] => some ⟨.nil,.empty⟩
   | i::is => do
     let c ← checked ok is
-    match itemR ok c.known i with
-    | .isFalse _ => none
-    | .isTrue h =>
-      let g := c.known.add ok i h
-      some ⟨.cons c.built h,show Known D ((scope is).add i) from cast (by rw [g.eq]) g.known⟩
+    match Yuta.Admission.step ok c.known i with
+    | .no _ => none
+    | .yes valid _ eq known saved =>
+      some ⟨c.toPrepared.cons valid (saved rfl),show Known D ((scope is).add i) from eq ▸ known⟩
 
 def accepted {D : Fams} (ok : Ready D.sig) {S} (n : Known D S) (t a : Expr) : Option (PLift (∃ u, TermOK D S t a u)) :=
   match termR ok n t a with
@@ -42,7 +40,7 @@ structure Fits_ (D : Fams) (m : Mode) (t a : Expr) : Prop where
   gives : Gives D.sig [] m t
 
 
-def fits {D : Fams} (T : OneContext.Table D) (m : Mode) (t a : Expr) : Option (PLift (Fits_ D m t a)) := do
+def fits {D : Fams} (T : Yuta.Admission.Table D) (m : Mode) (t a : Expr) : Option (PLift (Fits_ D m t a)) := do
   let ⟨h⟩ ← accepted T.ready (Known.empty (D := D)) t a
   -- Neither has a `(λ x. e) t`, which would stand for its result.
   let ⟨et⟩ ← same (({} : Scope).at_ t) t
@@ -50,14 +48,14 @@ def fits {D : Fams} (T : OneContext.Table D) (m : Mode) (t a : Expr) : Option (P
   have j : Types D.sig [] t a := by obtain ⟨_,h⟩ := h; have := h.typed; rwa [et,ea] at this
   have s : Shown D [] t := by
     obtain ⟨_,h⟩ := h
-    have := h.admit.shown T.ready (Built.nil.stands T) ⟨_,h.typed⟩
+    have := h.admit.shown T.ready (Built.stands T .nil) ⟨_,h.typed⟩
     rwa [et] at this
   match givesR T.ready .nil m ⟨_,j⟩ with
   | .isTrue g => some ⟨j,s,g⟩
   | .isFalse _ => none
 
 /-- `s` fills the context `g` with closed terms. -/
-def moved {D : Fams} (T : OneContext.Table D) (s : Sub) : (g : Ctx) → (n : Nat) →
+def moved {D : Fams} (T : Yuta.Admission.Table D) (s : Sub) : (g : Ctx) → (n : Nat) →
     Option (PLift (∀ i b, g[i]? = some b → Fits_ D b.mode (s (n+i)) (run s (lift (n+i+1) b.ty))))
   | [],_ => some ⟨fun _ _ h => by simp at h⟩
   | b::g,n => do
@@ -75,13 +73,13 @@ theorem movedOf {D : Fams} {s g} (h : ∀ i b, g[i]? = some b → Fits_ D b.mode
   · rename_i b e; exact (h i b e).gives (by simpa using m)
   · cases m
 
-deriving instance ReflBEq, LawfulBEq for UK2.Binder
-deriving instance ReflBEq, LawfulBEq for UK2.Field
-deriving instance ReflBEq, LawfulBEq for UK2.Row
-deriving instance ReflBEq, LawfulBEq for UK2.Family
-deriving instance ReflBEq, LawfulBEq for Param.Decl
+deriving instance ReflBEq, LawfulBEq for Yuta.Term.Binder
+deriving instance ReflBEq, LawfulBEq for Yuta.Term.Field
+deriving instance ReflBEq, LawfulBEq for Yuta.Term.Row
+deriving instance ReflBEq, LawfulBEq for Yuta.Term.Family
+deriving instance ReflBEq, LawfulBEq for Yuta.Typing.Decl
 
-theorem founds {D : Fams} (l : Log D) : Declared D.sig ∧ OneContext.Table D := l.tabled.table
+theorem founds {D : Fams} (l : Log D) : Declared D.sig ∧ Yuta.Admission.Table D := l.tabled.table
 
 /-- `Many.modules`, and with it `Many.interchange` and `Many.abstraction`: the
 counters modulo 2 and modulo 4 give the client one answer. -/
@@ -120,7 +118,7 @@ def filled : Option (PLift (∃ D : Fams, ∃ t u, TermOK D (scope (items.take 3
 #guard filled.isSome
 
 /-- `zero := tag 0`, then `next : B → B`, all with bodies. -/
-def closed_ : List OneContext.Item := [⟨many,.pi .many many B B,some (code false 1)⟩,⟨many,B,some (tag "B" 0)⟩]
+def closed_ : List Yuta.Admission.Item := [⟨many,.pi .many many B B,some (code false 1)⟩,⟨many,B,some (tag "B" 0)⟩]
 def closedClient : Expr := .app (.var 0) (.var 1)
 
 theorem whole : Whole closed_ := by simp [Whole,closed_]
@@ -139,7 +137,7 @@ def value : Option (PLift (∃ (D : Fams) (v : Expr), Star ((scope closed_).at_ 
 #guard value.isSome
 
 /-- `Built.consistent`: `V` is a declared type without constructors, over the same module. -/
-def nothing : Param.Decl := ⟨"V",0,some [],[],[]⟩
+def nothing : Yuta.Typing.Decl := ⟨"V",0,some [],[],[]⟩
 def empty : Option (PLift (∃ D : Fams, Built D closed_ ∧ ∀ t u, ¬ TermOK D (scope closed_) t (.fam "V" []) u)) := do
   let ⟨_,l⟩ ← table
   let .isTrue ok := dataR (founds l).1 nothing [] | none
@@ -159,9 +157,9 @@ def linked : Option (PLift (∃ (D : Fams) (l : Linked D items) (t a : Expr) (u 
   have T := (founds l).2
   let c ← checked T.ready items
   let ⟨ok⟩ ← accepted T.ready c.known client B
-  let out ← [(⟨.copied,univ 0,some B⟩ : OneContext.Item),⟨many,B,some (tag "B" 0)⟩,⟨many,.pi .many many B B,some (code false 1)⟩,
+  let out ← [(⟨.copied,univ 0,some B⟩ : Yuta.Admission.Item),⟨many,B,some (tag "B" 0)⟩,⟨many,.pi .many many B B,some (code false 1)⟩,
     ⟨many,.pi .many many B B,some (code false 0)⟩].foldlM (fun (m : Module D) i => m.push T.ready i) Module.empty
-  let k ← linkAll T out items c.built [some 3,some 2,some 1,some 0]
+  let k ← linkAll T out items c.toPrepared [some 3,some 2,some 1,some 0]
   -- No name of the other module has to be used, so each may stay unused.
   if free : ∀ i < k.out.scope.names.length, ∀ m, k.out.scope.names[i]? = some m → Fits m 0 then
     some ⟨by
@@ -178,20 +176,20 @@ def wider : Option (PLift (∃ D : Fams, Built D items ∧ (D.sig.find "V").isSo
   let .isTrue ok := dataR (founds Log.nil).1 nothing [] | none
   let u ← union l (Log.nil.push nothing [] ok)
   if f : (u.fams.sig.find "V").isSome = true then
-    some ⟨⟨_,c.built.grow u.right (founds l).1.known (founds u.log).1.tidy,f⟩⟩
+    some ⟨⟨_,c.built.grow u.right,f⟩⟩
   else none
 #guard wider.isSome
 
 /-! ### The kernel that `yuta` uses -/
 
 open Surface (Kernel Made)
-def N : Made := .data "N" true false ⟨[],[⟨[],[]⟩,⟨[.child UK2.lin []],[]⟩]⟩ none
+def N : Made := .data "N" true false ⟨[],[⟨[],[]⟩,⟨[.child Yuta.Term.lin []],[]⟩]⟩ none
 def id_ : Made := .const "id" ⟨many,.pi .many many (fam "N" []) (fam "N" [])⟩ (some (.lam .many many (fam "N" []) (.var 0)))
 def kernel : Option Kernel := do (← ({log := .nil, module := .empty} : Kernel).push N).push id_
 def one_ : Expr := .app (.global "id") (intro "N" 1 [intro "N" 0 []])
 
 /-- `Kernel.runs`, and with it `Machine.runs`. -/
-def ran : Option (PLift (∃ (d : Kernel) (v : _), ∃ n, ∀ m ≥ n, Surface.Machine.loadAt d.families m d.module.items (d.entry one_) = .ok v)) := do
+def ran : Option (PLift (∃ (d : Kernel) (v : _), ∃ n, ∀ m ≥ n, d.loadAt m one_ = .ok v)) := do
   let d ← kernel
   if w : (d.module.items.all (·.body.isSome)) = true then
     if ok : d.accepts one_ (fam "N" []) = true then

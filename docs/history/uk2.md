@@ -6,7 +6,7 @@
 
 ## 1　何を導出できたか
 
-[CheckerTermHypothesis.lean](../../research/CheckerTermHypothesis.lean) と UK0 の依存除去(タグ `archive/before-release` の `research/UK0/Elimination.lean`) を使用した。
+[ReductionHypotheses.lean](../../research/ReductionHypotheses.lean) と UK0 の依存除去(タグ `archive/before-release` の `research/UK0/Elimination.lean`) を使用した。
 
 | 問い | 判定と根拠 |
 |---|---|
@@ -21,14 +21,14 @@
 
 ## 2　実装した範囲
 
-- [Syntax.lean](../../Yuta/Kernel/UK2/Syntax.lean) が既存八構文、宣言参照、族、構築子、除去を一つの Expr に載せる。動機と各枝を通常の λ として表し、共通の置換で β、対の分解、ι を計算する。変換の予算切れは受理しない。
+- [Syntax.lean](../../Yuta/Kernel/Syntax.lean) が既存八構文、宣言参照、族、構築子、除去を一つの Expr に載せる。動機と各枝を通常の λ として表し、共通の置換で β、対の分解、ι を計算する。変換の予算切れは受理しない。
 - 旧核の項を埋め込む Embedding.lean は、旧核との比較用だったので 2026-12-25 に外した。タグ `archive/old-kernel-proofs` に残っている。
-- [Check.lean](../../Yuta/Kernel/UK2/Check.lean) は先行宣言だけを使って通常欄を形成し、直接再帰だけを child として許す。先行欄を後続欄の型と戻り添字に代入する。再帰した子の元の値は index。動機の値域は U0。[UK2.G1](uk2g1.md) で線形固定を外し、帰納仮説に子の使用条件を継承させた。
+- [Check.lean](../../Yuta/Kernel/Environment.lean) は先行宣言だけを使って通常欄を形成し、直接再帰だけを child として許す。先行欄を後続欄の型と戻り添字に代入する。再帰した子の元の値は index。動機の値域は U0。[UK2.G1](uk2g1.md) で線形固定を外し、帰納仮説に子の使用条件を継承させた。
 - Bridge.lean(`research/UK2/Bridge.lean`) は同一プロジェクト内の検査済み構築記録を読み、右辺を共通項に変換する。関数全体を再び型検査し、使用量も計算し直す。題材別の分岐は持たない。全入力をそのまま別名で返す枝は未対応で明示的に拒否する。
 
 ## 3　試験と次の判断
 
-[CheckerTermTests.lean](../../research/CheckerTermTests.lean) の再検査位置は自然数 7、リスト 6、木 6、容量 2 のリング 12、追加の B6.3 リング 32。合計 63。これは構文中の結果位置数であり、入力列の網羅試験や FIFO 順序の証明とは区別する。
+[TermTests.lean](../../research/TermTests.lean) の再検査位置は自然数 7、リスト 6、木 6、容量 2 のリング 12、追加の B6.3 リング 32。合計 63。これは構文中の結果位置数であり、入力列の網羅試験や FIFO 順序の証明とは区別する。
 
 共通項でも EqZ i の一枝から At zero → At i の輸送を組み立て、反射での計算を確認した。添字付きの再帰例では、長さを示す先行欄、子、子の再帰結果を使って値を再構成する。21 件の拒否試験は添字不一致、枝の欠落、通常欄への再帰、負位置、入れ子再帰、使用量違反、変換予算切れ等を含む。
 

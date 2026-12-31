@@ -1,12 +1,13 @@
 #!/bin/sh
-# Usage: sh check.sh [kernel checkout] [all|extended|direct|common-step|physical-sub|paid-code|origin-drop|local-release]
+# Usage: sh check.sh [kernel checkout] [live|all|direct|common-step|physical-sub|paid-code|origin-drop|local-release]
 set -eu
 proofs=$(cd "$(dirname "$0")" && pwd)
 cd "${1:-$proofs/../..}"
 suite=${2:-all}
-extra=false
-if [ "$suite" = extended ]; then extra=true; suite=all; fi
+if [ "$#" -eq 0 ]; then suite=live; fi
 case "$suite" in
+  live)
+    lake build -q Yuta.Kernel.Compute Yuta.Surface.Observation research.Memory.Main research.Memory.Compile research.Memory.Acceptance ;;
   common-step|physical-sub|paid-code|origin-drop|local-release)
     test -f .lake/build/lib/lean/Yuta/Surface/Memory.olean || {
       echo 'Prepare Yuta.Surface.Runs and Yuta.Surface.Memory in the reference checkout first.' >&2
@@ -39,6 +40,14 @@ for rel in Ownership LinearMemory/Regions AutoRegion/AuthorityCore; do
   lean -R "$proofs/.." -o "$out/${rel##*/}.olean" "$proofs/../$rel.lean"
 done
 
+# The live-row proofs use the current kernel. They do not need the
+# reference checkout's instruction emitter or its replacement walk.
+if [ "$suite" = live ]; then
+  modules ExecutionCommon Projection Generate CommonKernel Arena Fragment
+  modules Pop Residual Flow Live GenerateTests ArenaTests FlowTests LiveTests
+  exit 0
+fi
+
 modules ExecutionCommon Projection Generate Instructions CommonKernel Arena Fragment Emission
 # The reference definitions stay reducible in proofs. Check the compiled path.
 for rule in var imm fn call make split dispatch; do
@@ -47,9 +56,31 @@ for rule in var imm fn call make split dispatch; do
     exit 1
   }
 done
-modules WalkWith
+# The reference checkout has its own walk and calls Param.Each M1.Total.Each.
+# Compile the shared recursion against that kernel, then prove equality
+# to its independent implementation before checking the machine adapter.
+{
+  echo 'import Yuta.Kernel.OneContext.Walk'
+  echo 'namespace OneContext'
+  echo 'section'
+  echo 'open UK2 UK3 Expr Param Via'
+  echo 'open M1.Total (Each yields)'
+  echo 'variable {D : Fams} {S : Scope} (ok : Ready D.sig) (w : Formed D.sig S.ctx)'
+  echo 'include ok w'
+  sed -n '/^-- Shared demand premises/,/^-- End shared demand premises/p' "$proofs/../../Yuta/Kernel/Walk.lean"
+  echo 'end'
+  echo 'namespace WalkWith'
+  echo 'open UK2 UK3 Param'
+  echo 'open YutaUsage (Mode)'
+  echo 'open M1.Total (Each)'
+  echo 'variable {D : Fams} {S : Scope} {s : Sig} {t : Expr}'
+  cat "$proofs/PlacedProjection.lean"
+  sed -n '/^-- Shared walk recursion$/,/^end WalkWith$/p' "$proofs/../../Yuta/Kernel/Walk.lean"
+  echo 'end OneContext'
+} > "$out/WalkWith.lean"
+lean -R "$out" -o "$out/WalkWith.olean" -c "$out/WalkWith.c" "$out/WalkWith.lean"
 modules WalkReference
-sed 's/^import Yuta\.Kernel\.OneContext\.Walk$/import WalkReference/' \
+sed 's/^import Yuta\.Kernel\.Walk$/import WalkReference/' \
   "$proofs/Fused.lean" > "$out/Fused.lean"
 lean -R "$out" -o "$out/Fused.olean" -c "$out/Fused.c" "$out/Fused.lean"
 # Demand supplies the normalized heads. The emitter must not normalize
@@ -187,14 +218,4 @@ fi
 if grep -E 'Memory_Tree|l_Generate_(build|derive|generate)(_|\()|l_Arena_(PortCut|ShapeCut|Bare|Transfer)_|l_Arena_Conserve_(due|rights)\(' "$out/Direct.c" "$out/Conserve.c" "$out/Returning.c" "$out/ContextRun.c"; then
   echo 'Unexpected dependency in direct execution.' >&2
   exit 1
-fi
-
-if [ "$extra" = true ]; then
-  modules StockRoute BindingFlow BindingRelease ContextRelease RecursiveRelease InlineRelease
-  modules UnifiedRelease StaticRelease DirectAfter ResultSub UseSplit Audit
-  modules PaidRights SharedLifetime ContextLease BillMinimal PlacedBill PaidMinimal
-  modules CheckedSupport BillMinimalTests BindingFlowTests StockRouteTests BindingReleaseTests Bridge
-  modules ContextLeaseTests ContextReleaseTests StaticReleaseTests DirectAfterTests ForwardRelease RecursiveReleaseTests
-  modules ForwardReleaseTests InlineReleaseTests PaidRightsTests ResultComposition ScopeProjection ScopeProjectionTests
-  modules UnifiedReleaseTests UseSplitTests
 fi

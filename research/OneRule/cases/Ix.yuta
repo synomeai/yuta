@@ -1,0 +1,14 @@
+Library Base { data Bit { Off; On; } }
+Spec Old { use Base; data Doc; data Part(d: Doc); fn doc: Doc; fn part(index d: Doc): Part(d); fn see(index d: Doc, p: Part(d)): Bit; }
+Spec New { use Base; data Doc2; data Part2(d: Doc2); fn doc2: Doc2; fn part2(index d: Doc2): Part2(d); fn see2(index d: Doc2, p: Part2(d)): Bit; }
+Spec Exchange { use Old; use New;
+  data SameDoc(a: Doc, b: Doc2);
+  data SamePart(a: Doc, b: Doc2, h: SameDoc(a, b), p: Part(a), q: Part2(b));
+  fn moveDoc(d: Doc): Doc2;
+  fn movePart(index d: Doc, p: Part(d)): Part2(moveDoc(d));
+  law movedDoc(d: Doc): SameDoc(d, moveDoc(d));
+  law movedPart(d: Doc, p: Part(d)): SamePart(d, moveDoc(d), movedDoc(d), p, movePart(d, p));
+  law doc_same: SameDoc(doc, doc2);
+  law part_same(a: Doc, b: Doc2, h: SameDoc(a, b)): SamePart(a, b, h, part(a), part2(b));
+  law see_same(a: Doc, b: Doc2, h: SameDoc(a, b), p: Part(a), q: Part2(b), r: SamePart(a, b, h, p, q)): see(a, p) == see2(b, q);
+}

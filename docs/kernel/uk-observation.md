@@ -1,6 +1,6 @@
 # 部品の交換、状態の移行、コンパイラの正しさを1つの関係で扱う
 
-2026-12-25、UK-H16。核の規則は変えていない。証明は [関係と交換](../../research/ExchangePolicyRefinement.lean)、[利用側・移行・コンパイラ](../../research/ExchangeRefinement.lean) ｜ [反例探し](../../research/scripts/finite/observation_finite.py)
+2026-12-25、UK-H16。核の規則は変えていない。証明は [関係と交換](../../research/PolicyRefinement.lean)、[利用側・移行・コンパイラ](../../research/RequirementRefinement.lean) ｜ [反例探し](../../research/scripts/observation_finite.py)
 
 ## 結論
 
@@ -79,9 +79,9 @@ Sim p q In Out R :=
 
 ## コンパイラ
 
-`UK4` について、`Sim` を両方向に示した(`compiler`)。応答を「ある上限で返る結果」と定義したので、`M1.Observation.compiler` にあった入力ごとの上限の下限は、`Sim` の部分には出てこない。検査に通る入力では、ある上限から先で核の計算と `UK4` の実行が同じ値を返し続けることも含む。以前の定理はここから出る。
+`UK4` について、`Sim` を両方向に示した(`compiler`)。応答を「ある上限で返る結果」と定義したので、`Yuta.Decision.Observation.compiler` にあった入力ごとの上限の下限は、`Sim` の部分には出てこない。検査に通る入力では、ある上限から先で核の計算と `UK4` の実行が同じ値を返し続けることも含む。以前の定理はここから出る。
 
-`UK4.Agreement.agreement` の「両方が返せば等しい」は、単独では段の合成に使えない。段を重ねるコンパイラでは、各段を `Sim` の形で示す。呼び出しの内部の一歩ごとの対応は扱っていない。
+`Yuta.ProgramEvaluation.Agreement.agreement` の「両方が返せば等しい」は、単独では段の合成に使えない。段を重ねるコンパイラでは、各段を `Sim` の形で示す。呼び出しの内部の一歩ごとの対応は扱っていない。
 
 ## 関数を引数に取る操作
 
@@ -111,11 +111,11 @@ UK-H20 で、以前の定理それぞれを新しい側から同じ強さで導�
 
 | 以前 | 今 | 扱い |
 |---|---|---|
-| `UKModel.Unification.exchange` | `UK4.Certificate.exchange` | 置き換え。仕様の次の状態の一意性が要らなくなった |
+| `Yuta.EvaluationModel.Unification.exchange` | `Yuta.ProgramEvaluation.Certificate.exchange` | 置き換え。仕様の次の状態の一意性が要らなくなった |
 | `PolicyRefinement` の `same_observations` | `exchange` | 置き換え |
 | 同 `Follows`、`local_iff_all`、`after_migration` | `viewSim`、`Tracked` | 置き換え |
 | 同 `Simulation`、`Permitted`、`trace_sound`、`trace_complete` | `Sim`、`Hist`、`Sim.included`、`complete` | 置き換え |
-| `M1.Observation` の全部(K4b の交換と移行、コンパイラ) | `machines`、`machineSim`、`Sim.compose`、`M1.Refinement.compiler` | 置き換え。ファイルを消した |
+| `Yuta.Decision.Observation` の全部(K4b の交換と移行、コンパイラ) | `machines`、`machineSim`、`Sim.compose`、`Yuta.Decision.Refinement.compiler` | 置き換え。ファイルを消した |
 | UK-H3 の「操作列全体の結果だけを約束する」法則 | `wholeRuns` | 操作列を1つの操作、状態を自明とした場合。仕様は .yuta にあるので、消すものはない |
 | M1-K8 の `Eqv` | `asSystem` | `Sim` の例だが、残した |
 
@@ -133,5 +133,5 @@ UK-H20 で、以前の定理それぞれを新しい側から同じ強さで導�
 
 ```sh
 lake build Research
-python3 research/scripts/finite/observation_finite.py    # 約10秒
+python3 research/scripts/observation_finite.py    # 約10秒
 ```

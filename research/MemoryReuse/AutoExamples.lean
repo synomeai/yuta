@@ -1,6 +1,6 @@
-import Detect
-import GenericCases
-import ReuseExample
+import research.MemoryReuse.Detect
+import research.MemoryReuse.GenericCases
+import research.MemoryReuse.ReuseExample
 
 namespace Yuta.Memory.Sized.Tests
 open Recycling.Cases
@@ -38,11 +38,11 @@ theorem listRead :
   rw [optimized_eq]
   exact ⟨_,_,compilerRun.1,compilerRun.2⟩
 
-open UK2 OneContext FundamentalLimits
+open Yuta.Term Yuta.Admission FundamentalLimits
 def flipBit := Expr.elim "Bit" [[],[]] (.lam .many .index bit bit)
   [.intro "Bit" 1 [],.intro "Bit" 0 []] (.intro "Bit" 0 [])
 def check : Bool :=
-  match dataR (D := empty.fams) Param.Declared.nil decl [] with
+  match dataR (D := empty.fams) _root_.Yuta.Typing.Declared.nil decl [] with
   | .isFalse _ => false
   | .isTrue ok =>
     let d : Surface.Kernel := {
@@ -55,9 +55,9 @@ def lit (j : Nat) := Frag.make (.intro "Bit" j []) []
 def bitProgram := (Frag.dispatch "Bit" (lit 0) [⟨[],[],lit 1⟩,⟨[],[],lit 0⟩]).program
 
 theorem compiled : Compiles bits.sig flipBit bitProgram := by
-  have found : (Param.flat bits.sig).sig.find "Bit" = some decl := rfl
+  have found : (_root_.Yuta.Typing.flat bits.sig).sig.find "Bit" = some decl := rfl
   have erase (j : Nat) (e : decl.shape.rows[j]? = some ⟨[],[]⟩) :
-      Erase (Param.flat bits.sig) [] (.intro "Bit" j []) (lit j) :=
+      Erase (_root_.Yuta.Typing.flat bits.sig) [] (.intro "Bit" j []) (lit j) :=
     .intro found e .nil
   exact ⟨_,.elim found rfl rfl (erase 0 rfl)
     (.cons (erase 1 rfl) (.cons (erase 0 rfl) .empty)),rfl⟩

@@ -1,11 +1,12 @@
 import JointRelease
-import Yuta.Kernel.OneContext.Dependencies
+import Yuta.Surface.Direct
+import Yuta.Kernel.Dependencies
 
 /-! A region is a group of addresses, independent of array order. The group
 and the placement proofs are ghost data. Only context positions are used
 to choose a destination, before looking at any runtime pointer. -/
 namespace AutoRegion.Joint
-open UK2 UK3 OneContext Surface.Machine
+open Yuta.Term Yuta.Metatheory Yuta.Admission Surface.Machine
 open IssuedMemory (Mem Permits)
 open Research.Ownership (Rights Trace)
 open Authority.Ledger (HoldsAll retire returnAll)
@@ -14,33 +15,47 @@ variable {h s : Store} {ps : List Ptr} {g : List Value} {u v w : Uses}
   {xs is : List Nat} {z : Nat} {b : Box} {inside : Bool}
   {P S : Scope} {m : Mem} {a f : Rights} {D : Fams} {F : Uses → Uses}
 
-/-- The existing checker result, with its successful sparse bill.
-The witness is erased, so no extra usage vector or machine code is built. -/
-structure Billed (D : Fams) (S : Scope) (t : Expr) extends Good D S t where
-  cost : Sparse
-  paid : (use true).run = some cost
-  checked : ∃ A, TermOK D S t A cost.den
+-- Complete for exact source weakenings of already admissible terms.
+-- This also covers permutations and annotations under arbitrarily many binders.
+theorem rebase_complete (ok : Yuta.Typing.Ready D.sig) (caller : Known D P)
+    (ρ : Ren) {t a u} (term : TermOK D P t a u) :
+    (Direct.rebase ok caller ρ (Yuta.Metatheory.run ρ.sub t)).isSome = true := by
+  have back : Direct.lowerNames ρ (Yuta.Metatheory.run ρ.sub t) = t := by
+    unfold Direct.lowerNames
+    rw [runRun]
+    have inv : Yuta.Metatheory.run (fun j => .var ((ρ.back j).getD 0)) ∘ ρ.sub = Expr.var := by
+      funext i
+      simp [Ren.sub,ρ.hit]
+    rw [inv,idRun]; rfl
+  obtain ⟨r,e⟩ := Direct.issue_complete ok caller term
+  unfold Direct.rebase
+  simp [back]
+  split
+  · rfl
+  · rename_i err h
+    rw [back,e] at h
+    contradiction
 
-def Billed.consume {t} (_ : Billed D S t) := S.consume t
-def Billed.remaining {t} (r : Billed D S t) := S.remaining t r.cost.den
-
-/-- Use the checked result directly. No rechecking or generation of code. -/
-def billOf {t} (g : Good D S t) {A u} (r : TermOK D S t A u) : Billed D S t := by
-  have hit := ((g.use true).iff_run _).mpr r.admit
-  match h : (g.use true).run with
-  | none => simp [h] at hit
-  | some cost =>
-    simp only [h,Option.map_some,Option.some.injEq] at hit
-    exact ⟨g,cost,h,A,hit.symm ▸ r⟩
+-- An explicitly rebased term with the same expansion can also run
+-- under the ownership semantics, starting with no heap or rights.
+open Research.Ownership (empty noneHeld) in
+theorem standaloneClosed (T : Table D) {t ρ} (r : Direct.Rebased D (scope []) ρ t)
+    (same : (scope []).at_ r.body = S.at_ t) :
+    let code := r.issued.output.code []
+    ∃ v, Holds D true v (S.at_ t) ∧ ∃ n, ∀ k ≥ n,
+      evalAt k [] code = .ok v ∧ Result #[] empty noneHeld noneHeld v
+        ((eval k [] code).run #[]) (run k [] code #[]) := by
+  rw [← same]
+  exact closed T r.issued
 
 -- is lists positions which may point into xs. Shared aliases are allowed.
 def Covers (xs is : List Nat) (ps : List Ptr) (u : Uses) :=
   ∀ i, used u i → ∀ j, ps[i]?.getD none = some j → j ∈ xs → i ∈ is
 
-def needs (is : List Nat) (u : Uses) := is.any (support u)
+def needs (is : List Nat) (u : Uses) := is.any (Bridge.support u)
 
 theorem needs_iff : needs is u = true ↔ ∃ i ∈ is, used u i := by
-  simp [needs,List.any_eq_true,support,used]
+  simp [needs,List.any_eq_true,Bridge.support,used]
 
 theorem needs_plus : needs is (plus v w) = (needs is v || needs is w) := by
   apply Bool.eq_iff_iff.mpr
@@ -70,7 +85,7 @@ theorem FromSlots.pair {l r p q}
     (y : ∀ j, q = some j → ∃ i, used w i ∧ ps[i]?.getD none = some j) :
     FromSlots ps (plus v w) (.pair l r p q) := by
   intro j mem
-  simp [Box.children] at mem
+  simp [BoxOf.children] at mem
   rcases mem with e|e
   · obtain ⟨i,d,k⟩ := x j e.symm
     exact ⟨i,d.left,k⟩
@@ -88,13 +103,13 @@ theorem Covers.route (cover : Covers xs is ps u) (fields : FromSlots ps u b) :
   exact needs_iff.mpr ⟨i,cover i d j e hit,d⟩
 
 -- The same static choice covers any sub-bill of an open reduct.
-theorem Covers.substitute {t out : Expr} (T : Table D) {A : Expr} {paid : Uses} (r : TermOK D S t A paid)
+theorem Covers.substitute {t out : Expr} (T : Table D) (r : Issued D S t)
     (bounds : Bounds D S F) (steps : Star (S.at_ t) out)
-    (cover : Covers xs is ps (F paid)) :
-    Param.Types D.sig S.ctx out (S.at_ A) ∧
-    ∃ bill, Param.Spends (Param.flat D.sig) S.ctx out bill ∧
+    (cover : Covers xs is ps (F r.cost.den)) :
+    Yuta.Typing.Types D.sig S.ctx out r.ty ∧
+    ∃ bill, Yuta.Typing.Spends (Yuta.Typing.flat D.sig) S.ctx out bill ∧
       ∀ v w, bill = plus v w → ∀ b, FromSlots ps v b →
-        Routes xs (needs is (F paid)) b := by
+        Routes xs (needs is (F r.cost.den)) b := by
   obtain ⟨ty,bill,sp,le,_⟩ := IssuedMemory.substituted T r bounds steps
   refine ⟨ty,bill,sp,?_⟩
   intro v w eq box src
@@ -106,7 +121,7 @@ theorem Covers.substitute {t out : Expr} (T : Table D) {A : Expr} {paid : Uses} 
 
 -- A reusable capture can ignore all linear positions, even after substitution.
 theorem captureOutside (bounds : Bounds D S F) (cap : Capture S.frame u)
-    (linear : ∀ i ∈ is, ∃ binder, (Param.frame D.sig S.ctx)[i]? = some binder ∧
+    (linear : ∀ i ∈ is, ∃ binder, (Yuta.Typing.frame D.sig S.ctx)[i]? = some binder ∧
       binder.mode = .pass .linear) : needs is (F u) = false := by
   apply Bool.eq_false_iff.mpr
   intro hit
@@ -137,7 +152,7 @@ theorem Region.install (r : Region h xs) (route : Routes xs inside b)
   constructor
   · cases inside <;> simp [assign,r.unique.erase z,r.unique.not_mem_erase]
   intro p n read outside q edge hit
-  unfold graph at read
+  unfold graph Cells.graph at read
   split at read <;> try contradiction
   obtain ⟨box,load,rfl⟩ := Option.map_eq_some_iff.mp read
   obtain ⟨ptr,child,eq⟩ := List.mem_filterMap.mp edge
@@ -157,7 +172,7 @@ theorem Region.install (r : Region h xs) (route : Routes xs inside b)
     · rw [same _ e] at load
       rcases hit with ⟨same,_⟩|⟨_,mem⟩
       · subst j; exact free load child
-      · exact r.closed (ref p.slot) (payload p.slot box) (by simp [graph,load])
+      · exact r.closed (ref p.slot) (payload p.slot box) (by simp [graph,Cells.graph,load])
           (fun k => outside (.inr ⟨e,k⟩)) (ref j) (List.mem_filterMap.mpr ⟨_,child,rfl⟩) mem
 
 theorem Region.push {x} (r : Region h xs) (base : Closed h)
@@ -180,7 +195,7 @@ theorem Region.reuse (r : Region h xs) (fit : Layout P ps u h m a f)
   obtain ⟨k,owned⟩ := Option.ne_none_iff_exists'.mp ticket
   obtain ⟨i,p,_,d,e,rfl⟩ := (fit.assigned z).mp ⟨k,owned⟩
   obtain ⟨_,read⟩ := fit.live i p d e
-  unfold graph at read
+  unfold Cells.graph at read
   split at read <;> try contradiction
   obtain ⟨_,load,_⟩ := Option.map_eq_some_iff.mp read
   have lt := (Array.getElem?_eq_some_iff.mp load).choose
@@ -282,10 +297,10 @@ theorem Covers.ofCaller {old : List Ptr}
 -- For an actual checker hit, Extends supplies both the new bill and
 -- zero demand on the added slots. Fits.live also works for sparse views:
 -- the addresses can be arbitrary holes, including discharged operands.
-theorem checkedExtension {t : Expr} {before : OneContext.Walk D S t}
+theorem checkedExtension {t : Expr} {before : Yuta.Admission.Walk D S t}
     {T : Scope} {H : Regions.Heap} {old : List Ptr}
-    (ok : Param.Ready D.sig) (ext : Extends D ρ S T)
-    (hit : before.bill true = some u) (after : OneContext.Walk D T (UK3.run ρ.sub t))
+    (ok : Yuta.Typing.Ready D.sig) (ext : Extends D ρ S T)
+    (hit : before.bill true = some u) (after : Yuta.Admission.Walk D T (Yuta.Metatheory.run ρ.sub t))
     (fit : IssuedMemory.Fits P (slots old) Regions.Ref.slot u H m a f)
     (vacant : ∀ j ∈ xs, H (ref j) = none)
     (keep : ∀ i, used u i → ps[ρ.to i]?.getD none = old[i]?.getD none) :
@@ -305,7 +320,7 @@ theorem checkedExtension {t : Expr} {before : OneContext.Walk D S t}
 
 theorem Covers.bind {d : YutaUsage.D} (nd : xs.Nodup) (cover : Covers xs (added ρ ps.length) ps w)
     (away : ∀ i, used w i → ps[i]?.getD none ≠ some z) :
-    Covers (assign xs z inside) (added (extendRegion ρ inside) (some z :: ps).length) (some z :: ps) (UK3.push d w) := by
+    Covers (assign xs z inside) (added (extendRegion ρ inside) (some z :: ps).length) (some z :: ps) (Yuta.Metatheory.push d w) := by
   rw [List.length_cons,added_extend]
   rintro (_|i) read j eq mem
   · change some z = some j at eq
@@ -349,32 +364,29 @@ variable {t k : Expr} {mode : YutaUsage.Mode}
 
 -- A binder directly eliminated by the next rule starts a local group.
 -- A mere transfer, even at count one, does not force a group.
-def placeInside (ρ : Ren) (make : Billed D S t)
-    (next : Billed D (S.bind ⟨mode,make.ty⟩) k) :=
+def placeInside (ρ : Ren) (make : Issued D S t)
+    (next : Issued D (S.bind ⟨mode,make.ty⟩) k) :=
   next.consume == some 0 || sparseNeeds ρ S.names.length make.cost
 
-theorem placeInside_iff (make : Billed D S t)
-    (next : Billed D (S.bind ⟨mode,make.ty⟩) k) :
+theorem placeInside_iff (make : Issued D S t)
+    (next : Issued D (S.bind ⟨mode,make.ty⟩) k) :
     placeInside ρ make next = true ↔
       (subject k = some 0 ∧ mode = .pass .linear) ∨
       ∃ i < S.names.length, ρ.back i = none ∧ used make.cost.den i := by
-  simp only [placeInside,Bool.or_eq_true,beq_iff_eq,Billed.consume,Scope.consume_iff,
+  simp only [placeInside,Bool.or_eq_true,beq_iff_eq,Issued.consume,Scope.consume_iff,
     Scope.bind,List.getElem?_cons_zero,Option.some.injEq,sparseNeeds_eq,reduceCtorEq,
     ite_false,needs_iff,added_iff,and_assoc]
 
 -- If no runtime dependency forces an inside placement, choosing it
 -- certifies that the continuation actually consumes the new shell.
-theorem placeInside_last (make : Billed D S t)
-    (next : Billed D (S.bind ⟨mode,make.ty⟩) k)
+theorem placeInside_last (make : Issued D S t)
+    (next : Issued D (S.bind ⟨mode,make.ty⟩) k)
     (localBox : placeInside ρ make next = true)
     (independent : needs (added ρ S.names.length) make.cost.den = false) :
     Last next.cost.den 0 ∧ ¬used next.remaining 0 := by
   have hit : next.consume = some 0 := by
     simpa [placeInside,sparseNeeds_eq,independent] using localBox
-  obtain ⟨_,r⟩ := next.checked
-  refine ⟨(r.consumption hit).1,fun d => d ?_⟩
-  unfold Billed.consume at hit
-  simp [Billed.remaining,Scope.remaining,hit]; rfl
+  exact ⟨(next.consumption hit).2.1,fun d => d (by rw [next.remainingConsumed hit]; rfl)⟩
 
 -- Local temporaries can start a group even with no inputs. Otherwise
 -- the support of the construction suffices to decide the destination.
@@ -384,8 +396,8 @@ theorem Region.save {x : Value} {d : YutaUsage.D} (r : Region h xs)
     (seed : Bool) :
     let dest := seed || needs (added ρ ps.length) v
     Closed (h.push b) ∧ Region (h.push b) (assign xs h.size dest) ∧
-    Covers (assign xs h.size dest) (added (extendRegion ρ dest) (some h.size :: ps).length) (some h.size::ps) (UK3.push d w) ∧
-    RepOn (h.push b) (x::g) (some h.size::ps) (UK3.push d w) := by
+    Covers (assign xs h.size dest) (added (extendRegion ρ dest) (some h.size :: ps).length) (some h.size::ps) (Yuta.Metatheory.push d w) ∧
+    RepOn (h.push b) (x::g) (some h.size::ps) (Yuta.Metatheory.push d w) := by
   intro dest
   have left : Covers xs (added ρ ps.length) ps v := fun j e => cover j (part.symm ▸ e.left (v := w))
   have right : Covers xs (added ρ ps.length) ps w := fun j e => cover j (part.symm ▸ e.right (u := v))
@@ -403,8 +415,8 @@ theorem Region.save {x : Value} {d : YutaUsage.D} (r : Region h xs)
 
 -- The outside branch is exact for the runtime support. Erased type
 -- dependencies need not descend along the same embedding.
-theorem placeOutside_iff (make : Billed D S t)
-    (next : Billed D (S.bind ⟨mode,make.ty⟩) k) :
+theorem placeOutside_iff (make : Issued D S t)
+    (next : Issued D (S.bind ⟨mode,make.ty⟩) k) :
     placeInside ρ make next = false ↔ next.consume ≠ some 0 ∧
       ∃ v, ∀ i < S.names.length, used make.cost.den i ↔ used (ρ.pull v) i := by
   simp only [placeInside,sparseNeeds_eq,reduceCtorEq,ite_false,Bool.or_eq_false_iff,
@@ -431,18 +443,18 @@ theorem placeOutside_iff (make : Billed D S t)
 
 -- σ is the substitution of the dependent context, not the name
 -- renaming ρ. Keep the caller's entries as well as the inferred type.
-def typeRoots (outer : Ctx) (σ : UK3.Sub) (ty : Expr) :=
+def typeRoots (outer : Ctx) (σ : Yuta.Metatheory.Sub) (ty : Expr) :=
   footprint ty ||| footprint.all ((List.range outer.length).map σ)
 
-def outerType (outer inner : Ctx) (σ : UK3.Sub) (ty : Expr) : Option Expr :=
-  let (g,s) := Param.shrinkCtx inner (typeRoots outer σ ty)
-  let a := UK3.run s ty
-  if g == outer && UK3.run σ a == ty then some a else none
+def outerType (outer inner : Ctx) (σ : Yuta.Metatheory.Sub) (ty : Expr) : Option Expr :=
+  let (g,s) := Yuta.Typing.shrinkCtx inner (typeRoots outer σ ty)
+  let a := Yuta.Metatheory.run s ty
+  if g == outer && Yuta.Metatheory.run σ a == ty then some a else none
 
-theorem outerType_iff {outer inner : Ctx} {σ : UK3.Sub} {ty a : Expr} :
-    let cut := Param.shrinkCtx inner (typeRoots outer σ ty)
+theorem outerType_iff {outer inner : Ctx} {σ : Yuta.Metatheory.Sub} {ty a : Expr} :
+    let cut := Yuta.Typing.shrinkCtx inner (typeRoots outer σ ty)
     outerType outer inner σ ty = some a ↔
-      cut.1 = outer ∧ UK3.run σ a = ty ∧ UK3.run cut.2 ty = a := by
+      cut.1 = outer ∧ Yuta.Metatheory.run σ a = ty ∧ Yuta.Metatheory.run cut.2 ty = a := by
   intro cut
   unfold outerType
   dsimp only
@@ -461,52 +473,50 @@ theorem outerType_iff {outer inner : Ctx} {σ : UK3.Sub} {ty a : Expr} :
     · rintro ⟨g,eq,rfl⟩
       exact (no ⟨g,eq⟩).elim
 
-theorem outerType_sound {outer inner : Ctx} {σ : UK3.Sub} {ty a : Expr}
-    (ok : Param.Ready D.sig) (wf : Param.Formed D.sig inner)
-    (formed : Param.TypeOf D.sig inner ty) (hit : outerType outer inner σ ty = some a) :
-    Param.TypeOf D.sig outer a ∧ UK3.run σ a = ty := by
-  obtain ⟨_,mapped⟩ := Param.shrink_ok ok.tidy wf (typeRoots outer σ ty)
-  obtain ⟨l,typed⟩ := formed
-  have j := Param.substitutionOn ok.tidy typed (On.union.mp mapped).1
-  rw [runUniv] at j
+theorem outerType_sound {outer inner : Ctx} {σ : Yuta.Metatheory.Sub} {ty a : Expr}
+    (tidy : Yuta.Typing.Tidy D.sig)
+    (formed : Yuta.Typing.TypeOf D.sig inner ty) (hit : outerType outer inner σ ty = some a) :
+    Yuta.Typing.TypeOf D.sig outer a ∧ Yuta.Metatheory.run σ a = ty := by
+  have mapped := Yuta.Typing.shrink_ren inner (typeRoots outer σ ty)
+  have j := formed.renameOn tidy (On.union.mp mapped).1
   obtain ⟨ctx,eq,rfl⟩ := outerType_iff.mp hit
   rw [ctx] at j
-  exact ⟨⟨l,j⟩,eq⟩
+  exact ⟨j,eq⟩
 
 -- A successful projection leaves exactly as many dependencies as the
 -- caller has entries, including those needed by retained annotations.
-theorem outerType_count {outer inner : Ctx} {σ : UK3.Sub} {ty a : Expr}
+theorem outerType_count {outer inner : Ctx} {σ : Yuta.Metatheory.Sub} {ty a : Expr}
     (hit : outerType outer inner σ ty = some a) :
-    (Param.dependencies inner (typeRoots outer σ ty)).length = outer.length := by
-  rw [Param.dependencies_length,(outerType_iff.mp hit).1]
+    (Yuta.Typing.dependencies inner (typeRoots outer σ ty)).length = outer.length := by
+  rw [Yuta.Typing.dependencies_length,(outerType_iff.mp hit).1]
 
 -- Use the existing dependency cut first. If the caller's order differs
 -- or a dependency disappears by conversion, try the normal form in the
 -- caller's order. The inverse is only a proposal, never trusted.
-def projectType (ok : Param.Ready D.sig) {outer inner : Ctx}
-    (wf : Param.Formed D.sig inner) (caller : Param.Formed D.sig outer)
-    (σ : UK3.Sub) (ty : Expr) (formed : Param.TypeOf D.sig inner ty) :
-    Option {a : Expr // Param.TypeOf D.sig outer a ∧ Join (UK3.run σ a) ty} :=
+def projectType (ok : Yuta.Typing.Ready D.sig) {outer inner : Ctx}
+    (wf : Yuta.Typing.Formed D.sig inner) (caller : Yuta.Typing.Formed D.sig outer)
+    (σ : Yuta.Metatheory.Sub) (ty : Expr) (formed : Yuta.Typing.TypeOf D.sig inner ty) :
+    Option {a : Expr // Yuta.Typing.TypeOf D.sig outer a ∧ Join (Yuta.Metatheory.run σ a) ty} :=
   match hit : outerType outer inner σ ty with
   | some a =>
-    have h := outerType_sound ok wf formed hit
+    have h := outerType_sound ok.tidy formed hit
     some ⟨a,h.1,by rw [h.2]; exact .refl _⟩
   | none =>
-    let sn := Param.typeSN ok wf formed
-    let normal := M1.Total.nf ty sn
+    let sn := Yuta.Typing.typeSN ok wf formed
+    let normal := Yuta.Decision.Total.nf ty sn
     let back := fun j => Expr.var (((List.range outer.length).find? (fun i => σ i == .var j)).getD 0)
-    let a := UK3.run back normal
-    if eq : UK3.run σ (still a) == normal then
+    let a := Yuta.Metatheory.run back normal
+    if eq : Yuta.Metatheory.run σ (still a) == normal then
       match typeWR ok caller a with
       | .isTrue h => some ⟨still a,h.1,normal,by rw [eq_of_beq eq]; exact .refl,
-          (M1.Total.nfSpec sn).1⟩
+          (Yuta.Decision.Total.nfSpec sn).1⟩
       | .isFalse _ => none
     else none
 
 -- The continuation keeps its original binder. Change just the head of
 -- the context by conversion, with the identity substitution on names.
-theorem bindConversion {a b : Expr} (wf : Param.Formed D.sig S.ctx)
-    (ty : Param.TypeOf D.sig S.ctx b) (eq : Join a b) :
+theorem bindConversion {a b : Expr} (wf : Yuta.Typing.Formed D.sig S.ctx)
+    (ty : Yuta.Typing.TypeOf D.sig S.ctx b) (eq : Join a b) :
     Follows D (S.bind ⟨mode,a⟩) (S.bind ⟨mode,b⟩) := by
   have r : Renamed D Expr.var (⟨mode,a⟩::S.ctx) (⟨mode,b⟩::S.ctx) := by
     apply Renamed.same (formedOn wf ty)
@@ -522,22 +532,22 @@ theorem bindConversion {a b : Expr} (wf : Param.Formed D.sig S.ctx)
   simpa [Scope.map,Scope.bind,idRun] using f
 
 section
-variable {outer : Ctx} (ok : Param.Ready D.sig) (known : Known D S)
-  (caller : Param.Formed D.sig outer) (σ : UK3.Sub)
+variable {outer : Ctx} (ok : Yuta.Typing.Ready D.sig) (known : Known D S)
+  (caller : Yuta.Typing.Formed D.sig outer) (σ : Yuta.Metatheory.Sub)
 
 -- Keep the typing and conversion proofs on the chosen binder. The cheap
 -- usage test runs first and skips normalization for local allocations.
-def issuedOuter (ρ : Ren) (make : Billed D S t)
-    (next : Billed D (S.bind ⟨mode,make.ty⟩) k) :=
+def issuedOuter (ρ : Ren) (make : Issued D S t)
+    (next : Issued D (S.bind ⟨mode,make.ty⟩) k) :=
   if placeInside ρ make next then none
   else projectType ok known.formed caller σ make.ty make.formed
 
-def issuedRen (ρ : Ren) (make : Billed D S t)
-    (next : Billed D (S.bind ⟨mode,make.ty⟩) k) :=
+def issuedRen (ρ : Ren) (make : Issued D S t)
+    (next : Issued D (S.bind ⟨mode,make.ty⟩) k) :=
   extendRegion ρ (issuedOuter ok known caller σ ρ make next).isNone
 
-theorem issuedOuter_iff (make : Billed D S t)
-    (next : Billed D (S.bind ⟨mode,make.ty⟩) k) (a) :
+theorem issuedOuter_iff (make : Issued D S t)
+    (next : Issued D (S.bind ⟨mode,make.ty⟩) k) (a) :
     issuedOuter ok known caller σ ρ make next = some a ↔
       next.consume ≠ some 0 ∧
       (∃ v, ∀ i < S.names.length, used make.cost.den i ↔ used (ρ.pull v) i) ∧
@@ -547,11 +557,11 @@ theorem issuedOuter_iff (make : Billed D S t)
   cases placeInside ρ make next <;> simp
 end
 
-theorem issuedRen_extends {σ : UK3.Sub} (make : Billed D S t)
-    (next : Billed D (S.bind ⟨mode,make.ty⟩) k)
-    (ok : Param.Ready D.sig) (known : Known D S)
+theorem issuedRen_extends {σ : Yuta.Metatheory.Sub} (make : Issued D S t)
+    (next : Issued D (S.bind ⟨mode,make.ty⟩) k)
+    (ok : Yuta.Typing.Ready D.sig) (known : Known D S)
     (move : Moved D σ P.ctx S.ctx) (wide : Wide ρ (P.map σ S.ctx) S)
-    (caller : Param.Formed D.sig P.ctx) :
+    (caller : Yuta.Typing.Formed D.sig P.ctx) :
     let choice := issuedOuter ok known caller σ ρ make next
     Extends D (issuedRen ok known caller σ ρ make next)
       (choice.elim P (fun a => P.bind ⟨mode,a.val⟩)) (S.bind ⟨mode,make.ty⟩) := by
@@ -570,9 +580,9 @@ theorem issuedRen_extends {σ : UK3.Sub} (make : Billed D S t)
     rw [mapBind,onBinder] at f
     exact Extends.follow ok ⟨_,f,wide.bind _⟩ (bindConversion known.formed make.formed eq)
 
-theorem extendChecked (make : Billed D S t)
-    (next : Billed D (S.bind ⟨mode,make.ty⟩) k)
-    (ok : Param.Ready D.sig) (known : Known D S) (caller : Param.Formed D.sig P.ctx) (ext : Extends D ρ P S) :
+theorem extendChecked (make : Issued D S t)
+    (next : Issued D (S.bind ⟨mode,make.ty⟩) k)
+    (ok : Yuta.Typing.Ready D.sig) (known : Known D S) (caller : Yuta.Typing.Formed D.sig P.ctx) (ext : Extends D ρ P S) :
     ∃ σ, Moved D σ P.ctx S.ctx ∧ Wide ρ (P.map σ S.ctx) S ∧
       Extends D (issuedRen ok known caller σ ρ make next)
         ((issuedOuter ok known caller σ ρ make next).elim P (fun a => P.bind ⟨mode,a.val⟩))
@@ -585,9 +595,9 @@ theorem extendChecked (make : Billed D S t)
 
 -- Only the two judgments and the current embedding select the weakening.
 -- The physical premises are unchanged from Region.save.
-theorem Region.issuedSave {outer : Ctx} (ok : Param.Ready D.sig) (known : Known D S)
-    (caller : Param.Formed D.sig outer) (σ : UK3.Sub) {x : Value} (make : Billed D S t)
-    (next : Billed D (S.bind ⟨mode,make.ty⟩) k)
+theorem Region.issuedSave {outer : Ctx} (ok : Yuta.Typing.Ready D.sig) (known : Known D S)
+    (caller : Yuta.Typing.Formed D.sig outer) (σ : Yuta.Metatheory.Sub) {x : Value} (make : Issued D S t)
+    (next : Issued D (S.bind ⟨mode,make.ty⟩) k)
     (r : Region h xs) (len : ps.length = S.names.length)
     (cover : Covers xs (added ρ ps.length) ps u) (env : RepOn h g ps u) (base : Closed h)
     (new : Shell h x b) (part : u = plus make.cost.den (tail next.cost.den))
@@ -597,7 +607,7 @@ theorem Region.issuedSave {outer : Ctx} (ok : Param.Ready D.sig) (known : Known 
     Covers (assign xs h.size dest) (added (issuedRen ok known caller σ ρ make next) (ps.length+1))
       (some h.size::ps) next.cost.den ∧
     RepOn (h.push b) (x::g) (some h.size::ps) next.cost.den := by
-  have eta : UK3.push (next.cost.den 0) (tail next.cost.den) = next.cost.den := by
+  have eta : Yuta.Metatheory.push (next.cost.den 0) (tail next.cost.den) = next.cost.den := by
     funext i; cases i <;> rfl
   have result := r.save (d := next.cost.den 0) cover env base new part src
     (next.consume == some 0 || (projectType ok known.formed caller σ make.ty make.formed).isNone)
@@ -625,8 +635,8 @@ theorem Region.closure {body : Code} {i : Nat} {d : YutaUsage.D}
     Trace m a (renewed m z) (renew m a z) ∧
     Closed (replace h z box) ∧
     Region (replace h z box) (assign xs z localBox) ∧
-    Covers (assign xs z localBox) (added (extendRegion ρ localBox) (some z :: ps).length) (some z::ps) (UK3.push d w) ∧
-    RepOn (replace h z box) (val::g) (some z::ps) (UK3.push d w) := by
+    Covers (assign xs z localBox) (added (extendRegion ρ localBox) (some z :: ps).length) (some z::ps) (Yuta.Metatheory.push d w) ∧
+    RepOn (replace h z box) (val::g) (some z::ps) (Yuta.Metatheory.push d w) := by
   intro mask box val localBox
   have read : used u i := part.symm ▸ paid.left (v := w)
   have sub (j) (b : used w j) : used u j := part.symm ▸ b.right (u := v)
@@ -643,11 +653,11 @@ theorem Region.closure {body : Code} {i : Nat} {d : YutaUsage.D}
 
 -- A replacement closure stores the residual environment. Its consumed
 -- operand must not count as a capture even when that operand was local.
-def residualRen (ρ : Ren) (step : Billed D S t) :=
+def residualRen (ρ : Ren) (step : Issued D S t) :=
   extendRegion ρ (sparseNeeds ρ S.names.length step.cost step.consume)
 
 theorem Region.issuedClosure {body : Code} {i : Nat} {d : YutaUsage.D}
-    (step : Billed D S t) (r : Region h xs) (len : ps.length = S.names.length)
+    (step : Issued D S t) (r : Region h xs) (len : ps.length = S.names.length)
     (cover : Covers xs (added ρ ps.length) ps step.cost.den)
     (env : RepOn h g ps step.cost.den) (fit : Layout P ps step.cost.den h m a f)
     (back : Backed h m) (perm : Permits P S) (pick : P.consume t = some i)
@@ -660,32 +670,17 @@ theorem Region.issuedClosure {body : Code} {i : Nat} {d : YutaUsage.D}
     Closed (replace h z box) ∧
     Region (replace h z box) (assign xs z dest) ∧
     Covers (assign xs z dest) (added (residualRen ρ step) (ps.length+1))
-      (some z::ps) (UK3.push d step.remaining) ∧
-    RepOn (replace h z box) (val::g) (some z::ps) (UK3.push d step.remaining) := by
+      (some z::ps) (Yuta.Metatheory.push d step.remaining) ∧
+    RepOn (replace h z box) (val::g) (some z::ps) (Yuta.Metatheory.push d step.remaining) := by
   have hit : step.consume = some i := perm.pick pick
-  obtain ⟨_,checked⟩ := step.checked
-  have part := checked.partition
-  change step.cost.den = plus (step.consume.elim zero delta) step.remaining at part
+  have part := step.partition
   rw [hit] at part
   have paid : used (delta i) i := by simp [used,delta]
   have result := r.closure (body := body) (d := d) cover env fit back perm
-    part cap (Scope.consume_iff.mp pick).2 (checked.consumption hit).1 paid atSlot
+    part cap (Scope.consume_iff.mp pick).2 (step.consumption hit).2.1 paid atSlot
   have cost : sparseNeeds ρ S.names.length step.cost step.consume =
       needs (added ρ S.names.length) step.remaining := sparseNeeds_eq ..
   simpa only [residualRen,cost,List.length_cons,len] using result
-
-theorem Closed.graphOK (base : Closed h) : Regions.OK (graph h) := by
-  intro p n read q edge
-  unfold graph at read
-  split at read <;> try contradiction
-  obtain ⟨box,load,rfl⟩ := Option.map_eq_some_iff.mp read
-  obtain ⟨ptr,child,eq⟩ := List.mem_filterMap.mp edge
-  cases ptr with
-  | none => contradiction
-  | some j =>
-    cases eq
-    have lt : j < h.size := base load _ child
-    exact ⟨Nat.zero_le _,payload j h[j],by simp [graph,Array.getElem?_eq_getElem lt]⟩
 
 -- After all local observations, the owner can return the whole group,
 -- including mutually shared children. No global incoming-edge test here.
@@ -717,7 +712,9 @@ theorem Region.release (r : Region h xs) (cover : Covers xs is ps u)
 #print axioms placeInside_last
 #print axioms outerType_sound
 #print axioms outerType_count
-#print axioms billOf
+#print axioms Direct.Rebased.preserves
+#print axioms rebase_complete
+#print axioms standaloneClosed
 #print axioms bindConversion
 #print axioms issuedOuter_iff
 #print axioms extendChecked

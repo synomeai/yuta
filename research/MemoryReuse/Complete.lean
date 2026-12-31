@@ -1,4 +1,4 @@
-import Yuta.Surface.Memory
+import research.Memory.Acceptance
 namespace Yuta.Memory.Complete
 open Model
 def Stops (s : State) := ∃ n h v, run n s = .done h v
@@ -222,9 +222,9 @@ theorem exact_layout (p : Program) (ok : Stops (init p)) (i j : Nat) :
   · rintro ⟨lt,a,b,q⟩
     exact ⟨lt,a,b,fun h m => ⟨(q h m).1,(recover_iff (Nat.ne_of_lt lt)).mp (q h m).2⟩⟩
 
-open UK2 OneContext
+open Yuta.Term Yuta.Admission
 open Surface (Kernel)
-def Certified (sig : Param.Sig) (t : Expr) (p : Program) :=
+def Certified (sig : _root_.Yuta.Typing.Sig) (t : Expr) (p : Program) :=
   Guarantees sig t p ∧ ∃ ok : Stops (init p), ∀ i j,
     ((i,j) ∈ analyze p ok ↔ Feasible p i j) ∧
     ((i,j) ∈ analyze p ok → ∀ n, let h := atStep p n

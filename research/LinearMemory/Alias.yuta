@@ -6,9 +6,5 @@ Spec Alias {
   }
   fn observe(reuse x: Box): (Box, Box) { (toggle(x), x) }
   fn fresh(once b: Bit): Box { match b { Off => toggle(Box(Off)); On => toggle(Box(On)); } }
-  law old: observe(Box(Off)) == (Box(On), Box(Off));
-}
-
-Proof AliasLaws : Alias {
   law old: observe(Box(Off)) == (Box(On), Box(Off)) { refl }
 }

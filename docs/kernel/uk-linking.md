@@ -2,11 +2,11 @@
 
 2026-12-25、UK-H21。核の規則は変えていない。
 
-**2026-12-26 から、`yuta` の接続はこの文書の `weave` を使っていない。** 今の接続は、2つの表を合わせ、部品の項目を並べて穴を埋める。保たれることは `OneContext.linkAll` と `Linked.term` による([1つの文脈](one-context.md))。以下は `UK3.weave` についての記録で、定理は今も通る。
+**2026-12-26 から、`yuta` の接続はこの文書の `weave` を使っていない。** 今の接続は、2つの表を合わせ、部品の項目を並べて穴を埋める。保たれることは `Yuta.Admission.linkAll` と `Linked.term` による([1つの文脈](one-context.md))。以下は `Yuta.Metatheory.weave` についての記録で、定理は今も通る。
 
 ## 結論
 
-`yuta` の接続は、[UK-H13 の射](uk-substitution.md) を計算する関数 `UK3.weave` になった。射の条件だけを確かめ、部品の本体を推論し直さない。条件が通れば、つないだ環境の各定義には宣言どおりの型が付き、使用量の条件も成り立つ。これは Lean で証明した。
+`yuta` の接続は、[UK-H13 の射](uk-substitution.md) を計算する関数 `Yuta.Metatheory.weave` になった。射の条件だけを確かめ、部品の本体を推論し直さない。条件が通れば、つないだ環境の各定義には宣言どおりの型が付き、使用量の条件も成り立つ。これは Lean で証明した。
 
 接続後の全体の監査は、`yuta` の通常の経路から外した。試験では今も行う。
 
@@ -22,7 +22,7 @@
 
 数えない証明([UK-H18](uk-uncounted.md))は、型だけを保証する宣言として同じ列に置く。数える定義が、その名前を接続の結果として含むことは拒否する。
 
-型引数を持つ穴は、使う側だけが知る型で使われることがある(UK-H19)。そのときの中身は、つなぐ途中で作る。これはどの部品にもない宣言なので、ここだけは検査する。`UK3.widen` が族の一覧を監査し、`UK3.adopt` が新しい定義を1つずつ推論する。
+型引数を持つ穴は、使う側だけが知る型で使われることがある(UK-H19)。そのときの中身は、つなぐ途中で作る。これはどの部品にもない宣言なので、ここだけは検査する。`Yuta.Metatheory.widen` が族の一覧を監査し、`Yuta.Metatheory.adopt` が新しい定義を1つずつ推論する。
 
 作る処理は `Yuta/Surface/` にあり、証明していない。その結果は `widen` と `adopt` を通ったものだけが環境に入る。
 
@@ -30,17 +30,17 @@
 
 | 内容 | Lean の名前 |
 |---|---|
-| 部品の検査 `survey` が通れば、各定義に型が付き、数える定義は使用量の条件を満たす(`Trusted`) | `UK3.surveySound` |
-| `weave` が通れば、つないだ環境も `Trusted` で、部品からの写しは射である | `UK3.weaveSound` |
-| つなぐ途中で足した族と定義は、`Good`(つないだ環境が満たす条件)を保つ | `UK3.widenSound`、`UK3.adoptAllSound` |
-| 実行に使う、展開した本体には、展開した宣言の型が付く | `UK3.Good.runs` |
-| つないだ環境の閉じた項は、定義を展開すれば必ず止まり、型に応じた値になる | `UK3.Good.canonical` |
-| つないだ環境で、構築子のない型に項は付かない | `UK3.Good.consistent` |
-| つないだ後も、`reuse` と `ghostReuse` の束縛は全部、共有の根拠を持つ。宣言の型と本体の内側と、展開した本体も含む | `UK3.weaveShares`、`UK3.surveyShares`、`UK3.widenShares`、`UK3.adoptAllShares` |
-| 根拠を持つ束縛を核の `Binder.validate` に渡すと、計算が結果を返せば必ず通る | `UK3.Share.validates` |
-| 穴を1つ埋めるときは、その中身を穴の型に対して検査するだけでよい。残りの宣言は見直さなくてよい | `UK3.fillOneSound` |
+| 部品の検査 `survey` が通れば、各定義に型が付き、数える定義は使用量の条件を満たす(`Trusted`) | `Yuta.Metatheory.surveySound` |
+| `weave` が通れば、つないだ環境も `Trusted` で、部品からの写しは射である | `Yuta.Metatheory.weaveSound` |
+| つなぐ途中で足した族と定義は、`Good`(つないだ環境が満たす条件)を保つ | `Yuta.Metatheory.widenSound`、`Yuta.Metatheory.adoptAllSound` |
+| 実行に使う、展開した本体には、展開した宣言の型が付く | `Yuta.Metatheory.Good.runs` |
+| つないだ環境の閉じた項は、定義を展開すれば必ず止まり、型に応じた値になる | `Yuta.Metatheory.Good.canonical` |
+| つないだ環境で、構築子のない型に項は付かない | `Yuta.Metatheory.Good.consistent` |
+| つないだ後も、`reuse` と `ghostReuse` の束縛は全部、共有の根拠を持つ。宣言の型と本体の内側と、展開した本体も含む | `Yuta.Metatheory.weaveShares`、`Yuta.Metatheory.surveyShares`、`Yuta.Metatheory.widenShares`、`Yuta.Metatheory.adoptAllShares` |
+| 根拠を持つ束縛を核の `Binder.validate` に渡すと、計算が結果を返せば必ず通る | `Yuta.Metatheory.Share.validates` |
+| 穴を1つ埋めるときは、その中身を穴の型に対して検査するだけでよい。残りの宣言は見直さなくてよい | `Yuta.Metatheory.fillOneSound` |
 
-`sorry` はなく、公理は `propext`、`Classical.choice`、`Quot.sound` だけである。関数は [Weaving.lean](../../Yuta/Kernel/UK3/Weaving.lean)、証明は [CheckerRuleWeave.lean](../../research/CheckerRuleWeave.lean) と [CheckerRuleWeaveSharing.lean](../../research/CheckerRuleWeaveSharing.lean)。`yuta` は前者だけを読み込む。
+`sorry` はなく、公理は `propext`、`Classical.choice`、`Quot.sound` だけである。関数は [Weaving.lean](../../Yuta/Kernel/Weaving.lean)、証明は [SignatureWeaving.lean](../../research/SignatureWeaving.lean) と [SharedDeclarations.lean](../../research/SharedDeclarations.lean)。`yuta` は前者だけを読み込む。
 
 共有の根拠(`sharing requires evidence`)は、型の判断 `Judges` に含まれないので、別に証明した。根拠は「束縛の型が、共有できる形 `u` に簡約で届く」である。射 `θ` は簡約を保ち、共有できる族を共有できる族へ送るので、`θ` で写した型は `θ(u)` に届く。
 
@@ -50,7 +50,7 @@
 
 ## 反例探し
 
-[CheckerRuleWeaveSearch.lean](../../research/CheckerRuleWeaveSearch.lean) は、穴、定義、数えない証明の混じった部品と、正しい中身、誤った中身を無作為に作る。`weave` が受理した環境を `survey` で最初から検査し直した。
+[WeaveSearch.lean](../../research/tests/WeaveSearch.lean) は、穴、定義、数えない証明の混じった部品と、正しい中身、誤った中身を無作為に作る。`weave` が受理した環境を `survey` で最初から検査し直した。
 
 | 条件 | 受理 | 見直しで見つかった誤り |
 |---|---|---|
@@ -90,12 +90,12 @@
 
 | 以前の根拠 | いまの根拠 |
 |---|---|
-| つないだ環境が `Env.audit` に通る | `UK3.weaveSound`。型、使用量、停止、無矛盾性は同じように言える |
-| 共有の根拠(`sharing requires evidence`) | `UK3.weaveShares`。部品の検査が根拠を確かめ、射がそれを保つ |
+| つないだ環境が `Env.audit` に通る | `Yuta.Metatheory.weaveSound`。型、使用量、停止、無矛盾性は同じように言える |
+| 共有の根拠(`sharing requires evidence`) | `Yuta.Metatheory.weaveShares`。部品の検査が根拠を確かめ、射がそれを保つ |
 | 接続の実装の誤りを、核がもう一度見つける | 実行する関数そのものについての定理と、`OneLink.lean` の監査 |
 | 元の文との照合(Reread)、機械と核の計算の比較 | 変わらない |
 
-`Env.audit` の成功を前提にする定理(`UK3.checkedStrong`、`UK4.Agreement`)は、つないだ環境には直接は使えない。停止と無矛盾性には上の `Good` の定理がある。実行機械が必ず結果を返し、核の計算と一致することは、今の接続の後の部品についても成り立つ(`Surface.Kernel.runs`、[1つの文脈](one-context.md))。
+`Env.audit` の成功を前提にする定理(`Yuta.Metatheory.checkedStrong`、`Yuta.ProgramEvaluation.Agreement`)は、つないだ環境には直接は使えない。停止と無矛盾性には上の `Good` の定理がある。実行機械が必ず結果を返し、核の計算と一致することは、今の接続の後の部品についても成り立つ(`Surface.Kernel.runs`、[1つの文脈](one-context.md))。
 
 入力を読んで新しい型が要るときは、以前と同じく全体を監査する。
 
@@ -110,7 +110,7 @@
 ## 再現
 
 ```sh
-lake build yuta weave-search research.CheckerRuleWeave
+lake build yuta weave-search research.SignatureWeaving
 python3 Tests/one.py
 lake exe one-link
 .lake/build/bin/weave-search none 11 150000

@@ -8,11 +8,5 @@ Spec Wanted {
   fn unsure: Byte { 2 }
   // The three can be told apart, whatever the input is.
   law apart(arg: Bytes, read: Bytes):
-    (differ(code(arg, read), kept) == 1, (differ(code(arg, read), unsure) == 1, differ(kept, unsure) == 1));
-}
-
-Proof WantedLaws : Wanted {
-  use Word; use Bytes; use System;
-  law apart(arg: Bytes, read: Bytes):
     (differ(code(arg, read), kept) == 1, (differ(code(arg, read), unsure) == 1, differ(kept, unsure) == 1)) { (refl, (refl, refl)) }
 }

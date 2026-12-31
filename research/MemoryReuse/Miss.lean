@@ -1,4 +1,4 @@
-import Detect
+import research.MemoryReuse.Detect
 
 /-! A VM-level missed fusion. A nested match consumes the first field
     before the outer slot is rebuilt with just the second field.

@@ -5,38 +5,24 @@ Spec Local {
   data Never { }
   data List[T] { Nil; Cons(T, List[T]); }
 
-  fn add(a: Nat, b: Nat): Nat;
-  fn even(n: Nat): Bit { match n { 0 => Yes; S(k) => match even(k) { Yes => No; No => Yes; }; } }
-  fn map[T, U](reuse f: (reuse x: T) -> U, l: List[T]): List[U];
-
-  // The function sees `a`, and takes its own parameter apart.
-  fn lower(a: Nat, l: List[Nat]): List[Nat];
-  fn table(l: List[Nat], m: List[Nat]): List[List[Nat]];
-  fn either(a: Nat): (Nat, Bit) -> Nat;
-
-  // The equation or the value rules a case out.
-  fn pred(a: Nat, index b: Nat, e: a == S(b)): Nat;
-  fn never[T](x: Never): T;
-
-  // What a law says may depend on a value.
-  law flips(n: Nat): even(S(n)) == match even(n) { No => Yes; Yes => No; };
-}
-
-Impl LocalOps : Local {
   fn add(a: Nat, b: Nat): Nat { match a { 0 => b; S(k) => S(add(k, b)); } }
+  fn even(n: Nat): Bit { match n { 0 => Yes; S(k) => match even(k) { Yes => No; No => Yes; }; } }
   fn map[T, U](reuse f: (reuse x: T) -> U, l: List[T]): List[U] {
     match l { Nil => Nil; Cons(x, r) => Cons(f(x), map(f, r)); }
   }
+
+  // The function sees `a`, and takes its own parameter apart.
   fn lower(a: Nat, l: List[Nat]): List[Nat] { map(fn(x) { match x { 0 => a; S(k) => k; } }, l) }
   fn table(l: List[Nat], m: List[Nat]): List[List[Nat]] {
     map(fn(x) { map(fn(y) { match y { 0 => x; S(k) => add(k, x); } }, m) }, l)
   }
   fn either(a: Nat): (Nat, Bit) -> Nat { fn(x, b) { match b { No => a; Yes => x; } } }
+
+  // The equation or the value rules a case out.
   fn pred(a: Nat, index b: Nat, e: a == S(b)): Nat { match a { 0 => match e { }; S(k) => k; } }
   fn never[T](x: Never): T { match x { } }
-}
 
-Proof LocalLaws : Local(LocalOps) {
+  // What a law says may depend on a value.
   law flips(n: Nat): even(S(n)) == match even(n) { No => Yes; Yes => No; } {
     match even(n) { No => refl; Yes => refl; }
   }

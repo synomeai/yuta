@@ -1,9 +1,0 @@
-Spec Seek {
-  use Word; use Bytes;
-  fn zero(x: Byte): Bit { match x { 0 => 1; _ => 0; } }
-  fn same(x: Byte, y: Byte): Bit { let (c, d) = addByte(x, flipByte(y), 0); zero(flipByte(d)) }
-  fn has(a: Bytes, k: U64): Bit {
-    match a { End => 0; More(x,r) => match k { U64(a7,a6,a5,a4,a3,a2,a1,y) =>
-      match same(x,y) { 1 => 1; 0 => has(r,k); }; }; }
-  }
-}

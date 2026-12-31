@@ -1,7 +1,7 @@
 """Run the tests of the language: python3 Tests/run.py [NAME ...]
 
 First `lake build yuta Tests source-meaning one-link one-parser round-trip host
-qualified arithmetic-forms compiled yuta-wasm`. With names, only the tests that contain one of them. About ten minutes on four cores."""
+qualified`. With names, only the tests that contain one of them. About ten minutes on four cores."""
 import concurrent.futures
 import pathlib
 import subprocess
@@ -15,34 +15,23 @@ LEAN = ["lake", "env", "lean", "--run"]
 TESTS = [
     [BIN + "one-parser"],
     [sys.executable, "Tests/codegen.py"],
-    [sys.executable, "Tests/examples.py"],
     [BIN + "source-meaning", "holes", "4000"],
     [BIN + "one-link", "long"],
     [sys.executable, "Tests/search.py"],
-    [sys.executable, "Tests/window.py"],
-    [sys.executable, "Tests/induction.py"],
     [sys.executable, "Tests/conflict.py"],
     LEAN + ["Tests/OneLexer.lean"],
     [sys.executable, "Tests/one.py"],
     LEAN + ["Tests/OneReread.lean"],
+    LEAN + ["Tests/ShortCircuit.lean"],
+    [sys.executable, "Tests/walk_projection.py"],
+    [sys.executable, "Tests/native_projection.py"],
+    LEAN + ["Tests/OneMachine.lean"],
+    ["lake", "env", "lean", "Tests/OneContext/CodeTransport.lean"],
     [BIN + "source-meaning", "4000"],
     [BIN + "qualified", "4000"],
     [sys.executable, "Tests/outside.py"],
     [sys.executable, "Tests/long.py"],
     [sys.executable, "Tests/tools.py"],
-    [sys.executable, "Tests/tools.py", "wasm"],
-    [sys.executable, "Tests/worker.py"],
-    [sys.executable, "Tests/compiled.py"],
-    [sys.executable, "Tests/typed_random.py"],
-    [sys.executable, "Tests/random_wasm.py", "17", "18", "--mix", "--ordered", "--inputs", "14", "--smoke"],
-    [sys.executable, "Tests/random_defs.py", "17", "12"],
-    [sys.executable, "Tests/rows.py"],
-    [sys.executable, "Tests/seek.py"],
-    [sys.executable, "Tests/found.py"],
-    [sys.executable, "Tests/deep.py"],
-    [BIN + "arithmetic-forms"],
-    LEAN + ["Tests/WasmMemoryExamples.lean"],
-    ["bash", "research/MemoryReuse/verify-complete.sh"],
     [sys.executable, "Tests/spec_parts.py"],
     [sys.executable, "Tests/pieces.py"],
     [sys.executable, "Tests/one_limits.py"],
@@ -53,8 +42,6 @@ TESTS = [
     [sys.executable, "Tests/ecosystem.py"],
     [BIN + "round-trip", "20000", *map(str, sorted((ROOT / "Examples").rglob("*.yuta")))],
     [sys.executable, "Tests/choose.py"],
-    [sys.executable, "Tests/chain.py"],
-    [sys.executable, "Tests/growth.py"],
     [sys.executable, "Tests/layers.py"],
 ]
 

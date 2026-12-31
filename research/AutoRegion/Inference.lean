@@ -357,7 +357,7 @@ def analyze (table : Table) (ms : List Mode) (code : Code) : Except String Summa
   let params := (List.range ms.length).map fun i => Val.mk (single (param i)) [] none
   let globals := (List.range table.size).reverse.map fun i => Val.mk empty [] (some i)
   let (body,env) ← bind code params globals
-  let (v,final) ← (scan table params UK2.limit env true body).run startWork
+  let (v,final) ← (scan table params Yuta.Term.limit env true body).run startWork
   let w := final.val
   if h : disjoint v.src ((releases w.cuts).map Prod.fst) = true then
     if u : ((releases w.cuts).map Prod.fst).Nodup then

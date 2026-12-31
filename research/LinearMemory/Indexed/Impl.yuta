@@ -1,0 +1,52 @@
+Impl Vector : Arena {
+  data Cells(n: N) { Nil: Cells(0); Cons(index n: N, Bit, Cells(n)): Cells(S(n)); }
+  type Region(r: N, n: N) { Own(index r: N, index n: N, Cells(n)): Region(r,n); }
+  fn fetch(index r: N, index n: N, i: Ref(r,n), v: Cells(n)): Bit {
+    match i {
+      Here(a,k) => match v { Cons(j,b,t) => b; };
+      Older(a,k,u) => match v { Cons(j,b,t) => fetch(a,k,u,t); };
+    }
+  }
+  fn set(index r: N, index n: N, i: Ref(r,n), v: Cells(n), x: Bit): Cells(n) {
+    match i {
+      Here(a,k) => match v { Cons(j,b,t) => Cons(j,x,t); };
+      Older(a,k,u) => match v { Cons(j,b,t) => Cons(j,b,set(a,k,u,t,x)); };
+    }
+  }
+  fn start { Ready(0,Own(0,0,Nil)) }
+  fn alloc(r,n,s,x) { match s { Own(a,k,v) => Got(a,k,Own(a,S(k),Cons(k,x,v)),Here(a,k)); } }
+  fn read(r,n,s,i) { match s { Own(a,k,v) => Back(a,k,Own(a,k,v),fetch(a,k,i,v)); } }
+  fn write(r,n,s,i,x) { match s { Own(a,k,v) => Own(a,k,set(a,k,i,v,x)); } }
+  fn see(r,n,s,i) { match s { Own(a,k,v) => fetch(a,k,i,v); } }
+  fn push(r,n,s,x) { match s { Own(a,k,v) => Own(a,S(k),Cons(k,x,v)); } }
+  fn close(r,n,s) { match s { Own(a,k,v) => Done; } }
+}
+Proof Correct : Arena(Vector) {
+  law hit(index r: N, index n: N, i: Ref(r,n), v: Cells(n), x: Bit):
+    fetch(r,n,i,set(r,n,i,v,x)) == x {
+    match i {
+      Here(a,k) => match v { Cons(j,b,t) => refl; };
+      Older(a,k,u) => match v { Cons(j,b,t) => hit(a,k,u,t,x); };
+    }
+  }
+  law change(index r: N, index n: N, i: Ref(r,n), j: Ref(r,n), v: Cells(n), x: Bit):
+    fetch(r,n,j,set(r,n,i,v,x)) == effect(r,n,i,j,x,fetch(r,n,j,v)) {
+    match i {
+      Here(a,k) => match j {
+        Here(b,m) => match v { Cons(l,y,t) => refl; };
+        Older(b,m,w) => match v { Cons(l,y,t) => refl; };
+      };
+      Older(a,k,u) => match j {
+        Here(b,m) => match v { Cons(l,y,t) => refl; };
+        Older(b,m,w) => match v { Cons(l,y,t) => change(a,k,u,w,t,x); };
+      };
+    }
+  }
+  law frame(r,n,s,i,j,x) { match s { Own(a,k,v) => change(a,k,i,j,v,x); } }
+  law allocated(r,n,s,x) { match s { Own(a,k,v) => refl; } }
+  law newest(r,n,s,x) { match s { Own(a,k,v) => refl; } }
+  law preserved(r,n,s,x,i) { match s { Own(a,k,v) => refl; } }
+  law reads(r,n,s,i) { match s { Own(a,k,v) => Same(a,k,Own(a,k,v),fetch(a,k,i,v)); } }
+  law written(r,n,s,i,x) { match s { Own(a,k,v) => hit(a,k,i,v,x); } }
+  law closed(r,n,s) { match s { Own(a,k,v) => refl; } }
+}

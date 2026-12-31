@@ -256,4 +256,3 @@ theorem checkAtOK {D S} {tab : Tabled D} {ctx : Fused.Context BindingFlow.target
 #print axioms skip
 #print axioms checkAtOK
 end BindingRelease
-

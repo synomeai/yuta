@@ -1,5 +1,0 @@
-Spec Proj {
- use Mini;
- fn ident(c: N): Id { init(c).1 }
- fn state(c: N): State(ident(c)) { init(c).2 }
-}

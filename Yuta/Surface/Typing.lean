@@ -4,11 +4,11 @@ import Yuta.Surface.Below
 their types the unknown constants are, a type that is read has a meaning, and a
 term that is read is a member of the type that is read with it. -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
 open YutaUsage (Mode)
-open _root_.Param (Sig Declared Decl)
-open OneContext.Many (erase)
-open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Many (erase)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev Tells)
 
 variable {s : Sig} {P : SigMap → Prop} {L : String → Prop} {v : View} {c : Case}
 
@@ -82,6 +82,7 @@ theorem readType {e} (h : Members s H n) (m : Made L v c) : TypeIs s P L v c (ty
 
 section
 variable {a r : Expr} {d : Case} (ka : IsTy s (Now s P L v c) L a) (kr : In (More L c) 0 r)
+theorem Below.stays {B : SigMap → Prop} : Stays L (Now s P L v c) L (Now s (Below s P L v c a B) L v d) := .of (fun _ h => h) fun _ q => ⟨q.1.1,q.1.2.1⟩
 include ka kr
 theorem boundPiAt {out : Case} {k b} : IsTy s (Now s (Below s P L v c a fun θ' => Ty s.fams (θ'.act r)) L v out) L (.pi k b a (under c r)) :=
   have l := underIn kr
@@ -118,14 +119,17 @@ theorem readParams {ps law once seen} {out : List Expr → R Expr} (m : Made L v
       · exact (Quiet.bindIn _ r).then_ fun t' e => by subst e; exact (boundPiAt k kr).done md
     · exact .wrong
 
-theorem flatPi {Q a b k m} (cl : Closes Q) (ka : IsTy s Q L a) (kb : IsTy s Q L b) : IsTy s Q L (.pi k m a (UK2.lift 1 b)) :=
+theorem plugLift (x t : Expr) : Yuta.Term.subst [x] (Yuta.Term.lift 1 t) = t := by
+  have := snocLift (plug []) x t
+  rwa [plugSnoc,runPlug,runPlug,runEmpty] at this
+theorem flatPi {Q a b k m} (cl : Closes Q) (ka : IsTy s Q L a) (kb : IsTy s Q L b) : IsTy s Q L (.pi k m a (Yuta.Term.lift 1 b)) :=
   ⟨⟨ka.live,by simpa using kb.live.lift 1⟩,fun θ q => by
     rw [SigMap.act]
-    exact Ty.pi (ka.mean θ q) fun u _ _ => by rw [SigMap.actLift (cl θ q),Param.dropOne]; exact kb.mean θ q⟩
-theorem flatSigma {Q a b k m} (cl : Closes Q) (ka : IsTy s Q L a) (kb : IsTy s Q L b) : IsTy s Q L (.sigma k m a (UK2.lift 1 b)) :=
+    exact Ty.pi (ka.mean θ q) fun u _ _ => by rw [SigMap.actLift (cl θ q),plugLift]; exact kb.mean θ q⟩
+theorem flatSigma {Q a b k m} (cl : Closes Q) (ka : IsTy s Q L a) (kb : IsTy s Q L b) : IsTy s Q L (.sigma k m a (Yuta.Term.lift 1 b)) :=
   ⟨⟨ka.live,by simpa using kb.live.lift 1⟩,fun θ q => by
     rw [SigMap.act]
-    exact Ty.sigma (ka.mean θ q) fun u _ _ => by rw [SigMap.actLift (cl θ q),Param.dropOne]; exact kb.mean θ q⟩
+    exact Ty.sigma (ka.mean θ q) fun u _ _ => by rw [SigMap.actLift (cl θ q),plugLift]; exact kb.mean θ q⟩
 
 include D full h in
 theorem readFamily {p r xs} (m : Made L v c) : TypeIs s P L v c (family_ H (n+1) p r xs) := by
@@ -223,11 +227,11 @@ theorem readWritten {e} (m : Made L v c) : TypeIs s P L v c (written H (n+1) e) 
 
 /-! ### Values -/
 
-theorem Is.parts {Q S x y b c a t} (cl : Closes Q) (h : Is s Q L (.pack S x y) (.sigma b c a t)) : Is s Q L x a ∧ Is s Q L y (UK2.subst [x] t) := by
+theorem Is.parts {Q S x y b c a t} (cl : Closes Q) (h : Is s Q L (.pack S x y) (.sigma b c a t)) : Is s Q L x a ∧ Is s Q L y (Yuta.Term.subst [x] t) := by
   have w := fun θ q => by have := h.mean θ q; rw [SigMap.act,SigMap.act] at this; exact this.parts
   exact ⟨⟨h.live.2.1,h.type.1,fun θ q => (w θ q).1⟩,⟨h.live.2.2,liveSub (seen := [x]) h.type.2 ⟨h.live.2.1,trivial⟩,fun θ q => by
     rw [SigMap.actSub (cl θ q)]; exact (w θ q).2⟩⟩
-theorem Is.pack {Q S x y b c a t} (cl : Closes Q) (g : IsTy s Q L (.sigma b c a t)) (kS : In L 0 S) (h : Is s Q L x a) (k : Is s Q L y (UK2.subst [x] t)) :
+theorem Is.pack {Q S x y b c a t} (cl : Closes Q) (g : IsTy s Q L (.sigma b c a t)) (kS : In L 0 S) (h : Is s Q L x a) (k : Is s Q L y (Yuta.Term.subst [x] t)) :
     Is s Q L (.pack S x y) (.sigma b c a t) :=
   ⟨⟨kS,h.live,k.live⟩,g.live,fun θ q => by
     have := g.mean θ q
@@ -235,7 +239,7 @@ theorem Is.pack {Q S x y b c a t} (cl : Closes Q) (g : IsTy s Q L (.sigma b c a 
     have k := k.mean θ q
     rw [SigMap.actSub (cl θ q)] at k
     rw [SigMap.act,SigMap.act]; exact El.pack this (h.mean θ q) k⟩
-theorem IsTy.parts {Q b c a t} (cl : Closes Q) (h : IsTy s Q L (.sigma b c a t)) : IsTy s Q L a ∧ ∀ x, Is s Q L x a → IsTy s Q L (UK2.subst [x] t) := by
+theorem IsTy.parts {Q b c a t} (cl : Closes Q) (h : IsTy s Q L (.sigma b c a t)) : IsTy s Q L a ∧ ∀ x, Is s Q L x a → IsTy s Q L (Yuta.Term.subst [x] t) := by
   have w := fun θ q => by have := h.mean θ q; rw [SigMap.act] at this; exact this.ofSigma
   exact ⟨⟨h.live.1,fun θ q => (w θ q).1⟩,fun x j => ⟨liveSub (seen := [x]) h.live.2 ⟨j.live,trivial⟩,fun θ q => by
     rw [SigMap.actSub (cl θ q)]; exact (w θ q).2 _ (j.mean θ q)⟩⟩
@@ -467,6 +471,14 @@ theorem readApply {p f a xs} (m : Made L v c) (j : Is s (Now s P L v c) L f a) :
       exact h.apply _ _ _ _ m' ((arg.conv (kd.live.mono g.sub) same).sub Now.closes ((j.conv ka.live eq).on g))
     · exact .wrong
 
+theorem lookupMem {α : Type} {k : String} {x : α} : ∀ {xs : List (String × α)}, xs.lookup k = some x → (k,x) ∈ xs
+  | [],h => by cases h
+  | (j,y)::xs,h => by
+    rw [List.lookup_cons] at h
+    split at h
+    · rename_i e; cases h; cases eq_of_beq e; exact .head _
+    · exact .tail _ (lookupMem h)
+
 theorem Says.cut {α β : Type} {x : R α} {f : α → R β} {A' : (String → Prop) → β → Prop} {B' : SigMap → β → Prop} (h : Says s P L v c x (fun _ _ => False) fun _ _ => False) :
     Says s P L v c (x >>= f) A' B' := h.bind fun _ _ _ _ _ h => h.elim
 
@@ -670,7 +682,7 @@ theorem readTerm {e want} (m : Made L v c) (w : Wants s (Now s P L v c) L want) 
         have mode : ∀ a, Looks (do return if shareShape v'.w.env.data (← Reread.settle a) then reuse else lin : R Mode) := fun a => (Quiet.looks (.settle _)).bind fun _ => .pure _
         refine Quiet.then_ (mode _) fun b₁ _ => Quiet.then_ (mode _) fun b₂ _ => ?_
         have g := flatSigma (k := b₁) (m := b₂) Now.closes jx.ty jy.ty
-        exact (Is.pack Now.closes g g.live jx (by rw [Param.dropOne]; exact jy)).done m₂
+        exact (Is.pack Now.closes g g.live jx (by rw [plugLift]; exact jy)).done m₂
     · exact .wrong
   · split
     · rename_i g

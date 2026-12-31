@@ -1,7 +1,7 @@
-import Yuta.Surface.Memory
+import research.Memory.Acceptance
 
 namespace Yuta.Memory.Fundamental
-open UK2 UK3 OneContext Model
+open Yuta.Term Yuta.Metatheory Yuta.Admission Model
 
 variable {D : Fams} {b : Book} {v : Value} {t A : Expr}
 
@@ -19,7 +19,7 @@ theorem underSN {D : Fams} {T : Expr} (tab : Tabled D) (sn : SN T) : Under D T :
 
 /-- Worlds track allocated objects, not authority to reuse a physical pointer. -/
 def Base (D : Fams) (b : Book) (v : Value) (t A : Expr) :=
-  SoundBook D.sig b ∧ Param.Types D.sig [] t A ∧ Shown D [] t ∧ Points b v t ∧
+  SoundBook D.sig b ∧ _root_.Yuta.Typing.Types D.sig [] t A ∧ Shown D [] t ∧ Points b v t ∧
   (Copyable D.sig (marks []) A →
     Future b (fun ty => ∀ i, v = .ptr i → shareAt D.sig ty i))
 
@@ -30,14 +30,14 @@ def Rel (D : Fams) : Nat → Book → Value → Expr → Expr → Prop
   | n+1,b,v,t,T => Base D b v t T ∧
     ∀ ⦃k m A B⦄, Join T (.pi k m A B) →
     ∀ ⦃d x vs⦄, Ext b d → SoundBook D.sig d →
-      Param.Types D.sig [] x A → Shown D [] x → Gives D.sig [] m x →
+      _root_.Yuta.Typing.Types D.sig [] x A → Shown D [] x → Gives D.sig [] m x →
       Argument d m x vs →
       ∃ c z w, Ext d c ∧ Star (.app t x) w ∧
         Future c (fun ty => Invoke (shareAt D.sig ty) d.objs v vs c.objs z) ∧
-        Rel D n c z w (UK2.subst [x] B)
+        Rel D n c z w (Yuta.Term.subst [x] B)
 
 theorem value (tab : Tabled D) (sound : SoundBook D.sig b)
-    (j : Param.Types D.sig [] t A) (sh : Shown D [] t) (pt : Points b v t) :
+    (j : _root_.Yuta.Typing.Types D.sig [] t A) (sh : Shown D [] t) (pt : Points b v t) :
     ∀ n, Rel D n b v t A := by
   intro n
   induction n generalizing b v t A with
@@ -45,25 +45,25 @@ theorem value (tab : Tabled D) (sound : SoundBook D.sig b)
   | succ n ih =>
     refine ⟨⟨sound,j,sh,pt,fun cp _ _ eq => pt.copy sound j cp eq⟩,?_⟩
     intro k m X B view d x vs ext ok arg sx give supply
-    have app : Param.Types D.sig [] (.app t x) (UK2.subst [x] B) :=
-      .app j view (.cons (by rw [UK3.runEmpty]; exact arg) .nil)
+    have app : _root_.Yuta.Typing.Types D.sig [] (.app t x) (Yuta.Term.subst [x] B) :=
+      .app j view (.cons (by rw [Yuta.Metatheory.runEmpty]; exact arg) .nil)
     have ck : Checked D (.app t x) := ⟨⟨_,app⟩,.app j view sh sx give⟩
     have sn := tab.table.2.ready.strong .nil app
     obtain ⟨c,z,w,e,s,r,p,f⟩ :=
       evalApply tab (underSN tab sn).small (pt.ext ext) supply (j.conv view) ok ck
     exact ⟨c,z,w,e,r,fun _ _ eq => simulateCall (f _ _ eq),
-      ih s (Param.multiType tab.table.2.ready.tidy app r) (ck.star tab r).shown p⟩
+      ih s (_root_.Yuta.Typing.multiType tab.table.2.ready.tidy app r) (ck.star tab r).shown p⟩
 
 /-- A single erasure and usage witness works for all closing environments.
     The same result realizes all finite observation depths. -/
 def OpenTerm (D : Fams) (g : Ctx) (t A : Expr) :=
-  ∃ u tree, Param.Budget (Param.frame D.sig g) u ∧
-    Paid (Param.flat D.sig) g t tree u ∧ Mask u tree.reads ∧
+  ∃ u tree, _root_.Yuta.Typing.Budget (_root_.Yuta.Typing.frame D.sig g) u ∧
+    Paid (_root_.Yuta.Typing.flat D.sig) g t tree u ∧ Mask u tree.reads ∧
     ∀ ⦃σ b r⦄, Moved D σ g [] → SoundBook D.sig b →
       Stock D.sig b g σ r u tree.reads →
-      ∃ c v w, Ext b c ∧ Star (UK3.run σ t) w ∧
+      ∃ c v w, Ext b c ∧ Star (Yuta.Metatheory.run σ t) w ∧
         Future c (fun ty => Eval (shareAt D.sig ty) b.objs r tree c.objs (burn tree.reads r) v) ∧
-        ∀ n, Rel D n c v w (UK3.run σ A)
+        ∀ n, Rel D n c v w (Yuta.Metatheory.run σ A)
 
 variable {is : List Item} {u : Uses}
 
@@ -71,15 +71,15 @@ theorem fundamental (tab : Tabled D) (built : Built D is)
     (ok : TermOK D (scope is) t A u) :
     OpenTerm D (scope is).ctx ((scope is).at_ t) ((scope is).at_ A) := by
   obtain ⟨j,sh,w,sp,budget⟩ := built.safe tab.table.2 ok .refl
-  obtain ⟨tree,paid⟩ := erasePaid (by simp [Param.flat,tab.table.2.closed]) sp
+  obtain ⟨tree,paid⟩ := erasePaid (by simp [_root_.Yuta.Typing.flat,tab.table.2.closed]) sp
   refine ⟨w,tree,budget,paid,paid.tracks,?_⟩
   intro σ b r mv sound st
-  have jt := Param.substitution tab.table.2.ready.tidy j mv.typed
-  have ck : Checked D (UK3.run σ ((scope is).at_ t)) :=
+  have jt := _root_.Yuta.Typing.substitution tab.table.2.ready.tidy j mv.typed
+  have ck : Checked D (Yuta.Metatheory.run σ ((scope is).at_ t)) :=
     ⟨⟨_,jt⟩,sh.sub tab.table.2.ready ⟨_,j⟩ mv⟩
   have sn := tab.table.2.ready.strong .nil jt
   obtain ⟨c,v,z,e,s,red,pt,ev⟩ := (fullEval tab sn).1 rfl paid mv.typed st sound ck
-  exact ⟨c,v,z,e,red,ev,value tab s (Param.multiType tab.table.2.ready.tidy jt red)
+  exact ⟨c,v,z,e,red,ev,value tab s (_root_.Yuta.Typing.multiType tab.table.2.ready.tidy jt red)
     (ck.star tab red).shown pt⟩
 
 def Closed (D : Fams) (t A : Expr) (p : Program) :=
@@ -128,21 +128,16 @@ theorem accepted {d : Surface.Kernel} {ty : Expr} (ok : d.accepts t ty = true)
     AllResults d.fams.sig ((scope d.module.items).at_ (d.entry t))
       (Closed d.fams ((scope d.module.items).at_ (d.entry t))
         ((scope d.module.items).at_ (d.entry ty))) := by
-  unfold Surface.Kernel.accepts at ok
-  have h := (Bool.and_eq_true _ _ |>.mp ok).2
-  split at h
-  · rename_i checked _
-    obtain ⟨_,term⟩ := checked.2.2
-    rw [d.module.eq] at term
-    exact closed d.log.tabled d.module.built whole term
-  · contradiction
+  obtain ⟨_,term⟩ := d.acceptedTerm ok
+  rw [d.module.eq] at term
+  exact closed d.log.tabled d.module.built whole term
 
 #print axioms fundamental
 #print axioms accepted
 end Yuta.Memory.Fundamental
 
 namespace Yuta.Memory.Fundamental
-open UK2 UK3 OneContext Model
+open Yuta.Term Yuta.Metatheory Yuta.Admission Model
 variable {D : Fams} {b c : Book} {v : Value} {t T : Expr}
 
 theorem fieldBound {ms fs ts} (q : FieldsAt b ms fs ts) :
@@ -236,13 +231,13 @@ theorem pathPrivate {share p world h} {a d : Config}
 theorem call {k m A B d x vs p a xs tail h}
     (tab : Tabled D) (fn : Rel D 1 b v t T) (view : Join T (.pi k m A B))
     (ext : Ext b d) (ok : SoundBook D.sig d)
-    (arg : Param.Types D.sig [] x A) (shown : Shown D [] x)
+    (arg : _root_.Yuta.Typing.Types D.sig [] x A) (shown : Shown D [] x)
     (give : Gives D.sig [] m x) (supply : Argument d m x vs)
     (corr : Corresponds (shareAt D.sig d.ty) p d.objs a)
     (slots : SlotsOK (shareAt D.sig d.ty) xs)
     (own : Ledger a h (vals (⟨linear,v⟩ :: (temps vs ++ xs)))) :
     ∃ c z w a' h' fuel, Ext d c ∧ Star (.app t x) w ∧
-      (∀ n, Rel D n c z w (UK2.subst [x] B)) ∧
+      (∀ n, Rel D n c z w (Yuta.Term.subst [x] B)) ∧
       Corresponds (shareAt D.sig c.ty) p c.objs a' ∧
       run fuel (.active (frame p.blocks ⟨a,⟨linear,v⟩ :: (temps vs ++ xs),.app :: tail⟩ h)) =
         .active (frame p.blocks ⟨a',⟨linear,z⟩ :: xs,tail⟩ h') ∧

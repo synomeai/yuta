@@ -5,30 +5,30 @@ import Cut
 ordinary applications, so no new binder, substitution or runtime primitive
 is needed. Only operate on checked, already erased function bodies. -/
 namespace AutoRegion.Fusion
-open Surface.Machine UK2 UK3
+open Surface.Machine Yuta.Term Yuta.Metatheory
 
 -- Derive the replacement at the dependent term level before reasoning
 -- about erased code. Use the kernel's own step and subject reduction.
 theorem sourceRow {d g key routes motive arms j xs arm ty}
-    (sig : Param.Tidy d)
-    (typed : Param.Types d g (.elim key routes motive arms (.intro key j xs)) ty)
+    (sig : Yuta.Typing.Tidy d)
+    (typed : Yuta.Typing.Types d g (.elim key routes motive arms (.intro key j xs)) ty)
     (row : routes[j]? = some (List.replicate xs.length false))
     (chosen : arms[j]? = some arm) :
     step (.elim key routes motive arms (.intro key j xs)) = some (xs.foldl Expr.app arm) ∧
-    Param.Types d g (xs.foldl Expr.app arm) ty := by
+    Yuta.Typing.Types d g (xs.foldl Expr.app arm) ty := by
   have flat : inputs key routes motive arms xs (List.replicate xs.length false) = xs := by
     clear typed row
     induction xs with
     | nil => rfl
     | cons x xs ih => simpa [inputs,List.replicate_succ] using congrArg (List.cons x) ih
   have len : (List.replicate xs.length false).length = xs.length := by simp
-  have stepEq := UK3.dispatch (id := key) (m := motive) chosen row len
+  have stepEq := Yuta.Metatheory.dispatch (id := key) (m := motive) chosen row len
   rw [flat] at stepEq
   exact ⟨stepEq,(SourceRule.contract (K := id) sig typed (fun p => p) stepEq).2⟩
 
-theorem sourcePair {d g s x y motive b ty} (sig : Param.Tidy d)
-    (typed : Param.Types d g (.split (.pack s x y) motive b) ty) :
-    Param.Types d g (UK2.subst [y,x] b) ty :=
+theorem sourcePair {d g s x y motive b ty} (sig : Yuta.Typing.Tidy d)
+    (typed : Yuta.Typing.Types d g (.split (.pack s x y) motive b) ty) :
+    Yuta.Typing.Types d g (Yuta.Term.subst [y,x] b) ty :=
   (SourceRule.contract (K := id) sig typed (fun p => p) rfl).2
 
 theorem more {n m : Nat} (le : n ≤ m) (g c) :
@@ -59,7 +59,7 @@ theorem applyFields {n g xs vs arm f v m k} {again : Value → E Value}
     -- The iterated head has one additional layer of application.
     change evalAt m g (xs.foldl Code.call (.call arm x)) = .ok v
     apply ih hr (k := k+1) (f := b) _ (by omega) tail (by simp at enough; omega)
-    rw [evalAt.eq_def]
+    rw [evalAt,evalWith.eq_def strict]
     refine bindOK.mpr ⟨f,branch,bindOK.mpr ⟨a,more base g x a hx,?_⟩⟩
     cases f with
     | fn => exact more base _ _ _ call
@@ -82,11 +82,11 @@ theorem knownRow {rs arms j xs k arm}
     evalAt (n + (xs.length - 2)) g (xs.foldl Code.call arm) = .ok v := by
   match n with
   | 0 => contradiction
-  | 1 => simp [evalAt,bindOK] at ev
+  | 1 => simp [evalAt,evalWith,bindOK] at ev
   | n+2 =>
-    simp only [evalAt.eq_def (n+2),evalAt.eq_def (n+1),bindOK,pureOK] at ev
+    simp only [evalAt,evalWith.eq_def strict (n+2),evalWith.eq_def strict (n+1),bindOK,pureOK] at ev
     obtain ⟨_,⟨vs,fields,rfl⟩,dispatch⟩ := ev
-    rw [Cut.select route atArm] at dispatch
+    rw [← dispatchAt,Cut.select route atArm] at dispatch
     exact localCall fields dispatch (by omega)
 
 -- Red.pair substitutes [right,left]. Two immediate binders install exactly
@@ -96,17 +96,17 @@ theorem splitPair (l r x y b) :
   intro n g v ev
   match n with
   | 0 => contradiction
-  | 1 => simp [evalAt,bindOK] at ev
+  | 1 => simp [evalAt,evalWith,bindOK] at ev
   | n+2 =>
-    simp only [evalAt.eq_def (n+2),evalAt.eq_def (n+1),bindOK,pureOK] at ev
+    simp only [evalAt,evalWith.eq_def strict (n+2),evalWith.eq_def strict (n+1),bindOK,pureOK] at ev
     obtain ⟨_,⟨a,hx,c,hy,rfl⟩,result⟩ := ev
     cases n with
     | zero => contradiction
     | succ n =>
-      simp only [evalAt.eq_def (n+3),evalAt.eq_def (n+2),bindOK]
-      exact ⟨Value.fn (a::g) b,⟨Value.fn g (.fn b),by simp [evalAt,pureOK],a,hx,
-        by simp [enter,evalAt,pureOK]⟩,c,(evalNext _).1 _ _ _ hy,by
-          simp only [enter,evalAt.eq_def (n+2)]; exact result⟩
+      simp only [evalAt,evalWith.eq_def strict (n+3),evalWith.eq_def strict (n+2),bindOK]
+      exact ⟨Value.fn (a::g) b,⟨Value.fn g (.fn b),by simp [evalWith,pureOK],a,hx,
+        by simp [enter,evalWith,pureOK]⟩,c,(evalNext _).1 _ _ _ hy,by
+          simp only [enter,evalWith.eq_def strict (n+2)]; exact result⟩
 
 -- "extra" bounds the extra depth of a single application spine. The node
 -- evaluation and dispatch already pay for two layers. At extra = 0 this
@@ -122,10 +122,7 @@ def reduce (extra : Nat) : Code → Code
     | _,_ => .elim routes arms (.node k j xs)
   | c => c
 
-def Preserves (d : Nat) (a b : Code) :=
-  ∀ n g, Keeps (evalAt n g a) (evalAt (n+d) g b)
-
-theorem reduce_safe (d a) : Preserves d a (reduce d a) := by
+theorem reduce_safe (d a) : Optimize.Refines a (reduce d a) d := by
   intro n g v ev
   unfold reduce
   split
@@ -140,52 +137,6 @@ theorem reduce_safe (d a) : Preserves d a (reduce d a) := by
 
 open Optimize (descend)
 
--- Same traversal as Optimize.descend_safe. A change to a lambda body is
--- legal only at a visible application. No returned closure is rewritten.
-theorem descend_more (d : Nat) (f : Code → Code) (h : ∀ a, Preserves d a (f a)) (a) :
-    Preserves d a (descend f a) := by
-  intro n g
-  cases n with
-  | zero => exact fun _ e => absurd e nofun
-  | succ n =>
-    rw [Nat.succ_add]
-    have call : ∀ v x, Keeps (enter (evalAt n) v x) (enter (evalAt (n+d)) v x) := by
-      intro v x
-      cases v with
-      | fn => exact more (Nat.le_add_right _ d) _ _
-      | _ => exact .refl
-    cases a with
-    | slot | absent | fn => exact more (by omega) _ _
-    | pair =>
-      simp only [descend,evalAt.eq_def (n+1),evalAt.eq_def (n+d+1)]
-      exact (h _ n g).bind fun _ => (h _ n g).bind fun _ => .refl
-    | split =>
-      simp only [descend,evalAt.eq_def (n+1),evalAt.eq_def (n+d+1)]
-      refine (h _ n g).bind fun v => ?_
-      cases v with
-      | pair => exact h _ n _
-      | _ => exact .refl
-    | elim =>
-      simp only [descend,evalAt.eq_def (n+1),evalAt.eq_def (n+d+1)]
-      exact (h _ n g).bind fun v =>
-        keepsUpto (fun k => (evalNext k).2 g _ _ v) (Nat.le_add_right _ d)
-    | node k j xs =>
-      simp only [descend,evalAt.eq_def (n+1),evalAt.eq_def (n+d+1),List.mapM_map]
-      exact (Keeps.mapM (fun c => h c n g) xs).bind fun _ => .refl
-    | call u x =>
-      simp only [descend,evalAt.eq_def (n+1),evalAt.eq_def (n+d+1)]
-      cases u with
-      | fn b =>
-        cases n with
-        | zero => exact fun _ e => absurd e nofun
-        | succ m =>
-          simp only [Nat.succ_add,evalAt.eq_def (m+1),evalAt.eq_def (m+d+1),pure_bind,enter]
-          have hx := h x (m+1) g
-          have hb := h b (m+1)
-          rw [Nat.succ_add] at hx hb
-          exact hx.bind fun v => hb (v::g)
-      | _ => exact (h _ n g).bind fun v => (h x n g).bind fun w => call v w
-
 -- Reuse the existing identity/constant and pair-projection rules. They
 -- can expose a constructor to its enclosing match. One bottom-up walk.
 def pass (d : Nat) : Nat → Code → Code
@@ -194,12 +145,12 @@ def pass (d : Nat) : Nat → Code → Code
     let inner := Optimize.sweep Optimize.rules (descend (pass d depth) a)
     Optimize.argument.apply (reduce d inner)
 
-theorem pass_safe (d depth a) : Preserves (depth*d) a (pass d depth a) := by
+theorem pass_safe (d depth a) : Optimize.Refines a (pass d depth a) (depth*d) := by
   induction depth generalizing a with
-  | zero => simp [Preserves,pass,Keeps.refl]
+  | zero => simp [Optimize.Refines,pass,Keeps.refl]
   | succ depth ih =>
     intro n g v ev
-    have child := descend_more _ _ ih a n g v ev
+    have child := Optimize.descend_safe _ ih a n g v ev
     have inner := Optimize.sweep_safe Optimize.rules _ _ g v child
     have root := reduce_safe d _ _ g v inner
     simp only [Nat.succ_mul,← Nat.add_assoc,pass]
@@ -210,8 +161,7 @@ theorem agree (d depth a n m g) :
     Agree (evalAt n g a) (evalAt m g (pass d depth a)) := by
   intro v w ev ew
   have r := pass_safe d depth a n g v ev
-  exact Except.ok.inj ((more (Nat.le_max_left _ m) _ _ _ r).symm.trans
-    (more (Nat.le_max_right (n+depth*d) _) _ _ _ ew))
+  exact agreeUpto (fun k => (evalNext k).1 g _) (n+depth*d) m v w r ew
 
 -- Only a saturated entry is opened. Never rewrite an escaping closure.
 def prepare (d depth : Nat) : Nat → Code → Code
@@ -226,10 +176,10 @@ theorem invokeMore {n m : Nat} (le : n ≤ m) (g xs c) :
     Keeps (invoke n g xs c) (invoke m g xs c) := by
   apply (more le g c).bind
   intro f
-  refine Keeps.feed ?_ (fun _ => .refl) _ f
+  refine (ShortCircuit.Sim.feed ?_ (fun _ => .refl) _ f).keeps trivial
   intro v x
   cases v with
-  | fn => exact more le _ _
+  | fn => exact (more le _ _).sim
   | _ => exact .refl
 
 theorem prepare_safe (d depth n g xs c) :
@@ -242,11 +192,11 @@ theorem prepare_safe (d depth n g xs c) :
     cases c with
     | fn b =>
       cases n with
-      | zero => intro v h; simp [invoke,evalAt,bindOK] at h
+      | zero => intro v h; simp [invoke,evalAt,evalWith,bindOK] at h
       | succ n =>
         simpa only [invoke,List.length_cons,prepare,List.map_cons,Nat.succ_add,
-          evalAt.eq_def (n+1),evalAt.eq_def (n+depth*d+1),pure_bind,feed,
-          Bool.false_eq_true,ite_false,enter] using ih (x::g) b
+          evalAt,evalWith.eq_def strict (n+1),evalWith.eq_def strict (n+depth*d+1),pure_bind,feed,
+          Eval.field,Bool.false_eq_true,ite_false,enter,Eval.beta] using ih (x::g) b
     | _ => exact invokeMore (Nat.le_add_right _ _) g _ _
 
 theorem prepare_agree (d depth n m g xs c) :

@@ -1,4 +1,4 @@
-import Yuta.Surface.Memory
+import research.Memory.Acceptance
 
 /-! Rebuild an exclusive root with a new kind and a permutation of its
     fields. The reference implementation retires the root and allocates a
@@ -140,13 +140,13 @@ theorem equivalent (l : Ledger a h (.ptr i :: r)) (get : cell h i = some b)
 end Yuta.Memory.InPlace
 
 namespace Yuta.Memory.InPlace
-open Model UK2 OneContext
+open Model Yuta.Term Yuta.Admission
 
 /-- At every reachable step of every generated program, an arbitrary
     non-copyable root may be rebuilt in place with the same observations
     as fresh construction. This compares the two results of the local
     operation, not arbitrary machine continuations. -/
-def LocalReuse (s : Param.Sig) (t : Expr) (p : Program) :=
+def LocalReuse (s : _root_.Yuta.Typing.Sig) (t : Expr) (p : Program) :=
   ∃ names ty, Origin s t p names ty ∧
     ∀ n pre i post, let state := run n (init p)
       roots state = pre ++ .ptr i :: post → ¬ shareAt s ty i →

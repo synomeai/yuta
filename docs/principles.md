@@ -361,7 +361,7 @@ p\lesssim_{I,O,R}q\ \wedge\ q\lesssim_{I',O',R'}r\ \Longrightarrow\ p\lesssim_{I
 | 主張 | 状態 |
 | --- | --- |
 | 書いたプログラム e の意味と、変換後の項の意味が一致する。e ⇓ v ⇔ ⟦e⟧ →\* v | 一般には**未証明**。プログラムごとに判定できる前提が成り立てば、e に値があるとき ⟦e⟧ はその値を表す(定理)。上の定理はすべて ⟦e⟧ についてのもの |
-| 使用量 1 の値には、ほかに参照がない | **導けない**。使用量は導出の中の回数で、参照の数を述べていない。一方、抽象ヒープ機械で複製できない型の生存箱には参照がちょうど 1 つある（[所有の定理](design/memory-safety.md)） |
+| 使用量 1 の値には、ほかに参照がない | **導けない**。使用量は導出の中の回数で、参照の数を述べていない。所有は別の状態として述べる |
 | 解放の時期をコンパイル時に決める | **方針** |
 | 応答がないとき、要求が実行されなかったと見なしてよい | **偽**。失われた応答と未実行は区別できない。問い合わせの操作を先に入れる |
 | 仕様が、書いた人の意図を表す | 数学の対象外。例と反例を人が見る |
@@ -374,4 +374,4 @@ p\lesssim_{I,O,R}q\ \wedge\ q\lesssim_{I',O',R'}r\ \Longrightarrow\ p\lesssim_{I
 
 どの定理も機械検証済みで、使う公理は命題外延性、選択公理、商の健全性だけである。
 
-定理ごとの対象は[根拠の一覧](principles-sources.md)、証明は [research/PrinciplesIndex.lean](../research/PrinciplesIndex.lean) にある。
+定理ごとの対象は[根拠の一覧](principles-sources.md)、証明は [research/Principles.lean](../research/Principles.lean) にある。

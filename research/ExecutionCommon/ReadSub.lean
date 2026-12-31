@@ -786,4 +786,3 @@ theorem beta {sh t a z xs i h w r o v}
 #print axioms substitute
 #print axioms beta
 end ReadSub
-

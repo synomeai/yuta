@@ -1,8 +1,8 @@
-import Yuta.Kernel.UK2.Syntax
+import Yuta.Kernel.Syntax
 import Std.Data.HashMap.Lemmas
 
 namespace Surface.Reread.FactIndex
-open UK2 Std
+open Yuta.Term Std
 
 /-- Do not traverse the whole subtree to search for a transition.
 The table still compares the complete expressions. -/

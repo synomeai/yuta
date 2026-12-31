@@ -1,7 +1,0 @@
-Spec M {
-  data N { Z; S(N); }
-  data W(x:N,y:N) { K(index k:N):W(k,k); }
-  fn f(index a:N,w:W(S(a),S(Z))):(N,W(S(Z),S(Z))) {
-    match w { K(k) => (a,K(k)); }
-  }
-}

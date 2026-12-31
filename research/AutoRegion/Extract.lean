@@ -5,7 +5,7 @@ import Yuta.Surface.Closed
 import Yuta.Surface.Parse
 import Lean.Data.Json
 
-open Surface Surface.Machine OneContext UK2 YutaUsage
+open Surface Surface.Machine Yuta.Admission Yuta.Term YutaUsage
 open Lean (Json toJson)
 namespace AutoRegion
 
@@ -21,7 +21,7 @@ theorem entryOK {d items} (built : Built d items) {i : Nat} {item}
     | succ i => exact ih (by simpa using atIndex)
 
 -- Preserve the actual mode as data, and retain the budget as an erased proof.
-def Certified (d : Fams) (s : OneContext.Scope) (t : Expr) : Prop :=
+def Certified (d : Fams) (s : Yuta.Admission.Scope) (t : Expr) : Prop :=
   ∃ u, Admit d s true t u
 
 theorem nextBinder {d s k m a t} (cert : Certified d s (.lam k m a t)) :
@@ -29,7 +29,7 @@ theorem nextBinder {d s k m a t} (cert : Certified d s (.lam k m a t)) :
       (m = .pass .linear → (v 0).get 1 = .once) := by
   obtain ⟨_,h⟩ := cert
   cases h with
-  | lam _ _ sub bill =>
+  | useLam _ _ sub bill =>
     have fit := (bill rfl).1
     refine ⟨_,sub,fit,?_⟩
     intro e
@@ -38,7 +38,7 @@ theorem nextBinder {d s k m a t} (cert : Certified d s (.lam k m a t)) :
     rfl
 
 -- Tie the entire mode vector to this definition, in binder order.
-inductive Bound (d : Fams) : OneContext.Scope → Expr → List Mode → Prop where
+inductive Bound (d : Fams) : Yuta.Admission.Scope → Expr → List Mode → Prop where
   | stop : Certified d s t → (∀ k m a b, t ≠ .lam k m a b) → Bound d s t []
   | more : Certified d s (.lam k m a t) →
       (∃ v, Admit d (s.bind ⟨m,s.at_ a⟩) true t v ∧ Fits m (v 0) ∧
@@ -104,8 +104,8 @@ def extract (d : Kernel) (original : Code) (i : Nat) (prior : Infer.Table) (raw 
         let tags := ms.val
         let code := match fuse,defs with
           | some width,some tab =>
-            pass (width-2) UK2.limit tab tags.length original
-          | some width,none => Fusion.prepare (width-2) UK2.limit tags.length original
+            pass (width-2) Yuta.Term.limit tab tags.length original
+          | some width,none => Fusion.prepare (width-2) Yuta.Term.limit tags.length original
           | none,_ => original
         let summary := if raw then none else (Infer.analyze prior tags code).toOption
         return (arr [toJson (tags.map mode),encode code,toJson (summary.map contract)],summary,some original)
@@ -126,11 +126,11 @@ def sample (w : World) (key : String) (inputs : List String) : Except String Jso
   let mut call := Expr.global f.key
   let mut args := #[]
   for src in inputs do
-    let .pi _ m a t ← UK2.compute ty | throw "arity"
+    let .pi _ m a t ← Yuta.Term.compute ty | throw "arity"
     let (x,w') ← {world with shorts := {}}.step (do full (← check {mods := e.scope} (← parseTerm src) a))
     world := w'
     call := .app call x
-    ty := UK2.subst [x] t
+    ty := Yuta.Term.subst [x] t
     let v ← if m.live then value <$> world.env.kernel.load x else pure .null
     args := args.push v
   let d := world.env.kernel
@@ -157,20 +157,19 @@ def main (args : List String) : IO Unit := do
   let some l := d.level.get? f.key | throw (IO.userError "missing entry")
   let width := d.families.families.foldl (fun n (_,_,fam) => fam.rows.foldl (fun n row => max n row.fields.length) n) 2
   let fuse := if fused then some width else none
+  -- foldEntries visits declarations oldest first, the same order as the
+  -- summaries. Skip declarations newer than the requested function.
+  let m := d.module
+  let roots := List.replicate (m.items.length - (l+1)) false ++ List.replicate (l+1) true
+  let codes ← IO.ofExcept (Machine.Direct.foldEntries (D := d.fams) (M := Yuta.Term.E)
+    (#[] : Array Code) (·.push .absent)
+    (fun acc _ fragment => .ok (acc.push fragment.code)) m.items m.entries m.stored roots)
   let mut prior : Infer.Table := #[]
   let mut table := #[]
   let mut defs : Cross.Table := []
   for j in [:l+1] do
-    let idx := d.module.items.length - 1 - j
-    let some item := d.module.items[idx]? | throw (IO.userError "missing declaration")
-    let rest := d.module.items.drop (idx+1)
-    let code ← match item.body with
-      | some body =>
-        if item.mode.live then
-          IO.ofExcept (Machine.gen d.families (scope rest).sub (rest.map (·.mode.live)) body)
-        else pure .absent
-      | none => pure .absent
-    let (entry,summary,original) ← IO.ofExcept (extract d code idx prior raw fuse
+    let some code := codes[j]? | throw (IO.userError "missing declaration")
+    let (entry,summary,original) ← IO.ofExcept (extract d code (d.module.items.length-1-j) prior raw fuse
       (if cross then some defs else none) pass)
     if cross then defs := original::defs
     prior := prior.push summary

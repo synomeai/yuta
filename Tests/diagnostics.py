@@ -8,7 +8,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 YUTA = ROOT / ".lake/build/bin/yuta"
-BASE = """Spec Inputs { } Proof M : Inputs {
+BASE = """Spec M {
   data N { Z; S(N); }
   data B { Y; T; }
   type R { R(N); }

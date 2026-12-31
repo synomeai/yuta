@@ -1,5 +1,5 @@
 import Flow
-import Yuta.Kernel.Memory.Readback
+import research.Memory.Readback
 
 /-! A cell needs a valid target only when its field can actually be read.
 The logical history is immutable. Physical storage may have holes. -/
@@ -237,7 +237,7 @@ theorem byOwnership {past} (b : Balance share f c past) (law : Law share a f)
     · exact r
     · exact fun used => dead b law ok pre used r
 
-def retire (sig : Param.Sig) : Cut := fun code stack s =>
+def retire (sig : Yuta.Typing.Sig) : Cut := fun code stack s =>
   match code,stack with
   | .elim key _ :: _, ⟨_,.ptr i⟩::_ => if exclusive sig key then release s i else s
   | _,_ => s
@@ -286,11 +286,11 @@ theorem permitHead {choose : Nat → Op → Bool} (law : Law share a f)
 
 -- The default evaluator can still dispatch on the opcode before looking
 -- at the stack. The equality is on all inputs, including ill-typed frames.
-def exclusiveElim (sig : Param.Sig) (_ : Nat) : Op → Bool
+def exclusiveElim (sig : Yuta.Typing.Sig) (_ : Nat) : Op → Bool
   | .elim key _ => exclusive sig key
   | _ => false
 
-theorem retire_eq (sig : Param.Sig) : retire sig = headCut (exclusiveElim sig) := by
+theorem retire_eq (sig : Yuta.Typing.Sig) : retire sig = headCut (exclusiveElim sig) := by
   funext code stack s
   cases code with
   | nil => rfl
@@ -368,9 +368,9 @@ theorem complete {sig terms ty past}
   completeUsing (cut := retire sig) (fun r pre post => permitted typed rec law r pre post)
     law q slots b ok cov owned stop
 
-variable {sig : Param.Sig} {v : Value} {t : UK2.Expr}
+variable {sig : Yuta.Typing.Sig} {v : Value} {t : Yuta.Term.Expr}
 
-def ResultOf (sig : Param.Sig) (p : Program) (s : Store) (v : Value) (t : UK2.Expr) :=
+def ResultOf (sig : Yuta.Typing.Sig) (p : Program) (s : Store) (v : Value) (t : Yuta.Term.Expr) :=
   ∃ a, Sound ⟨a,[⟨linear,v⟩],[]⟩ s ∧ Represents sig p (Arena.image (finish a v).arena) v t
 
 -- Read directly from the actual sparse heap, including any unreachable rows.
@@ -408,16 +408,16 @@ theorem ResultOf.read {data} (h : ResultOf sig p s v t) (view : View sig t data)
       exact .cons (l x) (r xs)
   exact lift v data (base.read view) fun i eq => .root (by simp [vals,eq])
 
-def CorrectUsing (cut : Cut) (d : Surface.Kernel) (t : UK2.Expr) (r : Tree) : Prop :=
+def CorrectUsing (cut : Cut) (d : Surface.Kernel) (t : Yuta.Term.Expr) (r : Tree) : Prop :=
     let p := r.lower.program
     ∃ s v w nf,
       (∃ n, ∀ m ≥ n, evaluateWith cut p m = some (s,v)) ∧
       Sorted (limit v) s.rows ∧ OwnedStore s ∧
       ResultOf d.fams.sig p s v w ∧
-      UK3.Star (Generate.Entry d t) w ∧ UK3.Star w nf ∧
-      (∃ k, ∀ m ≥ k, UK2.computeAt m (Generate.Entry d t) = .ok nf)
+      Yuta.Metatheory.Star (Generate.Entry d t) w ∧ Yuta.Metatheory.Star w nf ∧
+      (∃ k, ∀ m ≥ k, Yuta.Term.computeAt m (Generate.Entry d t) = .ok nf)
 
-abbrev Correct (d : Surface.Kernel) (t : UK2.Expr) (r : Tree) :=
+abbrev Correct (d : Surface.Kernel) (t : Yuta.Term.Expr) (r : Tree) :=
   CorrectUsing (retire d.fams.sig) d t r
 
 theorem checkedDerived {cut : Cut} {d t ty r} (gen : Prepared d t ty r)
@@ -459,7 +459,7 @@ theorem checked {d t ty r} (gen : Prepared d t ty r) : Correct d t r := by
   obtain ⟨f,law⟩ := derive ord rec
   exact ⟨_,f,law,path,fun r pre post => permitted typed rec law r pre post⟩
 
-@[inline] def runUsing (policy : Tree → Cut) (d : Surface.Kernel) (t ty : UK2.Expr) (n : Nat) (passes := 1) :
+@[inline] def runUsing (policy : Tree → Cut) (d : Surface.Kernel) (t ty : Yuta.Term.Expr) (n : Nat) (passes := 1) :
     Option (Store × Value) := do
   let r ← Residual.compile d t ty passes
   evaluateWith (policy r) r.lower.program n
@@ -468,8 +468,8 @@ theorem CorrectUsing.result {cut : Cut} {d t r n s v}
     (correct : CorrectUsing cut d t r)
     (hit : evaluateWith cut r.lower.program n = some (s,v)) :
     OwnedStore s ∧ ∃ w nf, ResultOf d.fams.sig r.lower.program s v w ∧
-      UK3.Star (Generate.Entry d t) w ∧ UK3.Star w nf ∧
-      (∃ k, ∀ m ≥ k, UK2.computeAt m (Generate.Entry d t) = .ok nf) := by
+      Yuta.Metatheory.Star (Generate.Entry d t) w ∧ Yuta.Metatheory.Star w nf ∧
+      (∃ k, ∀ m ≥ k, Yuta.Term.computeAt m (Generate.Entry d t) = .ok nf) := by
   obtain ⟨_,_,w,nf,⟨k,done⟩,_,own,rep,red,last,norm⟩ := correct
   have eq := Pop.stable hit k
   rw [done (n+k) (by omega)] at eq
@@ -481,8 +481,8 @@ theorem successUsing {policy : Tree → Cut} {d t ty n passes s v}
     (hit : runUsing policy d t ty n passes = some (s,v)) :
     OwnedStore s ∧ ∃ r w nf, Residual.compile d t ty passes = some r ∧
       ResultOf d.fams.sig r.lower.program s v w ∧
-      UK3.Star (Generate.Entry d t) w ∧ UK3.Star w nf ∧
-      (∃ k, ∀ m ≥ k, UK2.computeAt m (Generate.Entry d t) = .ok nf) := by
+      Yuta.Metatheory.Star (Generate.Entry d t) w ∧ Yuta.Metatheory.Star w nf ∧
+      (∃ k, ∀ m ≥ k, Yuta.Term.computeAt m (Generate.Entry d t) = .ok nf) := by
   unfold runUsing at hit
   cases g : Residual.compile d t ty passes with
   | none => simp [g] at hit
@@ -491,10 +491,10 @@ theorem successUsing {policy : Tree → Cut} {d t ty n passes s v}
     obtain ⟨own,w,nf,result⟩ := (correct (Residual.prepared g)).result (n := n) hit
     exact ⟨own,r,w,nf,rfl,result⟩
 
-theorem terminatesUsing {policy : Tree → Cut} {d : Surface.Kernel} {t ty : UK2.Expr}
+theorem terminatesUsing {policy : Tree → Cut} {d : Surface.Kernel} {t ty : Yuta.Term.Expr}
     (correct : ∀ {r}, Prepared d t ty r → CorrectUsing (policy r) d t r) (passes : Nat) :
     (∃ s v n, ∀ m ≥ n, runUsing policy d t ty m passes = some (s,v)) ↔
-      OneContext.Whole d.module.items ∧ d.accepts t ty = true := by
+      Yuta.Admission.Whole d.module.items ∧ d.accepts t ty = true := by
   rw [← Generate.accepted,← Residual.accepted d t ty passes]
   unfold runUsing
   cases g : Residual.compile d t ty passes with
@@ -507,20 +507,20 @@ theorem terminatesUsing {policy : Tree → Cut} {d : Surface.Kernel} {t ty : UK2
     obtain ⟨s,v,_,_,⟨n,done⟩,_⟩ := correct (Residual.prepared g)
     exact ⟨fun _ => rfl,fun _ => ⟨s,v,n,done⟩⟩
 
-def execute (d : Surface.Kernel) (t ty : UK2.Expr) (n : Nat) (passes := 1) :
+def execute (d : Surface.Kernel) (t ty : Yuta.Term.Expr) (n : Nat) (passes := 1) :
     Option (Store × Value) :=
   runUsing (fun _ => retire d.fams.sig) d t ty n passes
 
 theorem success {d t ty n passes s v} (hit : Live.execute d t ty n passes = some (s,v)) :
     OwnedStore s ∧ ∃ r w nf, Residual.compile d t ty passes = some r ∧
       ResultOf d.fams.sig r.lower.program s v w ∧
-      UK3.Star (Generate.Entry d t) w ∧ UK3.Star w nf ∧
-      (∃ k, ∀ m ≥ k, UK2.computeAt m (Generate.Entry d t) = .ok nf) :=
+      Yuta.Metatheory.Star (Generate.Entry d t) w ∧ Yuta.Metatheory.Star w nf ∧
+      (∃ k, ∀ m ≥ k, Yuta.Term.computeAt m (Generate.Entry d t) = .ok nf) :=
   Live.successUsing (policy := fun _ => retire d.fams.sig) (fun g => Live.checked g) hit
 
-theorem terminates (d : Surface.Kernel) (t ty : UK2.Expr) (passes : Nat) :
+theorem terminates (d : Surface.Kernel) (t ty : Yuta.Term.Expr) (passes : Nat) :
     (∃ s v n, ∀ m ≥ n, Live.execute d t ty m passes = some (s,v)) ↔
-      OneContext.Whole d.module.items ∧ d.accepts t ty = true :=
+      Yuta.Admission.Whole d.module.items ∧ d.accepts t ty = true :=
   Live.terminatesUsing (policy := fun _ => retire d.fams.sig) (fun g => Live.checked g) passes
 
 #print axioms terminates

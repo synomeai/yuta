@@ -3,7 +3,7 @@ import Pop
 /-! Choose where to stop kernel reduction *before* emitting the existing
 machine program. A cut carries no new runtime ownership information. -/
 namespace Residual
-open UK2 UK3 OneContext Yuta.Memory Generate
+open Yuta.Term Yuta.Metatheory Yuta.Admission Yuta.Memory Generate
 open YutaUsage (Mode Fits)
 
 -- Reuse is the only live mode whose substitution may duplicate an input.
@@ -41,7 +41,7 @@ abbrev Change (e : Expr) := {z : Expr // Par e z}
 mutual
 def sweep (e : Expr) (r : Tree) : Change e :=
   if cheap r then
-    match h : UK2.step e with
+    match h : Yuta.Term.step e with
     | some z => ⟨z,(headRed h).par⟩
     | none => ⟨e,.same _⟩
   else
@@ -134,9 +134,9 @@ theorem correct {fuel r} (hit : compile d t ty fuel = some r) : Arena.Pop.Correc
 -- The discarded producer is absent *before* lowering, even if its fields
 -- are arbitrarily large.
 theorem cancel {s x y m b} :
-    UK2.step (.split (.pack s x y) m (lift 2 b)) = some b := by
+    Yuta.Term.step (.split (.pack s x y) m (lift 2 b)) = some b := by
   have z := dropPrefix [y,x] [] b
-  simpa [UK2.step] using congrArg some z
+  simpa [Yuta.Term.step] using congrArg some z
 
 
 theorem noChange (d : Surface.Kernel) (t ty : Expr) :
@@ -152,7 +152,7 @@ theorem noDemand {col g body w u b c x y em}
 
 -- Relate the executable optimizer to compiling the residual directly.
 theorem oneStep {r e} (gen : generate d t ty = some r) (yes : cheap r = true)
-    (step : UK2.step (Entry d t) = some e) :
+    (step : Yuta.Term.step (Entry d t) = some e) :
     ∃ z, compile d t ty 1 = some z ∧ Compiles d.fams.sig e z.lower.program := by
   unfold generate at gen
   split at gen

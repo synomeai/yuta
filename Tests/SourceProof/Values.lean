@@ -8,10 +8,10 @@ such arguments. A function can be given to a function, so the relation counts
 down: at `K` it asks a function only for results that cost less than `K`. A
 proof of an equation says nothing, whatever term it is. -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Many (erase eraseSub Each)
-open OneContext.Moves (Even El Ty Vals Shut Ev First indicesAt fieldsAt resultAt raisesPlug)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Many (erase eraseSub Each)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev First indicesAt fieldsAt resultAt raisesPlug)
 open Meaning (evalAt applyAt)
 
 /-! ### Values -/
@@ -20,14 +20,14 @@ abbrev Acts := Meaning.Val → Expr → Expr → Prop
 mutual
 inductive Rel (s : Sig) (M : Marks) (F : Acts) : Meaning.Val → Expr → Expr → Prop
   | proof : Proofs s M A → Rel s M F .proof t A
-  | pair : Ev A (.sigma k m X B) → Ev t (.pack S x y) → Rel s M F a x X → Rel s M F b y (UK2.subst [x] B) → Rel s M F (.pair a b) t A
+  | pair : Ev A (.sigma k m X B) → Ev t (.pack S x y) → Rel s M F a x X → Rel s M F b y (Yuta.Term.subst [x] B) → Rel s M F (.pair a b) t A
   | con : Ev A (.fam k ix) → Ev t (.intro k j ys) → M.ctor k j c → s.find k = some g → g.shape.rows[j]? = some r →
       Rels s M F vs (ix.take g.params).reverse ((r.fields.drop g.params).map (Field.binding k)) (ys.drop g.params) → Rel s M F (.con c vs) t A
   | fn : Ev A (.pi k m X B) → F (.fn h ρ ps b) t A → Rel s M F (.fn h ρ ps b) t A
 /-- Values for the binders `bs`, below the values `seen`. -/
 inductive Rels (s : Sig) (M : Marks) (F : Acts) : List Meaning.Val → List Expr → Ctx → List Expr → Prop
   | nil : Rels s M F [] seen [] []
-  | cons : Rel s M F v y (UK2.subst seen b.ty) → Rels s M F vs (y::seen) bs ys → Rels s M F (v::vs) seen (b::bs) (y::ys)
+  | cons : Rel s M F v y (Yuta.Term.subst seen b.ty) → Rels s M F vs (y::seen) bs ys → Rels s M F (v::vs) seen (b::bs) (y::ys)
 end
 
 variable {s : Sig} {M : Marks} {A B X t u x y : Expr} {F G : Acts} {v : Meaning.Val}
@@ -49,9 +49,9 @@ theorem Rels.conv (hF : ∀ {v t A t' A'}, F v t A → Ev t' t → Ev A' A → F
     Each Ev seen' seen → Each Ev ys' ys → Rels s M F vs seen' bs ys'
   | _,_,_,_,_,_,.nil,_,.nil => .nil
   | _,_,_,_,_,_,.cons a b,e,.cons p q => .cons (a.conv hF p (by
-      simp only [Ev,eraseSub]; exact Even.inst (.refl _) (OneContext.Many.eachMap e))) (b.conv hF (.cons p e) q)
+      simp only [Ev,eraseSub]; exact Even.inst (.refl _) (Yuta.Admission.Many.eachMap e))) (b.conv hF (.cons p e) q)
 theorem Rels.retype (hF : ∀ {v t A t' A'}, F v t A → Ev t' t → Ev A' A → F v t' A') : ∀ {vs seen bs cs ys}, Rels s M F vs seen bs ys →
-    OneContext.Moves.SameTypes bs cs → Rels s M F vs seen cs ys
+    Yuta.Admission.Moves.SameTypes bs cs → Rels s M F vs seen cs ys
   | _,_,[],[],_,.nil,_ => .nil
   | _,_,_::_,_::_,_,.cons a b,.cons e r => .cons (a.conv hF (.refl _) (e.at_ _).symm) (b.retype hF r)
 
@@ -71,22 +71,28 @@ def cost : Nat → Nat
   | 0 => 0
   | n+1 => (n+2)*(cost n+1)
 theorem costStep (n) : cost (n+1) = n*(cost n+1)+2*(cost n+1) := by simp only [cost,Nat.add_mul]
+theorem costGrowth (n) : 2*(cost n+1) ≤ cost (n+1) := by
+  rw [costStep]; exact Nat.le_add_left _ _
+theorem stepCost (K n) : K + cost n + cost n ≤ K + cost (n+1) := by
+  have := costGrowth n; omega
+theorem callCost (K n) : K + n*(cost n+1) + cost n ≤ K + cost (n+1) := by
+  rw [costStep]; omega
 theorem costMono {n m} (h : n ≤ m) : cost n ≤ cost m := by
   induction h with
   | refl => exact Nat.le_refl _
-  | @step m _ ih => change _ ≤ cost (m+1); have := costStep m; have := Nat.zero_le (m*(cost m+1)); omega
+  | @step m _ ih => change _ ≤ cost (m+1); have := costGrowth m; omega
 
-variable (s M) (all : List Module)
+variable (s M) (all : List Spec)
 /-- `v` is what `t` says, for all that costs less than `K`. -/
 def At (K : Nat) : Meaning.Val → Expr → Expr → Prop :=
   Rel s M fun v t A => ∀ {k m X B}, Ev A (.pi k m X B) → ∀ J n (_ : J+cost n < K) {w u r}, Shut u → El s.fams u X → At (J+cost n) w u X →
-    applyAt all n v [w] = some r → At J r (.app t u) (UK2.subst [u] B)
+    applyAt all n v [w] = some r → At J r (.app t u) (Yuta.Term.subst [u] B)
 termination_by K
 decreasing_by all_goals omega
 
 /-- What `At K` asks of a function. -/
 def Gives (K : Nat) : Acts := fun v t A => ∀ {k m X B}, Ev A (.pi k m X B) → ∀ J n (_ : J+cost n < K) {w u r}, Shut u → El s.fams u X → At s M all (J+cost n) w u X →
-    applyAt all n v [w] = some r → At s M all J r (.app t u) (UK2.subst [u] B)
+    applyAt all n v [w] = some r → At s M all J r (.app t u) (Yuta.Term.subst [u] B)
 variable {s M all}
 theorem At.eq {K} : At s M all K = Rel s M (Gives s M all K) := by rw [At]; rfl
 
@@ -100,7 +106,6 @@ theorem At.both (K) : (∀ {v t A t' A'}, At s M all K v t A → Ev t' t → Ev 
 theorem At.conv {K} (h : At s M all K v t A) (e : Ev u t) (e' : Ev B A) : At s M all K v u B := At.both K h e e'
 theorem Gives.conv {K v t A t' A'} (f : Gives s M all K v t A) (e : Ev t' t) (e' : Ev A' A) : Gives s M all K v t' A' :=
   fun q J n lt _ _ _ sh j a p => (f (e'.symm.trans q) J n lt sh j a p).conv (e.app (.refl _)) (.refl _)
-theorem givesConv {K} : ∀ {v t A t' A'}, Gives s M all K v t A → Ev t' t → Ev A' A → Gives s M all K v t' A' := fun f e e' => Gives.conv f e e'
 theorem Gives.down {J K} (le : J ≤ K) (h : Gives s M all K v t A) : Gives s M all J v t A := fun q I n lt => h q I n (by omega)
 theorem At.down {J K} (le : J ≤ K) (h : At s M all K v t A) : At s M all J v t A := by
   rw [At.eq] at h ⊢; exact h.mono fun _ _ _ => Gives.down le
@@ -108,7 +113,7 @@ theorem At.down {J K} (le : J ≤ K) (h : At s M all K v t A) : At s M all J v t
 theorem applyProof {n vs} : applyAt all n .proof vs = some .proof := by cases n <;> cases vs <;> simp [applyAt]
 /-- A function that is applied. -/
 theorem At.app {K J n k m w r} (h : At s M all K v t (.pi k m X B)) (lt : J+cost n < K) (sh : Shut u) (j : El s.fams u X) (a : At s M all (J+cost n) w u X)
-    (p : applyAt all n v [w] = some r) : At s M all J r (.app t u) (UK2.subst [u] B) := by
+    (p : applyAt all n v [w] = some r) : At s M all J r (.app t u) (Yuta.Term.subst [u] B) := by
   rw [At.eq] at h
   cases h with
   | proof h => rw [applyProof] at p; cases p; rw [At.eq]; exact .proof (h.ofPi sh j)
@@ -126,10 +131,10 @@ theorem At.ofPi {K k m} (h : At s M all K v t (.pi k m X B)) : (v = .proof ∧ P
   | pair h => exact h.piSigma.elim
   | con h => exact h.piFam.elim
   | fn => exact .inr ⟨_,_,_,_,rfl⟩
-theorem At.pair {K k m S a b} (p : At s M all K a x X) (q : At s M all K b y (UK2.subst [x] B)) : At s M all K (.pair a b) (.pack S x y) (.sigma k m X B) := by
+theorem At.pair {K k m S a b} (p : At s M all K a x X) (q : At s M all K b y (Yuta.Term.subst [x] B)) : At s M all K (.pair a b) (.pack S x y) (.sigma k m X B) := by
   rw [At.eq] at p q ⊢; exact .pair (.refl _) (.refl _) p q
 theorem At.ofSigma {K k m S} (h : At s M all K v (.pack S x y) (.sigma k m X B)) : (v = .proof ∧ Proofs s M (.sigma k m X B)) ∨
-    ∃ a b, v = .pair a b ∧ At s M all K a x X ∧ At s M all K b y (UK2.subst [x] B) := by
+    ∃ a b, v = .pair a b ∧ At s M all K a x X ∧ At s M all K b y (Yuta.Term.subst [x] B) := by
   rw [At.eq] at h
   cases h with
   | proof h => exact .inl ⟨rfl,h⟩
@@ -140,8 +145,8 @@ theorem At.ofSigma {K k m S} (h : At s M all K v (.pack S x y) (.sigma k m X B))
     obtain ⟨c,d⟩ := e'.ofPack
     exact .inr ⟨_,_,rfl,At.conv (At.eq ▸ p) c a,At.conv (At.eq ▸ q) d (b.inst c)⟩
 /-- Values for the binders `bs`, below the values `seen`. -/
-abbrev Ats (s : Sig) (M : Marks) (all : List Module) (K : Nat) := Rels s M (Gives s M all K)
-theorem Ats.cons {K vs seen b bs ys} (h : At s M all K v y (UK2.subst seen b.ty)) (k : Ats s M all K vs (y::seen) bs ys) : Ats s M all K (v::vs) seen (b::bs) (y::ys) :=
+abbrev Ats (s : Sig) (M : Marks) (all : List Spec) (K : Nat) := Rels s M (Gives s M all K)
+theorem Ats.cons {K vs seen b bs ys} (h : At s M all K v y (Yuta.Term.subst seen b.ty)) (k : Ats s M all K vs (y::seen) bs ys) : Ats s M all K (v::vs) seen (b::bs) (y::ys) :=
   Rels.cons (At.eq ▸ h) k
 theorem Ats.down {J K vs seen bs ys} (le : J ≤ K) (h : Ats s M all K vs seen bs ys) : Ats s M all J vs seen bs ys := h.mono fun _ _ _ => Gives.down le
 theorem relsBelow {F : Acts} {as : List Expr} : ∀ {vs bs xs ys}, Rels s M F vs xs (tel (raises (plug as) xs.length) bs) ys ↔ Rels s M F vs (xs ++ as) bs ys
@@ -155,7 +160,7 @@ theorem relsBelow {F : Acts} {as : List Expr} : ∀ {vs bs xs ys}, Rels s M F vs
       | cons p q => exact .cons (by rw [← raisesPlug]; exact p) (relsBelow (xs := _::xs).mp q)
     · intro h
       cases h with
-      | cons p q => exact .cons (by show Rel _ _ _ _ _ (UK2.subst xs (UK3.run _ b.ty)); rw [raisesPlug]; exact p) (relsBelow (xs := _::xs).mpr q)
+      | cons p q => exact .cons (by show Rel _ _ _ _ _ (Yuta.Term.subst xs (Yuta.Metatheory.run _ b.ty)); rw [raisesPlug]; exact p) (relsBelow (xs := _::xs).mpr q)
 
 /-- A constructor with the fields `ys`, in a type with the first arguments `as`. -/
 theorem At.con {K k j c g r as as' ix ys vs} (m : M.ctor k j c) (found : s.find k = some g) (tag : g.shape.rows[j]? = some r) (size : as.length = g.params)
@@ -182,7 +187,7 @@ theorem At.ofFam {K k k' j as as' ix ys} (ne : ¬ M.eq k) (h : At s M all K v (.
     have w := w.drop g₀.params
     rw [← size,List.take_left,size] at u
     rw [← size',List.drop_left,size'] at w
-    exact h.conv (@givesConv _ _ _ K) u.reverse w
+    exact h.conv (@Gives.conv _ _ _ K) u.reverse w
 
 /-! ### Applying to several arguments -/
 
@@ -208,10 +213,10 @@ theorem applySplit {n home vars ps b v vs r} (h : applyAt all n (.fn home vars p
 end Surface.Reread
 
 namespace Surface.Reread
-open UK2 UK3
-open _root_.Param (Sig)
-open OneContext.Moves (Ev Shut El)
-variable {s : Sig} {M : Marks} {all : List Module}
+open Yuta.Term Yuta.Metatheory
+open _root_.Yuta.Typing (Sig)
+open Yuta.Admission.Moves (Ev Shut El)
+variable {s : Sig} {M : Marks} {all : List Spec}
 
 /-- What is equal at every argument has the same values. -/
 theorem At.meets {A l r} (h : Meets s A l r) : ∀ {K w}, At s M all K w r A → At s M all K w l A := by

@@ -3,9 +3,9 @@ import Yuta.Surface.Facts
 /-! What the tables of declarations give to the second reading: the binders of
 families and constructors, their members, and the equality families. -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Moves (SameTypes Even El Ty Vals Shut Ev Tells First indicesFrom indicesFromTell indicesAt fieldsAt resultAt indicesTell fieldsTell)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Moves (SameTypes Even El Ty Vals Shut Ev Tells First indicesFrom indicesFromTell indicesAt fieldsAt resultAt indicesTell fieldsTell)
 
 theorem AreVals.append {s : Sig} {Q : SigMap → Prop} {L : String → Prop} {seen bs cs xs ys} (h : AreVals s Q L seen bs xs) (k : AreVals s Q L (xs.reverse ++ seen) cs ys) :
     AreVals s Q L seen (bs ++ cs) (xs ++ ys) :=
@@ -27,6 +27,11 @@ theorem famTele : IsTele s (Now s P L v c) L [] (f.indices.map Binder.index) := 
   obtain ⟨g,S⟩ := q.2.right.tables k b f at_
   exact (indicesFromTell D full S.found S.front).retype S.indices
 omit m in
+theorem famIs {ix} (h : AreVals s (Now s P L v c) L [] (f.indices.map Binder.index) ix) : IsTy s (Now s P L v c) L (.fam k ix) := by
+  refine ⟨h.live,fun θ q => ?_⟩
+  obtain ⟨g,S⟩ := q.2.right.tables k b f at_
+  rw [actFam]
+  exact Ty.famFrom D full S.found S.front ((h.mean θ q).retype S.indices.symm)
 omit m in
 theorem famOf {ix} (h : IsTy s (Now s P L v c) L (.fam k ix)) : AreVals s (Now s P L v c) L [] (f.indices.map Binder.index) ix := by
   refine ⟨h.live,fun θ q => ?_⟩
@@ -42,7 +47,7 @@ theorem rowTele : IsTele s (Now s P L v c) L [] (row.fields.map (Field.binding k
   obtain ⟨r,tag,fe,_⟩ := S.tag shown tag
   exact (fieldsTell D full S.found (S.first shown) tag).retype fe
 theorem rowIs {xs} (h : AreVals s (Now s P L v c) L [] (row.fields.map (Field.binding k)) xs) (size : xs.length = row.fields.length) :
-    Is s (Now s P L v c) L (.intro k j xs) (.fam k (row.result.map (UK2.subst xs.reverse))) := by
+    Is s (Now s P L v c) L (.intro k j xs) (.fam k (row.result.map (Yuta.Term.subst xs.reverse))) := by
   refine ⟨h.live,.of fun t i => ?_,fun θ q => ?_⟩
   · obtain ⟨t,i',rfl⟩ := List.mem_map.mp i
     refine liveSub ?_ h.live.reverse
@@ -52,7 +57,7 @@ theorem rowIs {xs} (h : AreVals s (Now s P L v c) L [] (row.fields.map (Field.bi
     obtain ⟨r,tag,fe,re⟩ := S.tag shown tag
     have := El.introAt D full S.found (S.first shown) tag ((h.mean θ q).retype fe.symm)
     have this := this.conv (.results re _)
-    have e : (row.result.map (UK2.subst xs.reverse)).map θ.act = (row.result.map θ.act).map (UK2.subst (xs.map θ.act).reverse) := by
+    have e : (row.result.map (Yuta.Term.subst xs.reverse)).map θ.act = (row.result.map θ.act).map (Yuta.Term.subst (xs.map θ.act).reverse) := by
       simp only [List.map_map]
       refine List.map_congr_left fun t _ => ?_
       simp only [Function.comp_apply,SigMap.actSub (Now.closes θ q).steady,List.map_reverse]
@@ -70,7 +75,7 @@ theorem fieldsOf {k' ix xs} (h : Is s (Now s P L v c) L (.intro k' j xs) (.fam k
   rw [actIntro] at shut_
   have front : (θ.fam k').name = (θ.fam k).name := by
     obtain ⟨_,_,_,_,_,e,_⟩ := h'.dataAt D full S.found (S.first shown) shut_ (each h.type)
-    simp only [Ev,OneContext.Many.erase] at e
+    simp only [Ev,Yuta.Admission.Many.erase] at e
     exact e.ofIntro.1
   obtain ⟨_,r',tag₂,w⟩ := El.fieldsAt D full S.found (S.first shown) h' ((Now.closes θ q).alike _ _ front) shut_ (each h.type)
   cases tag₁.symm.trans tag₂
@@ -154,9 +159,9 @@ theorem equalityIs {p : Pos} {a : Expr} (h : IsTy s (Now s P L v c) L a) : ∀ {
   unfold equalityAt at q
   obtain ⟨⟨ix,types⟩,c',p₂,q⟩ := runBind.mp q
   have found : c' = c ∧ ∃ ts last, types = ts ++ [last] ∧ Ins L 0 ix ∧ ∀ θ, Now s P L v c θ → Vals s.fams [] ((ts.map Binder.index).map θ.binder) (ix.map θ.act) ∧
-      UK2.subst (ix.map θ.act).reverse (θ.act last) = θ.act a := by
+      Yuta.Term.subst (ix.map θ.act).reverse (θ.act last) = θ.act a := by
     have single : ∃ ts last, [a] = ts ++ [last] ∧ Ins L 0 [] ∧ ∀ θ, Now s P L v c θ → Vals s.fams [] ((ts.map Binder.index).map θ.binder) (([] : List Expr).map θ.act) ∧
-      UK2.subst (([] : List Expr).map θ.act).reverse (θ.act last) = θ.act a := ⟨[],a,rfl,trivial,fun θ _ => ⟨trivial,OneContext.Many.runEmptyId _⟩⟩
+      Yuta.Term.subst (([] : List Expr).map θ.act).reverse (θ.act last) = θ.act a := ⟨[],a,rfl,trivial,fun θ _ => ⟨trivial,congrFun Yuta.Metatheory.runEmpty _⟩⟩
     unfold rowOf at p₂
     split at p₂
     · rename_i k ix'

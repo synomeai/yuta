@@ -3,7 +3,7 @@ import Yuta.Surface.WindowFinite
 /-! Decide grounded conditions and choose complete rows. A row contains
 one result per ground operation, including all its successor states. -/
 namespace Surface.Window
-open UK2
+open Yuta.Term
 
 def Query.read (p : Problem) (roots : Row) (v : Vector) (row : Row) (q : Query) : Option Expr := do
   if q.root == ":input" then

@@ -3,7 +3,7 @@ import Yuta.Surface.HintSound
 /-! Reading a body once and testing the resulting leaves has the same
 coverage obligation as a comparison inside each branch. -/
 namespace Surface.Reread.Hints
-open UK2 UK3
+open Yuta.Term Yuta.Metatheory
 
 private theorem mapRows {α β} {f : α → Except Stop β} {xs : List α} {ys}
     (q : xs.mapM f = .ok ys) : ∀ x ∈ xs, ∃ y ∈ ys, f x = .ok y := by

@@ -6,8 +6,8 @@ import Yuta.Surface.Selected
 /-! Recover comparisons from the executable reader. In a single world
 no function was skipped on account of an earlier part. -/
 namespace Surface.Reread
-open UK2 UK3
-variable {hs : Hints} {w : World} {ms : List Module}
+open Yuta.Term Yuta.Metatheory
+variable {hs : Hints} {w : World} {ms : List Spec}
 
 theorem passed {α β : Type} {x : Err α} {f : α → Err β} {y}
     (q : (x >>= f) = .ok y) : ∃ r, x = .ok r ∧ f r = .ok y := by
@@ -42,9 +42,9 @@ def comparedWorld (w : World) := {w with defs := running w}
 def withBodies (w : World) (v : View) :=
   {v with bodies := fun k => (bodiesOf (comparedWorld w))[k]?.bind (·.get)}
 
-private theorem declarationEnter {entries} {ds : List (String × Expr)} {f : FnInfo} {says d : FnDecl} {v own : View} {c y} {b whole}
-    (body : d.body = some b) (df : ds.lookup f.key = some whole)
-    (q : declaration hs entries (Index.lookup ds) f says d own v c = .ok y) :
+private theorem declarationEnter {f : FnInfo} {says d : FnDecl} {v own : View} {c y} {b whole}
+    (body : d.body = some b) (df : v.w.defs.lookup f.key = some whole)
+    (q : declaration hs f says d own v c = .ok y) :
     ∃ u, enter hs d.pos d.name own b (d.params.map Param.name) f.ty
       (if (own.bodies f.key).isSome then .global f.key else whole) [] v c = .ok u := by
   unfold declaration at q
@@ -56,11 +56,12 @@ private theorem declarationEnter {entries} {ds : List (String × Expr)} {f : FnI
     obtain ⟨_,_,_,q⟩ := runBind.mp q
     obtain ⟨_,_,_,q⟩ := runBind.mp q
     rw [body] at q
-    rw [Index.lookup_eq,df] at q
+    have q := readAt q
+    rw [df] at q
     exact ⟨_,q⟩
 
 set_option maxHeartbeats 1600000 in
-theorem compareEnterAt {m : Module} {d : FnDecl} {k e f b whole}
+theorem compareEnterAt {m : Spec} {d : FnDecl} {k e f b whole}
     {what : Reading} (q : compareWith hs ms w none what = .ok ())
     (allowed : what.of.any (!·.contains m.name) = false) (skip : what.done.contains k = false)
     (mod : m ∈ ms) (item : .fn d ∈ m.items) (entry : (k,e) ∈ w.fns)
@@ -88,12 +89,9 @@ theorem compareEnterAt {m : Module} {d : FnDecl} {k e f b whole}
   · rename_i h; rw [allowed] at h; contradiction
   clear q outer run items
   obtain ⟨_,fs,_⟩ := passed r
-  rw [Index.instances_eq] at fs
-  have selected : (k,e) ∈ w.fns.filter (fun x => Index.matchesKey x.1 (m.name ++ "." ++ (Item.fn d).name)) :=
-    List.mem_filter.mpr ⟨entry,matchesKey⟩
   obtain ⟨_,_,r⟩ := visited (by
     intro a _
-    repeat' first | exact nextStep _ | refine advance fun _ => ?_ | split) selected fs
+    repeat' first | exact nextStep _ | refine advance fun _ => ?_ | split) entry fs
   clear fs
   dsimp only at r
   rw [st] at r
@@ -102,12 +100,12 @@ theorem compareEnterAt {m : Module} {d : FnDecl} {k e f b whole}
   obtain ⟨_,go,_⟩ := passed r
   split at go
   · rename_i y ok
-    split at ok <;> obtain ⟨u,run⟩ := declarationEnter (ds := running w) body (whole := whole) df ok
+    split at ok <;> obtain ⟨u,run⟩ := declarationEnter body (whole := whole) df ok
     all_goals
       refine ⟨_,u,?_,?_,?_,run⟩ <;> rfl
   all_goals cases go
 
-theorem compareEnter {m : Module} {d : FnDecl} {k e f b whole}
+theorem compareEnter {m : Spec} {d : FnDecl} {k e f b whole}
     (q : compareWith hs ms w = .ok ())
     (mod : m ∈ ms) (item : .fn d ∈ m.items) (entry : (k,e) ∈ w.fns)
     (st : e.state = .done f) (key : f.key = k)
@@ -119,20 +117,20 @@ theorem compareEnter {m : Module} {d : FnDecl} {k e f b whole}
         (if (own.bodies f.key).isSome then .global f.key else whole) [] v (startOf w) = .ok u := by
   exact compareEnterAt q rfl (by simp) mod item entry st key matchesKey body df
 
-open _root_.Param (Sig)
-open OneContext.Moves (Ev)
+open _root_.Yuta.Typing (Sig)
+open Yuta.Admission.Moves (Ev)
 
-def actualView (ms : List Module) (w : World) (m : Module) (tps : List (String × TRef))
+def actualView (ms : List Spec) (w : World) (m : Spec) (tps : List (String × TRef))
     (law : Bool) (owner : String) :=
   withBodies w (viewOf ms (comparedWorld w) m tps law owner)
 
-def actualViews (ms : List Module) (w : World) (θ : SigMap) : Views₀ :=
+def actualViews (ms : List Spec) (w : World) (θ : SigMap) : Views₀ :=
   fun η c home v => η = θ ∧ c = startOf w ∧
     ∃ m ∈ ms, m.name = home ∧ ∃ ts law owner, v = actualView ms w m ts law owner
 
 /-- No hypothesis about comparisons, hints or evaluation results. The
 remaining obligations are on the placement and static name resolution. -/
-structure Prepared (s : Sig) (M : Marks) (ms src : List Module) (w : World) (θ : SigMap) : Prop where
+structure Prepared (s : Sig) (M : Marks) (ms src : List Spec) (w : World) (θ : SigMap) : Prop where
   ground : Here s M Plain θ (actualView ms w default [] false "") (startOf w)
   names : ∀ x ∈ fnNames ms, (x == "refl") = false ∧ isUpper x = false
   keys : ∀ k e f, (k,e) ∈ w.fns → e.state = .done f → f.key = k
@@ -144,7 +142,7 @@ structure Prepared (s : Sig) (M : Marks) (ms src : List Module) (w : World) (θ 
       (f.key == m.name ++ "." ++ (Item.fn d).name || f.key.startsWith (m.name ++ "." ++ (Item.fn d).name ++ "[")) = true ∧
       ∃ whole, (running w).lookup f.key = some whole
 
-variable {s : Sig} {M : Marks} {θ : SigMap} {src : List Module}
+variable {s : Sig} {M : Marks} {θ : SigMap} {src : List Spec}
 
 theorem Here.emptyView {v u : View} {c} (h : Here s M Plain θ v c)
     (world : u.w = v.w) (bs : u.bodies = v.bodies) (vars : u.vars = []) : Here s M Plain θ u c := by

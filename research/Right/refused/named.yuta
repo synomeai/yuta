@@ -1,0 +1,13 @@
+Library M {
+  data N { Z; S(N); }
+  fn at0(f: N -> N): N { f(Z) }
+  fn inner(k: N, y: N): N { match y { Z => k; S(j) => j; } }
+  fn test: N {
+    at0(fn(x) { match x {
+      Z => Z;
+      S(k) => match at0(fn(y) { inner(k, y) }) {
+        Z => Z; S(i) => i;
+      };
+    } })
+  }
+}

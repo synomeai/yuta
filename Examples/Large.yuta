@@ -10,8 +10,8 @@ Spec Large {
 
   // An equation between different constructors gives a value of any type.
   fn some[T](a: List[T]): Bit { match a { Nil => Off; Cons(x, r) => On; } }
-  fn head[T](a: List[T], e: some(a) == On): T;
-  fn first: Nat;
+  fn head[T](a: List[T], e: some(a) == On): T { match a { Nil => match e { }; Cons(x, r) => x; } }
+  fn first: Nat { head(Cons(1, Nil), refl) }
 
   // Functions that call each other may return a type without a known value.
   fn join[T](a: List[T], b: List[T]): List[T] { match a { Nil => b; Cons(x, r) => Cons(x, join(r, b)); } }
@@ -19,22 +19,11 @@ Spec Large {
   fn mirrors[T](ts: List[Rose[T]]): List[Rose[T]] {
     match ts { Nil => Nil; Cons(t, r) => join(mirrors(r), Cons(mirror(t), Nil)); }
   }
-  fn turned: Rose[Nat];
-  law swapped[T](a: Rose[T], b: Rose[T]): mirrors(Cons(a, Cons(b, Nil))) == Cons(mirror(b), Cons(mirror(a), Nil));
+  fn turned: Rose[Nat] { mirror(Node(0, Cons(Node(1, Nil), Cons(Node(0, Nil), Nil)))) }
+  law swapped[T](a: Rose[T], b: Rose[T]): mirrors(Cons(a, Cons(b, Nil))) == Cons(mirror(b), Cons(mirror(a), Nil)) { refl }
 
   // Resources held by a branch that cannot happen are accounted for.
-  fn open(t: Trees[Ticket], c: Ticket): (Trees[Ticket], Ticket);
-}
-
-Impl LargeOps : Large {
-  fn head[T](a: List[T], e: some(a) == On): T { match a { Nil => match e { }; Cons(x, r) => x; } }
-  fn first: Nat { head(Cons(1, Nil), refl) }
-  fn turned: Rose[Nat] { mirror(Node(0, Cons(Node(1, Nil), Cons(Node(0, Nil), Nil)))) }
   fn open(t: Trees[Ticket], c: Ticket): (Trees[Ticket], Ticket) {
     match t { End => (End, c); And(x, r) => (And(x, r), c); }
   }
-}
-
-Proof LargeLaws : Large(LargeOps) {
-  law swapped[T](a: Rose[T], b: Rose[T]): mirrors(Cons(a, Cons(b, Nil))) == Cons(mirror(b), Cons(mirror(a), Nil)) { refl }
 }

@@ -1,6 +1,4 @@
-Spec Base {
-  data Nat { 0; S(Nat) = 1; }
-}
+Spec Base { data Nat { 0; S(Nat) = 1; } }
 Spec P {
   use Base;
   data State;
@@ -10,11 +8,4 @@ Spec P {
   fn again(ghost s: State, r: Reach(s)): Reach(step(s)) { Next(s, r) }
 }
 Impl H : P { use Base; data State { C(Nat); } fn start { C(0) } fn step(s) { match s { C(n) => C(S(n)); } } }
-Spec Use {
-  use P; fn one: Reach(step(start));
-}
-
-Impl UseOps : Use {
-  use P;
-  fn one: Reach(step(start)) { again(start, Here) }
-}
+Spec Use { use P; fn one: Reach(step(start)) { again(start, Here) } }

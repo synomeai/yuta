@@ -26,8 +26,8 @@ def extract(path,key,rows,raw=False,fused=False,cross=False,deforest=False,unifi
         cmd = ["env",f"LEAN_PATH={build}"+os.pathsep+os.environ.get("LEAN_PATH",""),
                "lake","env","lean"]
         if build == Path(temp):
-            invoke(["lake","build","-q","Yuta.Surface.Runs","Yuta.Surface.Observation","Yuta.Surface.Closed","Yuta.Surface.Parse"])
-            for module in ("Optimize","Inference","SourceRule","Cut","TreeShape","Fusion","Cross","Chain",
+            invoke(["lake","build","-q","Yuta.Surface.Optimize"])
+            for module in ("Inference","SourceRule","Cut","TreeShape","Fusion","Cross","Chain",
                            "Deforest","Branch","Unified","Extract"):
                 invoke([*cmd,"-o",build/(module+".olean"),HERE/(module+".lean")])
         driver = Path(temp)/"Driver.lean"

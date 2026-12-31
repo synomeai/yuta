@@ -13,16 +13,7 @@ Spec Handler {
   }
   fn busy(t: Ticket): Reply { Refused(t) }
   fn open(t: Ticket): Reply { match t { Ticket(p) => Accepted; } }
-  law kept(t: Ticket): retry(t, busy) == Left(t);
-  law sent(once t: Ticket): retry(t, open) == Done;
-  fn try_(t: Ticket): End;
-}
-
-Impl HandlerOps : Handler {
-  fn try_(t: Ticket): End { retry(t, busy) }
-}
-
-Proof HandlerLaws : Handler(HandlerOps) {
   law kept(t: Ticket): retry(t, busy) == Left(t) { refl }
   law sent(once t: Ticket): retry(t, open) == Done { match t { Ticket(p) => refl; } }
+  fn try_(t: Ticket): End { retry(t, busy) }
 }

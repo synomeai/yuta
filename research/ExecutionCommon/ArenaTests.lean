@@ -1,7 +1,7 @@
 import Pop
 import GenerateTests
 namespace Arena.Tests
-open UK2 Yuta.Memory Generate Generate.Tests
+open Yuta.Term Yuta.Memory Generate Generate.Tests
 
 def sample (m : YutaUsage.Mode) (body : Expr) (ty := bit) : Option Program := do
   let k ← bitD

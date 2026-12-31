@@ -3,7 +3,7 @@ import Yuta.Surface.Types
 /-! One step of index refinement. The two sides must be in the same scope
 before using a binding. A comparison of heads alone needs no such assumption. -/
 namespace Surface
-open UK2 UK2.Expr
+open Yuta.Term Yuta.Term.Expr
 
 inductive IndexStep where
   | bind (i : Nat) (value : Expr)
@@ -105,7 +105,7 @@ theorem indexStep_bind {x y i t} (h : indexStep x y = .bind i t) :
     · rename_i ok
       cases h
       rw [show replace _ _ 0 _ = _ from eq_of_beq (Bool.and_eq_true_iff.mp ok).1]
-      simp [replace,sameHead,UK3.lift_zero]
+      simp [replace,sameHead,Yuta.Metatheory.lift_zero]
     · contradiction
   · contradiction
 

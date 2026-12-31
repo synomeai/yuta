@@ -3,7 +3,7 @@ import Yuta.Surface.WindowRows
 /-! Replay deletion in source. Split on observations, and use only facts
 proved for earlier deletions. -/
 namespace Surface.Window
-open UK2
+open Yuta.Term
 private abbrev Facts := List (String × Expr)
 private abbrev Questions := List (String × Column)
 private abbrev Leaf := String × List String

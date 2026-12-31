@@ -104,8 +104,6 @@ Spec M {
   data N { Z; S(N); }
   data V(n:N) { E:V(Z); C(index n:N,N,V(n)):V(S(n)); }
   fn f(index n:N,v:V(S(S(n)))):V(S(n)) { match v { C(i,x,r) => r; } }
-}
-Proof ByM : M {
   law whole(index n:N,v:V(S(S(n)))):f(n,v)==f(n,v) {
     match v { C(i,x,C(j,y,r)) => refl; }
   }

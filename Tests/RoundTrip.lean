@@ -1,21 +1,21 @@
 import Yuta.Surface.Print
 
 /-! **What is written out is read back as the same program**: `parse` after
-`Module.text` gives the modules that were written, apart from where things
-stand. This holds for every tree that the parser can give (`Module.plain` below
+`Spec.text` gives the modules that were written, apart from where things
+stand. This holds for every tree that the parser can give (`Spec.plain` below
 makes them at random, and the examples are the others). -/
 namespace Tests.RoundTrip
 open Surface
 open YutaUsage (Mode)
 
-def same (ms ns : List Module) : Bool := ms.length == ns.length && (ms.zip ns).all fun (m,n) => m.same n
+def same (ms ns : List Spec) : Bool := ms.length == ns.length && (ms.zip ns).all fun (m,n) => m.same n
 
 /-- What is wrong with the text of `ms`, if anything is. -/
-def wrong (ms : List Module) : Option String :=
-  let text := "\n".intercalate (ms.map Module.text)
+def wrong (ms : List Spec) : Option String :=
+  let text := "\n".intercalate (ms.map Spec.text)
   match reparse "text" text with
   | .error e => some s!"{e}\n{text}"
-  | .ok ns => if same ms ns then none else some s!"read as\n{"\n".intercalate (ns.map Module.text)}\nfor\n{text}"
+  | .ok ns => if same ms ns then none else some s!"read as\n{"\n".intercalate (ns.map Spec.text)}\nfor\n{text}"
 
 /-! Trees at random. They keep to what the parser gives: a variable starts with
 a small letter, a pair ends in a part without a name, only a name can be
@@ -66,7 +66,7 @@ def filled (ps : G (List Param)) : G (List Param) := do
 mutual
 partial def tree (n : Nat) : G Syn := do
   if n == 0 then match ← pick 5 with
-    | 0 => return .hole {} (← one ["","x","a","c'"])
+    | 0 => return .hole {} (← one ["","x","A","7","match"])
     | 1 | 2 => return .name {} (← one smalls) []
     | _ => return .name {} (← one bigs) []
   else
@@ -85,11 +85,7 @@ partial def tree (n : Nat) : G Syn := do
       let (p,_) ← pattern (own.drop 1) 2
       return (p,← sub)
     return .cases {} (← sub) (← one ["","a"]) arms
-  | 10 =>
-    let p := (← pattern own 2).1
-    -- Only one name, or none, can say how it is used.
-    let u ← if p matches .var .. | .wild _ then usage else pure none
-    return .bind {} u p (← maybe sub) (← sub) (← sub)
+  | 10 => return .bind {} (← usage) (← pattern own 2).1 (← maybe sub) (← sub) (← sub)
   | _ => return .rewrite {} ((← pick 2) == 0) (← sub) (← sub)
 
 /-- Parameters that all have a type. -/
@@ -110,21 +106,18 @@ def item (n : Nat) : G Item := do
       let c ← one ["A","S","0","7"]
       let adds ← maybe (pick 9)
       return ({pos := {}, name := c, fields := ← types 3 n, result := ← maybe (tree n), adds := if isNumeral c then none else adds} : Ctor))
-    return .data {pos := {}, name := ← one ["A","Pair"], info := (← pick 2) == 0, tparams := ts, indices := (← params n).map fun (.mk p _ x t) => .mk p none x t, ctors := ctors}
+    return .data {pos := {}, name := ← one ["A","Pair"], info := (← pick 2) == 0, tparams := ts, indices := ← params n, ctors := ctors}
   | _ =>
     let (out,body) := (← maybe (tree n),← maybe (tree n))
     return .fn {pos := {}, name := ← one ["f","g'"], law := (← pick 2) == 0, tparams := ts, params := ← params n, out, body}
 
-def module (n : Nat) : G Module := do
-  let role ← one [Role.spec,.impl,.proof]
-  let filled ← one ["S","S@2"]
-  let for_ ← maybe (one ["I","J"])
-  let of := if role == .impl || role == .proof then some filled else none
-  let via := if role == .proof then for_ else none
-  let adoption ← if role == .spec then
-      one [none, some (⟨{},"I",none⟩ : Adoption), some ⟨{},"I@2",some "P"⟩, some ⟨{},"I",some "?order"⟩]
+def module (n : Nat) : G Spec := do
+  let of ← maybe (one ["S","S@2"])
+  let via ← if of.isSome then maybe (one ["I","J"]) else pure none
+  let adoption ← if of.isNone then
+      one [none, some (⟨{},"I",[]⟩ : Adoption), some ⟨{},"I@2",["P"]⟩, some ⟨{},"I",["P","?order"]⟩]
     else pure none
-  return {pos := {}, role, name := ← one ["M","N@2"], of, via, items := ← few 3 (item n), adoption}
+  return {pos := {}, name := ← one ["M","N@2"], of, via, items := ← few 3 (item n), adoption}
 
 end Tests.RoundTrip
 

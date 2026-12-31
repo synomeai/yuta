@@ -1,0 +1,8 @@
+Library M {
+  data N { Z; S(N); }
+  fn test(f: N -> N, a: N, e: f(a) == S(f(f(Z)))): N {
+    match e { refl => match a { Z => Z; S(k) => Z; }; }
+  }
+  fn flip(n: N): N { match n { Z => S(Z); S(k) => Z; } }
+  fn run(): N { test(flip, Z, refl) }
+}

@@ -1,11 +1,11 @@
-import Optimize
+import Yuta.Surface.Optimize
 
 /-! Source-level calculation. The kernel already has one head operation for
 beta, pair and recursive iota. Its contextual closure suffices for finite
 unfolding. To remove an unbounded intermediate, prove a law for one row
 and use induction on the children requested by the *resulting* fold. -/
 namespace AutoRegion.SourceRule
-open UK2 UK3
+open Yuta.Term Yuta.Metatheory
 
 -- Includes compositions of eliminators and application at either side.
 def Context (K : Expr → Expr) := ∀ {x y}, Par x y → Par (K x) (K y)
@@ -17,7 +17,7 @@ theorem Context.arg (f) : Context (.app f ·) := fun h => .app (.same _) h
 theorem Context.split (m b) : Context (.split · m b) := fun h => .split h (.same _) (.same _)
 theorem Context.elim (key p m bs) : Context (.elim key p m bs ·) :=
   fun h => .elim (.same _) (.same _) h
-theorem Context.inst (xs) : Context (UK2.subst xs) := by
+theorem Context.inst (xs) : Context (Yuta.Term.subst xs) := by
   rw [← runPlug]
   exact fun h => h.sub (fun _ => .same _)
 
@@ -26,30 +26,30 @@ theorem calculate {K t u} (ctx : Context K) (eq : step t = some u) : Par (K t) (
 
 -- Type the entire surrounding expression, not just the redex. In particular,
 -- its dependent result type need not be constant in the scrutinee.
-theorem contract {d g t u T K} (sig : Param.Tidy d)
-    (typed : Param.Types d g (K t) T) (ctx : Context K) (eq : step t = some u) :
-    Par (K t) (K u) ∧ Param.Types d g (K u) T :=
-  ⟨calculate ctx eq,Param.parallelType sig typed (calculate ctx eq)⟩
+theorem contract {d g t u T K} (sig : Yuta.Typing.Tidy d)
+    (typed : Yuta.Typing.Types d g (K t) T) (ctx : Context K) (eq : step t = some u) :
+    Par (K t) (K u) ∧ Yuta.Typing.Types d g (K u) T :=
+  ⟨calculate ctx eq,Yuta.Typing.parallelType sig typed (calculate ctx eq)⟩
 
 -- Beta and pair use exactly the same theorem (both steps are definitional).
-example {d g k b a t x T K} (sig : Param.Tidy d)
-    (typed : Param.Types d g (K (.app (.lam k b a t) x)) T) (ctx : Context K) :
-    Param.Types d g (K (UK2.subst [x] t)) T := (contract sig typed ctx rfl).2
+example {d g k b a t x T K} (sig : Yuta.Typing.Tidy d)
+    (typed : Yuta.Typing.Types d g (K (.app (.lam k b a t) x)) T) (ctx : Context K) :
+    Yuta.Typing.Types d g (K (Yuta.Term.subst [x] t)) T := (contract sig typed ctx rfl).2
 
-example {d g s x y m b T K} (sig : Param.Tidy d)
-    (typed : Param.Types d g (K (.split (.pack s x y) m b)) T) (ctx : Context K) :
-    Param.Types d g (K (UK2.subst [y,x] b)) T := (contract sig typed ctx rfl).2
+example {d g s x y m b T K} (sig : Yuta.Typing.Tidy d)
+    (typed : Yuta.Typing.Types d g (K (.split (.pack s x y) m b)) T) (ctx : Context K) :
+    Yuta.Typing.Types d g (K (Yuta.Term.subst [y,x] b)) T := (contract sig typed ctx rfl).2
 
--- The same expansion as UK3.inputs, with a postcomposition on child results.
+-- The same expansion as Yuta.Metatheory.inputs, with a postcomposition on child results.
 -- When the child operation is just the original eliminator this is definitionally inputs.
 def arguments (child : Expr → Expr) (fields : List (Expr × Bool)) :=
   fields.flatMap fun (x,r) => if r then [x,child x] else [x]
 
-theorem row {d g key p m bs j xs a bits T K} (sig : Param.Tidy d)
-    (typed : Param.Types d g (K (.elim key p m bs (.intro key j xs))) T)
+theorem row {d g key p m bs j xs a bits T K} (sig : Yuta.Typing.Tidy d)
+    (typed : Yuta.Typing.Types d g (K (.elim key p m bs (.intro key j xs))) T)
     (ctx : Context K) (arm : bs[j]? = some a) (route : p[j]? = some bits)
     (width : bits.length = xs.length) :
-    Param.Types d g (K (apps a (arguments (.elim key p m bs ·) (xs.zip bits)))) T :=
+    Yuta.Typing.Types d g (K (apps a (arguments (.elim key p m bs ·) (xs.zip bits)))) T :=
   (contract sig typed ctx (dispatch arm route width)).2
 
 theorem applications {f g : Expr → Expr} {fields : List (Expr × Bool)}
@@ -92,7 +92,7 @@ theorem fusion {K key p m bs q n cs t} (ctx : Context K)
 
 theorem answers {s t a b i j} (same : Join s t)
     (h : computeAt i s = .ok a) (k : computeAt j t = .ok b) : a = b :=
-  Join.unique ((Compute.star h).join.symm.trans (same.trans (Compute.star k).join))
+  Compute.unique ((Compute.star h).join.symm.trans (same.trans (Compute.star k).join))
     (Compute.correct h).2 (Compute.correct k).2
 
 #print axioms contract
@@ -113,8 +113,8 @@ def branches (k : String) (flip : Bool) := [Expr.intro k 0 [],arm k flip]
 def fold (k : String) (flip : Bool) :=
   Expr.elim k routes (.lam .many .index (.fam k []) (.fam k [])) (branches k flip)
 
-theorem applyOne (s : UK3.Sub) (k : String) (t x : Expr) (xs : List Expr) :
-    Par (apps (run s (bind k t)) (x::xs)) (apps (run (Compute.push s x) t) xs) := by
+theorem applyOne (s : Yuta.Metatheory.Sub) (k : String) (t x : Expr) (xs : List Expr) :
+    Par (apps (run s (bind k t)) (x::xs)) (apps (run (Yuta.Metatheory.Sub.put s x) t) xs) := by
   rw [bind,runLam,← Compute.beta]
   exact Red.beta.par.spine (.same xs)
 
@@ -123,7 +123,7 @@ theorem applyArm (k : String) (flip : Bool) (x a y b : Expr) :
   have eq : run (plug []) (arm k flip) = arm k flip := by rw [runPlug,runEmpty]; rfl
   rw [← eq,arm]
   refine .cons (applyOne ..) (.cons (applyOne ..) (.cons (applyOne ..) (.cons (applyOne ..) ?_)))
-  cases flip <;> simp [fork,Compute.push] <;> exact .refl
+  cases flip <;> simp [fork,Yuta.Metatheory.Sub.put] <;> exact .refl
 
 theorem mirror (k : String) : Commutes (fold k true) k routes
     (.lam .many .index (.fam k []) (.fam k [])) (branches k true) routes (branches k false) := by
@@ -186,9 +186,9 @@ theorem cancel {k t} (h : Tree k routes t) : Join (fold k true (fold k true t)) 
 theorem openCounterexample (k : String) :
     ¬ Join (fold k true (fold k true (.var 0))) (.var 0) := by
   intro h
-  have bad := Join.unique (allowGlobals := true) h
-    (by simp [normal,fold,branches,arm,bind,fork,step])
-    (by simp [normal])
+  have bad := Compute.unique h
+    (by simp [Compute.settled,fold,branches,arm,bind,fork,step])
+    (by simp [Compute.settled])
   contradiction
 
 #print axioms openCounterexample

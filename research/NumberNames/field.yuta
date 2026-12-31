@@ -1,0 +1,5 @@
+Library A {
+  data N { 0; 1(N); }
+  fn f: N { A.1 }
+  law value: f == 1(0) { refl }
+}

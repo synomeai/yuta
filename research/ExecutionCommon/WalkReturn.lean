@@ -471,4 +471,3 @@ theorem freshCorrect {d : Surface.Kernel} {ty body result x : Expr} {q : Plan}
 #print axioms certified
 #print axioms freshCorrect
 end WalkEmit.Return
-

@@ -1,5 +1,5 @@
-import LinkedOwnership
-import PrivateReach
+import research.MemoryReuse.LinkedOwnership
+import research.MemoryReuse.PrivateReach
 namespace Yuta.Memory.Transfer
 open Model Fundamental
 open YutaUsage (Mode)
@@ -199,7 +199,7 @@ theorem partition {share s a} (pol : Policy share s) (acc : Ledger a (heapOf s) 
 
 /-- No call site, argument evidence, runtime ledger or initial ownership
     certificate is supplied by the user. The same type map covers all steps. -/
-def Safe (sig : Param.Sig) (t : UK2.Expr) (p : Program) :=
+def Safe (sig : _root_.Yuta.Typing.Sig) (t : Yuta.Term.Expr) (p : Program) :=
   Guarantees sig t p ∧
   ∃ names ty, Origin sig t p names ty ∧
     (∀ n, Policy (shareAt sig ty) (run n (init p))) ∧
@@ -225,7 +225,7 @@ theorem automatically {sig t p} (g : Guarantees sig t p) : Safe sig t p := by
   rw [eq] at ok pre
   exact boundary ok pre post
 
-open UK2 OneContext
+open Yuta.Term Yuta.Admission
 open Surface (Kernel)
 
 def AllCalls (d : Kernel) (t : Expr) :=
@@ -240,7 +240,7 @@ theorem accepted {d : Kernel} {t A : Expr}
 theorem linked {d p out : Kernel} {fills rename act}
     (made : d.link p fills rename act = some out) (whole : Whole out.module.items) :
     ∃ r, Link.Route d p out fills r ∧ ∀ t A, p.accepts t A = true →
-      AllCalls out (UK3.run r.sub (p.entry t)) := by
+      AllCalls out (Yuta.Metatheory.run r.sub (p.entry t)) := by
   obtain ⟨r,path,all⟩ := Link.linked made whole
   exact ⟨r,path,fun t A ok => AllResults.map (all t A ok) fun _ closed => automatically closed.1⟩
 

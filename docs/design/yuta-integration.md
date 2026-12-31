@@ -12,7 +12,7 @@
 | 採用順6 実行の結果の存在 | 今の核が受理した項について証明した([1つの文脈](../kernel/one-context.md)、`Surface.Kernel.runs`) |
 | 採用順7 旧入口の縮小 | 以前の構文を消した([外したコマンド](../history/removed-commands.md)) |
 
-採用順5(`allAtOnce` と通常のリンクの差)と、検査した解を基準や原文と結びつける型は、まだない。小実験の「変換前」の結果は、宣言の形が変わったので今は Laws も拒否になる。今の値は [SurfaceAuditProbe](../../research/CheckerSurfaceAudit.lean) にある。
+採用順5(`allAtOnce` と通常のリンクの差)と、検査した解を基準や原文と結びつける型は、まだない。小実験の「変換前」の結果は、宣言の形が変わったので今は Laws も拒否になる。今の値は [SurfaceAuditProbe](../../research/tests/SurfaceAuditProbe.lean) にある。
 
 ## 何をもって一言語とするか
 
@@ -30,18 +30,18 @@
 | 既存の実体 | 活かす事実 | 接続が必要な箇所 |
 |---|---|---|
 | [Surface](../../Yuta/Surface/Main.lean) | Spec、Impl、Proof、Library で式を共有。補完・比較・交換も入口にある | 通常の build、交換時の allAtOnce、開いた試行の保証範囲を区別する |
-| [UK2](../../Yuta/Kernel/UK2/Syntax.lean) と [UK3](../../Yuta/Kernel/UK3/Judgment.lean) | 同じ Expr の上に型付けと簡約の理論がある | 固定上限付きの検査を公開された正しさの基準から外す |
+| [UK2](../../Yuta/Kernel/Syntax.lean) と [UK3](../../Yuta/Kernel/Judgment.lean) | 同じ Expr の上に型付けと簡約の理論がある | 固定上限付きの検査を公開された正しさの基準から外す |
 | [M1-N5](../kernel/m1-audit.md) | 閉環境の Built、要求の RequestOK、判定の必要十分性、証明付きの接頭部分 | 開いた宣言、複数要求の総予算、原文の照合、実行には別の接続が必要 |
-| [M1 の受け取り側](../../research/CheckerTotalReceiver.lean) | 利用側が要求列を固定し、候補は項だけを渡す | [Gates](../../research/CheckerTotalBoundary.lean) は infer・same・form に依存。L1 の定義にはそのまま置けない |
+| [M1 の受け取り側](../../research/RequirementReceiver.lean) | 利用側が要求列を固定し、候補は項だけを渡す | [Gates](../../research/AdmissionBoundary.lean) は infer・same・form に依存。L1 の定義にはそのまま置けない |
 | [UK-H15](../kernel/uk-hole-order.md)、[K4](../kernel/m1-wires.md) | 置換の合成、独立した穴の順序、資源の合成条件 | 宣言表の変更、保留等式、再帰、線形資源があると自由な合成はできない |
 | [UK-H16](../kernel/uk-observation.md)、[K8](../kernel/m1-boundaries.md) | 観測を指定したシミュレーション・交換 | 全利用側について自動的に決められるわけではない |
-| [Surface.Machine.agrees](../../Yuta/Surface/Runs.lean) | 同じ環境・項で両者の観測が成功したときの一致 | 成功の存在、実際に同じ対象を渡したこと、原文との対応が残る |
+| [Surface.Machine.agrees](../../Yuta/Kernel/Runs.lean) | 同じ環境・項で両者の観測が成功したときの一致 | 成功の存在、実際に同じ対象を渡したこと、原文との対応が残る |
 
 README の旧機能一覧には時差がある。現行の [UK-H22](../one-search.md) と Main には `fill`、`compare`、`exchange` がある。以前の探索範囲、編集決定の取消し、詳細な差分出力まで同じとは限らない。移行はコマンド数より、保存する判断ごとに追う。
 
 ## 小実験で分かった境界
 
-[再現用プログラム](../../research/CheckerSurfaceAudit.lean) は Surface の通常経路で組み立て、未解決の作業がなければ Reread を行い、変換前と World.audited の後の両方を N5 に渡す。
+[再現用プログラム](../../research/tests/SurfaceAuditProbe.lean) は Surface の通常経路で組み立て、未解決の作業がなければ Reread を行い、変換前と World.audited の後の両方を N5 に渡す。
 
 | Examples の入力 | 状態 | 変換前の N5 | 変換後の N5 |
 |---|---|---|---|
@@ -74,9 +74,9 @@ L1 の閉じた単一要求の正本は既存の次の式にする。
 Built d ∧ RequestOK d q t
 ```
 
-[accepts_iff](../../research/CheckerTotalAudit.lean) がこの式を判定する。Built.valid から ValidEnv が得られる。ValidEnv は有用な弱い補題用の条件であり、[validityGap](../../research/CheckerTotalAuditTests.lean) により逆は成立しない。従来の Admits だけでは環境全体にある未使用の不正な共有を取り逃す。公開名を変えるなら弱い方に用途が分かる名前を与え、互換層で既存の定理を残す。Surface.Built は未完了でも作れる組み立て結果なので、例えば Assembly に改名する。
+[accepts_iff](../../research/EnvironmentAudit.lean) がこの式を判定する。Built.valid から ValidEnv が得られる。ValidEnv は有用な弱い補題用の条件であり、[validityGap](../../research/AuditTests.lean) により逆は成立しない。従来の Admits だけでは環境全体にある未使用の不正な共有を取り逃す。公開名を変えるなら弱い方に用途が分かる名前を与え、互換層で既存の定理を残す。Surface.Built は未完了でも作れる組み立て結果なので、例えば Assembly に改名する。
 
-意味上の依存と import の依存は別に検査する。最初は [LayerTests](../../research/CheckerTotalLayerTests.lean) で閉じた判断から補助定義・構築子をたどる。次に UK2.Check に同居する表引き、分岐レイアウト、使用量計算を下層へ抽出する。ファイルを移す前に各定義の同一性・互換定理を確保する。中間段階で第二の Expr を増やさない。
+意味上の依存と import の依存は別に検査する。最初は [AdmissionLayerTests](../../research/AdmissionLayerTests.lean) で閉じた判断から補助定義・構築子をたどる。次に Yuta.Term.Check に同居する表引き、分岐レイアウト、使用量計算を下層へ抽出する。ファイルを移す前に各定義の同一性・互換定理を確保する。中間段階で第二の Expr を増やさない。
 
 ## 開いたプログラムを第一級にする
 
@@ -125,7 +125,7 @@ BatchOK(d, Γ, As, ts)
       ∧ InBudget(resources(d, Γ), sum(us))
 ```
 
-i は範囲内の添字。sum は UK3.zero と plus を使う。先に単要素の場合と accepts_iff の同値を証明する。次に各項の実測使用量を集約する判定器との iff を示す。選択分岐では既存の charge、再利用される関数では捕捉条件、依存する後続要求では先行項の代入を別途扱う。大域定義では使わなかった線形大域まで消費させない。単一要求、同時出力、大域定義の三つには異なる閉じ方がある。
+i は範囲内の添字。sum は Yuta.Metatheory.zero と plus を使う。先に単要素の場合と accepts_iff の同値を証明する。次に各項の実測使用量を集約する判定器との iff を示す。選択分岐では既存の charge、再利用される関数では捕捉条件、依存する後続要求では先行項の代入を別途扱う。大域定義では使わなかった線形大域まで消費させない。単一要求、同時出力、大域定義の三つには異なる閉じ方がある。
 
 ## ひとつの例で統合を判定する
 
@@ -166,7 +166,7 @@ i は範囲内の添字。sum は UK3.zero と plus を使う。先に単要素�
 
 ```sh
 lake build Yuta.Surface.Versions Yuta.Kernel.M1.Audit yuta
-lake env lean --run research/CheckerSurfaceAudit.lean
+lake env lean --run research/tests/SurfaceAuditProbe.lean
 d=Examples/Queue
 .lake/build/bin/yuta exchange "$d/Spec.yuta" "$d/Chain.yuta" -- \
   "$d/Spec.yuta" "$d/Tagged.yuta" -- "$d/Move.yuta" -- live A B C

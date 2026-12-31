@@ -6,7 +6,7 @@
 
 ## 1　情報消去と復元
 
-[ExchangeInformation.lean](../../research/ExchangeInformation.lean) の `Keeps send see` は、許される入力の集合 X について次の条件をいう。
+[Information.lean](../../research/Information.lean) の `Keeps send see` は、許される入力の集合 X について次の条件をいう。
 
 $$
 \forall x,y\in X,\quad send(x)=send(y)\Rightarrow see(x)=see(y).
@@ -18,7 +18,7 @@ $$
 
 ## 2　名前・束縛・文脈
 
-[Names.lean](../../Yuta/Surface/Names.lean)、[AfterNames.lean](../../Yuta/Surface/AfterNames.lean)、[MeaningSurfaceResults.lean](../../research/MeaningSurfaceResults.lean) を参照。
+[Names.lean](../../Yuta/Surface/Names.lean)、[AfterNames.lean](../../Yuta/Surface/AfterNames.lean)、[SurfaceResults.lean](../../research/tests/SurfaceResults.lean) を参照。
 
 | 仮説 | 判定と根拠 |
 |---|---|
@@ -37,7 +37,7 @@ $$
 |---|---|
 | S2a　推論と検査 | **証明**。`infer_check`。核で既に型 A を持つ項が B を持つことと、A と B が共通の簡約先を持つことは同値。未注釈の原文から必ず A が求まるという主張は含まない。 |
 | S2b　型引数と穴 | **実装・証明**。`gathered` と `missing`。部分割当から宣言順に全引数を取り出せるのは未解決部分が空のときに限る。関数と構成子から仮の型による穴埋めを除去。 |
-| S2c　期待型を要求として扱う | **証明**。`infer_request`。1つの文脈の規則 `OneContext.TermOK` について、変換可能性に加えて使用許可と予算の条件が残る。 |
+| S2c　期待型を要求として扱う | **証明**。`infer_request`。1つの文脈の規則 `Yuta.Admission.TermOK` について、変換可能性に加えて使用許可と予算の条件が残る。 |
 | S2d　暗黙引数 | **実装・一部**。省略された型引数は二経路とも `gather` を使う。任意の項や証明を補う探索には候補生成も必要。 |
 | S2e　順序・再試行 | **条件付き証明・反例**。`permuted` で固定済みの割当の充足可能性は順序に依存しない。`proposed` は T に N と M を順に与えると先の型を選ぶ。提案時の `fit` の試行と最終検査は残す。 |
 | S2f　推論不能と不正 | **試験**。Nil の要素型が未決定の場合と N に T を混ぜた場合は異なる診断になる。探索の失敗から不可能性は導かない。内部の試行では失敗理由が失われる場合がある。 |
@@ -101,9 +101,11 @@ $$
 
 ### 意味保存
 
-`yuta run` は入力の検査後、すべての宣言に本体があれば実行機械の観測結果を表示に使う。[Witness.lean](../../Yuta/Surface/Witness.lean) の `Kernel.view_safe` は、実際の深さ上限で得た観測木が、核の正規形の投影と一致することを `Kernel.runs` から導く。表示文字列への変換は証明の対象外。[World.readView](../../Yuta/Surface/Link.lean) は検査済みの戻り型と構築子の各フィールドの型をたどる。同じ族の複数の実例は型にある名前で区別し、対の消去位置は型の使用モードで決める。添字の値は計算しない。型と観測木が対応しない場合は不一致を報告する。
+[評価と正規化の実装](../kernel/evaluators.md)の `Kernel.runView_safe` は、宣言の本体がすべて揃っている場合と未定義の宣言が残る場合の両方について、返された観測木が受理した項の正規形の可視部分であり、その正規形が宣言された型と使用量の予算を守ることを示す。
 
-本体のない宣言が残る場合、`Scope.at_` は定義済みの本体を展開し、未定義の箇所を自由変数として残す。`UK2.compute` で一度だけ正規化し、`payload` で表示用の木を取り出す。大きな値の共有は `Shared.choose_eq` により同じ結果を返す実装が受け持つ。投影できない場合、`Kernel.blocked` は正規形の見える部分を左から調べ、関数か未定義の値かを報告する。`Kernel.compute_safe` は正規化が型と使用予算を保つことを示す。旧経路との表示や診断の一致は回帰テストで確認している。
+`yuta run` は入力の検査後、すべての宣言に本体があれば型付け導出から生成した処理を直接実行する。[Kernel.direct_view](../../Yuta/Surface/NativeRun.lean) により、任意の実行深さと観測深さで従来の短絡実行と同じ観測結果になる。[Witness.lean](../../Yuta/Surface/Witness.lean) の `Kernel.shortView_safe` は、実際の深さ上限で得た観測木が、核の正規形の投影と一致することを `Kernel.execute` と `Kernel.view_of_holds` から導く。表示文字列への変換は証明の対象外。[World.readView](../../Yuta/Surface/Link.lean) は検査済みの戻り型と構築子の各フィールドの型をたどる。同じ族の複数の実例は型にある名前で区別し、対の消去位置は型の使用モードで決める。添字の値は計算しない。型と観測木が対応しない場合は不一致を報告する。
+
+本体のない宣言が残る場合、`Scope.at_` は定義済みの本体を展開し、未定義の箇所を自由変数として残す。`Kernel.normalize` で一度だけ正規化し、`payload` で表示用の木を取り出す。実行時には `Shared.normal_eq` が `Yuta.Term.compute` との一致を保証するキャッシュ付きの実装を使う。投影できない場合、`Kernel.blocked` は正規形の見える部分を左から調べ、関数か未定義の値かを報告する。`Kernel.compute_safe` は正規化が型と使用予算を保つことを示す。旧経路との表示や診断の一致は回帰テストで確認している。
 
 実行機械と核を明示的に比較する経路も残している。[Observation.lean](../../Yuta/Surface/Observation.lean) の `Kernel.observe_iff` は、`Kernel.observe` が成功して r を返すことと、核の答えが r で、実行機械と核の投影がどちらも成功して同じ木を返すことの同値を証明する。受理された項で機械が必ず成功することは、別の定理 `Kernel.runs` が示す。
 
@@ -111,12 +113,12 @@ $$
 
 ### 実行引数の型の計算
 
-`yuta run` の引数の型は `UK2.compute` で計算する。停止の証明を使って上限なしで計算する `Env.normalType` は、前の検査器（宣言の列）の証拠に基づいていたので、1つの文脈の核には移していない。元の版はタグ `archive/surface-20261227` にある。
+`yuta run` の引数の型は `Yuta.Term.compute` で計算する。停止の証明を使って上限なしで計算する `Env.normalType` は、前の検査器（宣言の列）の証拠に基づいていたので、1つの文脈の核には移していない。元の版はタグ `archive/surface-20261227` にある。
 
 ## 再現
 
 ```sh
-lake build yuta Tests source-meaning research.ExchangeInformation
+lake build yuta Tests source-meaning research.Information
 python3 Tests/one.py
 python3 Tests/one_limits.py
 python3 Tests/search.py

@@ -9,9 +9,9 @@ namespace Tests.Qualified
 open Surface Tests.SourceSearch
 
 /-- The one module that declares `x`, read from the declarations. -/
-def owner (all : List Module) (m : Module) (ctor : Bool) (x : String) : Option String :=
+def owner (all : List Spec) (m : Spec) (ctor : Bool) (x : String) : Option String :=
   let sight := all.filter fun k => (visible all m).contains k.name
-  let has := fun (k : Module) => k.items.any fun
+  let has := fun (k : Spec) => k.items.any fun
     | .use .. => false
     | .data d => if ctor then (d.ctors.getD []).any (·.name == x) else d.name == x
     | .fn d => !ctor && d.name == x
@@ -25,7 +25,7 @@ def owner (all : List Module) (m : Module) (ctor : Bool) (x : String) : Option S
 abbrev W := StateM StdGen
 def coin (n : Nat) : W Bool := do return (← modifyGet fun g => randNat g 0 9999) % n == 0
 
-variable (all : List Module) (m : Module) (often : Nat)
+variable (all : List Spec) (m : Spec) (often : Nat)
 
 def long (ctor : Bool) (x : String) : W String := do
   if x == "" || x.contains '.' || x.front.isDigit || !(← coin often) then return x
@@ -73,7 +73,7 @@ def item : Item → W Item
     return .fn {d with params := ps, out := ← d.out.mapM (syn all m often bound), body := ← d.body.mapM (syn all m often bound)}
 
 /-- One name of a function in the place of another one, in one declaration. -/
-def spoil (all : List Module) : W (List Module) := do
+def spoil (all : List Spec) : W (List Spec) := do
   let names := all.flatMap fun m => m.items.filterMap fun | .fn d => some d.name | _ => none
   if names.length < 2 then return all
   let x := names.getD (← modifyGet fun g => randNat g 0 (names.length-1)) ""
@@ -85,7 +85,7 @@ def spoil (all : List Module) : W (List Module) := do
 
 /-- A local name of a function gets the name of a function. All names of modules
 have to be written with their module before. -/
-def hide (all : List Module) : W (List Module) := do
+def hide (all : List Spec) : W (List Spec) := do
   let names := all.flatMap fun m => m.items.filterMap fun | .fn d => some d.name | _ => none
   all.mapM fun m => do
     return {m with items := ← m.items.mapM fun
@@ -103,13 +103,13 @@ def hide (all : List Module) : W (List Module) := do
           | d => d
       | i => pure i}
 
-/-- A second Spec with the declarations of the first module, in sight of all
+/-- A second library with the declarations of the first module, in sight of all
 the others. Only the module says now which one is meant. -/
-def double (all : List Module) : List Module := match all with
+def double (all : List Spec) : List Spec := match all with
   | m::ms =>
     let use := Item.use {} "Other"
     let own := fun (x : String) => if x.startsWith (m.name ++ ".") then "Other" ++ x.drop m.name.length else x
-    {m with role := .spec, name := "Other", items := m.items.map (·.map own .hole)}::if ms.isEmpty then [{m with items := use::m.items}]
+    {m with name := "Other", items := m.items.map (·.map own .hole)}::if ms.isEmpty then [{m with items := use::m.items}]
       else m::ms.map fun n => {n with items := use::n.items}
   | [] => []
 
@@ -120,7 +120,7 @@ def verdict (text : String) : Bool × String :=
     let b ← build all
     Reread.everything all b
     -- A program means what it says when it is written out.
-    let s := SourceMeaning.suite (← b.world.written all) b.world 8 4
+    let s := SourceMeaning.suite (← b.core.written all) b.core 8 4
     return s!"{s.same} calls, wrong: {s.wrong}"
   match r with | .ok s => (true,s) | .error e => (false,e)
 
@@ -139,7 +139,7 @@ def main (args : List String) : IO UInt32 := do
         let more ← if often == 1 then hide full else pure full
         let two := often == 1 && (← coin 2)
         let last := if two then double more else more
-        let text := fun (ms : List Module) => "\n".intercalate (ms.map Module.text)
+        let text := fun (ms : List Spec) => "\n".intercalate (ms.map Spec.text)
         return (text all,text last,text more != text full,two)
       let ((short,long,h,two),_) := go.run (mkStdGen (seed*48271+1000003))
       let (a,b) := (verdict short,verdict long)

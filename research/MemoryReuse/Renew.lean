@@ -1,5 +1,5 @@
-import SizedVM
-import Overwrite
+import research.MemoryReuse.SizedVM
+import research.MemoryReuse.Overwrite
 namespace Yuta.Memory.Sized
 open Model
 open Recycling (Store)

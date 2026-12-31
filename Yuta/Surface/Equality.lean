@@ -3,13 +3,13 @@ import Yuta.Surface.Cases
 /-! The equality families of the second reading: when such a type has a
 meaning, `refl`, and what a member says. -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Moves (Even El Ty Vals Shut Ev)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev)
 
 theorem reflexive (ys : List Expr) (x : Expr) (θ : SigMap) :
-    ((((List.range ys.length).reverse.map fun i => Expr.var (i+1)) ++ [Expr.var 0,Expr.var 0]).map θ.act).map (UK2.subst (ys ++ [x]).reverse) = ys ++ [x,x] := by
-  have at_ : ∀ i, UK2.subst (ys ++ [x]).reverse (.var i) = (((ys ++ [x]).reverse)[i]?).getD (.var (i-(ys ++ [x]).reverse.length)) := by
+    ((((List.range ys.length).reverse.map fun i => Expr.var (i+1)) ++ [Expr.var 0,Expr.var 0]).map θ.act).map (Yuta.Term.subst (ys ++ [x]).reverse) = ys ++ [x,x] := by
+  have at_ : ∀ i, Yuta.Term.subst (ys ++ [x]).reverse (.var i) = (((ys ++ [x]).reverse)[i]?).getD (.var (i-(ys ++ [x]).reverse.length)) := by
     intro i; rw [← runPlug,runVar]; rfl
   rw [List.map_append,List.map_append]
   congr 1
@@ -22,7 +22,7 @@ theorem reflexive (ys : List Expr) (x : Expr) (θ : SigMap) :
       rw [List.getElem?_eq_getElem (by simp; omega)]
       simp only [Option.getD_some,List.getElem_reverse]
       congr 1; omega
-  · have z : UK2.subst (x::ys.reverse) (.var 0) = x := by rw [← runPlug,runVar]; rfl
+  · have z : Yuta.Term.subst (x::ys.reverse) (.var 0) = x := by rw [← runPlug,runVar]; rfl
     simp [SigMap.act,z]
 
 variable {d : Sig} (D : Declared d) (shut : d.holes = []) {θ : SigMap} (cl : θ.Closed) {v : View} {key : String} {g : Decl} {types : List Expr} {last : Expr}
@@ -31,11 +31,11 @@ include D shut cl shown S
 
 omit shown in
 theorem equalForm {ix : List Expr} {A x y : Expr} (w : Vals d.fams [] ((types.map Binder.index).map θ.binder) ix)
-    (e : UK2.subst ix.reverse (θ.act last) = A) (mx : El d.fams x A) (my : El d.fams y A) : Ty d.fams (.fam (θ.fam key).name ((θ.fam key).args ++ (ix ++ [x,y]))) := by
+    (e : Yuta.Term.subst ix.reverse (θ.act last) = A) (mx : El d.fams x A) (my : El d.fams y A) : Ty d.fams (.fam (θ.fam key).name ((θ.fam key).args ++ (ix ++ [x,y]))) := by
   refine Ty.famFrom D shut S.found S.front (Vals.retype ?_ S.indices.symm)
   simp only [equalityShape,List.map_append,List.append_assoc]
   refine w.append ⟨by rw [List.append_nil]; exact e ▸ mx,?_,trivial⟩
-  show El _ y (UK2.subst (x::(ix.reverse ++ [])) (θ.act (UK2.lift 1 last)))
+  show El _ y (Yuta.Term.subst (x::(ix.reverse ++ [])) (θ.act (Yuta.Term.lift 1 last)))
   rw [SigMap.actLift cl,List.append_nil,← runPlug,← plugSnoc,snocLift,runPlug,e]
   exact my
 

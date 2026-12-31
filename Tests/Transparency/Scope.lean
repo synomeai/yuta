@@ -1,7 +1,7 @@
 import Yuta.Surface.Transparency.Substitution.Reads
 namespace Surface.Reread.Judgement
-open UK2 UK3 OneContext.Moves
-variable {D : Language} {Φ : Facts} {Γ : Context} {t A : Expr} {e : Syn}
+open Yuta.Term Yuta.Metatheory Yuta.Admission.Moves
+variable {D : Language} {Φ : Equations} {Γ : Context} {t A : Expr} {e : Syn}
 
 private theorem lookupTy (h : Reads D Φ Γ e t A) :
     ∀ {p x u B}, e = .name p x [] → local_ Γ x [] = some (u,B) → TrueAt Φ → Ev B A := by
@@ -30,7 +30,7 @@ private theorem lookupTy (h : Reads D Φ Γ e t A) :
 /-- The replacement premise of Reads.fill quantifies over all list
 extensions. No well-formedness or agreement is required of those lists.
 This rules out distinct names even if their current bindings coincide. -/
-theorem noUniformAlias (D : Language) (Γ : Context) (Φ : Facts) (ok : TrueAt Φ)
+theorem noUniformAlias (D : Language) (Γ : Context) (Φ : Equations) (ok : TrueAt Φ)
     (x y : String) (ne : x ≠ y) (p q : Pos) :
     ¬ (∀ {Ψ Δ u B}, Φ <:+ Ψ → Γ <:+ Δ → Reads D Ψ Δ (.name p x []) u B →
       ∃ v, Reads D Ψ Δ (.name q y []) v B ∧ Same D Ψ B u v) := by

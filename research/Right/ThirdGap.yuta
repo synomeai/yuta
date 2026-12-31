@@ -1,0 +1,19 @@
+Library M {
+  data N { Z; S(N); }
+  fn test: N {
+    let make: N -> N -> N = fn(x) {
+      let tag: N = match x { Z => Z; S(i) => i; };
+      fn(y) {
+        match y {
+          Z => { let (a, b): (N, N) = (Z, x); b };
+          S(j) => j;
+        }
+      }
+    };
+    match make(Z)(Z) {
+      Z => match make(S(Z))(Z) { Z => Z; S(k) => S(Z); };
+      S(k) => Z;
+    }
+  }
+  fn observe: N { test }
+}

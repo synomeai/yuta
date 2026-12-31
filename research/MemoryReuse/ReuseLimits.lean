@@ -1,4 +1,4 @@
-import Yuta.Surface.Memory
+import research.Memory.Acceptance
 
 /-! Limits of destructive update. These are balanced VM heaps and explicit
     first-order observations, not claims about a compiler accepting bad code. -/

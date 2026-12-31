@@ -249,7 +249,7 @@ structure Tally where
 
 /-- Closed equations about `h`: with its value on the right, and with another.
 `refl` must prove the first and not the second. -/
-def equations (src : String) (all : List Module) : List (String × Bool) := Id.run do
+def equations (src : String) (all : List Spec) : List (String × Bool) := Id.run do
   let some m := all.find? (·.name == "M") | return []
   let some d := m.items.findSome? (Meaning.fnItem "h") | return []
   let t := Meaning.stated all SourceMeaning.enough m d []
@@ -259,7 +259,7 @@ def equations (src : String) (all : List Module) : List (String × Bool) := Id.r
     return (", ".intercalate (← vs.mapM SourceMeaning.text),← SourceMeaning.text v)
   let some (xs,v) := made[made.length/2]? | return []
   let other := (made.find? (·.2 != v)).map (·.2)
-  let whole := fun v => s!"{src}\nSpec P \{ use M; } Proof ByP : P \{ use M; law same: h({xs}) == {v} \{ refl } }"
+  let whole := fun v => s!"{src}\nSpec P \{ use M; law same: h({xs}) == {v} \{ refl } }"
   return (whole v,true) :: (other.map (whole ·,false)).toList
 
 def holds (src : String) : Bool := Except.isOk do
@@ -273,7 +273,7 @@ def trial (seed : Nat) (holes := false) : String × Except String (Except String
     let b ← build all
     return (match Reread.everything all b with
       | .error m => .error m
-      | .ok _ => .ok (SourceMeaning.suite all b.world 8 4))
+      | .ok _ => .ok (SourceMeaning.suite all b.core 8 4))
   return (src,r)
 
 def main (args : List String) (holes := false) : IO Unit := do
@@ -343,7 +343,7 @@ def lexSearch (count : Nat) (broken : Bool) : IO Unit := do
     let all ← IO.ofExcept (parse "" src)
     let b ← IO.ofExcept (build (← IO.ofExcept (parse "" (if broken then other else src))))
     let compared := Reread.everything all b
-    let s := SourceMeaning.suite all b.world 8 4
+    let s := SourceMeaning.suite all b.core 8 4
     calls := calls + s.same + s.wrong.length
     wrong := wrong + s.wrong.length
     if !compared.isOk then noticed := noticed + 1
@@ -385,7 +385,7 @@ def nestedSearch (count : Nat) (broken : Bool) : IO Unit := do
     let all ← IO.ofExcept (parse "" src)
     let b ← IO.ofExcept (build (← IO.ofExcept (parse "" (if broken then other else src))))
     let compared := Reread.everything all b
-    let t := SourceMeaning.suite all b.world 8 4
+    let t := SourceMeaning.suite all b.core 8 4
     let n := t.same + t.wrong.length
     calls := calls + n
     wrong := wrong + t.wrong.length

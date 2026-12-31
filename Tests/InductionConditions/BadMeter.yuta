@@ -1,7 +1,0 @@
-Spec BadMeter {
-  data Reading { Empty; Full; }
-  data Events { Start; Fill(Events); }
-  fn meter(t: Events): Reading { match t { Start => Empty; Fill(p) => top(meter(p)); } }
-  fn top(x: Reading): Reading { match x { Empty => Full; Full => Full; } }
-  law never_full(t: Events, h: meter(t) == Full): meter(t) == Empty;
-}

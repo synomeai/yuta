@@ -11,7 +11,7 @@ until one of them has a type without values. Constructors, functions, laws and
 hypotheses are all used in the same way, as things that take arguments. -/
 namespace Surface
 namespace Conflict
-open UK2 UK2.Expr
+open Yuta.Term Yuta.Term.Expr
 
 /-- A line for people. Its reasons are other lines and laws. -/
 structure Said where
@@ -534,7 +534,7 @@ private partial def search (splits size : Nat) (s : St) : Option Proof × St := 
   return (none,s)
 
 /-- What `Γ` has, seen from the module `m`. Laws outside `allowed` are left out. -/
-def start (w : World) (all : List Module) (m : Module) (never : String) (allowed : String → Bool) (left : Nat) : St := Id.run do
+def start (w : World) (all : List Spec) (m : Spec) (never : String) (allowed : String → Bool) (left : Nat) : St := Id.run do
   let mut makers := []
   for (k,e) in w.fns do
     let .done f := e.state | continue
@@ -619,7 +619,7 @@ end Conflict
 /-- A proof that a Spec contradicts itself, checked like any other. -/
 structure Contradiction where
   /-- The module with the proof stands last. -/
-  program : List Module
+  program : List Spec
   checked : CheckedWorld build program
   /-- Evidence taken from a definition in the checked kernel, including index laws. -/
   refuted : checked.world.env.kernel.ProvesEmpty
@@ -630,14 +630,14 @@ structure Contradiction where
 /-- No implementation can be linked with the checked part to obtain a closed world. -/
 theorem Contradiction.noCompletion (c : Contradiction) :
     ¬ ∃ (i : World) (l : Linking), linkAll c.checked.world i = .ok l ∧
-      OneContext.Whole l.out.env.kernel.module.items := by
+      Yuta.Admission.Whole l.out.env.kernel.module.items := by
   rintro ⟨_,_,linked,whole⟩
   exact linkAllConflict c.refuted linked whole
 
 #print axioms Contradiction.noCompletion
 
 /-- A name that means nothing yet. -/
-private def unused (all : List Module) (x : String) : String :=
+private def unused (all : List Spec) (x : String) : String :=
   let words := all.flatMap fun m => m.name :: m.items.flatMap fun
     | .data d => d.name :: (d.ctors.getD []).map (·.name) ++ d.tparams
     | i => [i.name]
@@ -646,7 +646,7 @@ private def unused (all : List Module) (x : String) : String :=
 /-- Look for a contradiction among what `all` leaves open. `size` bounds the
 terms that laws are used at, `splits` the cases inside each other, and `left`
 the steps. -/
-def contradiction (all : List Module) (splits : Nat := 3) (size : Nat := 3) (left : Nat := 4000) : Err (Option Contradiction) := do
+def contradiction (all : List Spec) (splits : Nat := 3) (size : Nat := 3) (left : Nat := 4000) : Err (Option Contradiction) := do
   let specs := all.filter fun m => m.items.any isHole
   if (openHoles all).isEmpty then return none
   let never := unused all "Never"
@@ -654,19 +654,16 @@ def contradiction (all : List Module) (splits : Nat := 3) (size : Nat := 3) (lef
   let lemma_ := unused all "always"
   -- The question as a module: the Specs, and `no : Never` to be proved.
   let title := unused all "Contradiction"
-  let premise : Module :=
-    {pos := {}, role := .spec, name := unused all "Refutation",
-     items := [.data {pos := {}, name := never, info := true, ctors := some []}]}
-  let given := all ++ [premise]
   let asking := fun (more : List FnDecl) (body : Syn) =>
     let goal : FnDecl := {pos := {}, name := no, law := true, out := some (.name {} never []), body := some body}
-    let items := specs.map (fun m => Item.use {} m.name) ++ more.map Item.fn ++ [Item.fn goal]
-    ({pos := {}, role := .proof, name := title, of := some premise.name, items} : Module)
+    let empty : DataDecl := {pos := {}, name := never, info := true, ctors := some []}
+    let items := specs.map (fun m => Item.use {} m.name) ++ [Item.data empty] ++ more.map Item.fn ++ [Item.fn goal]
+    ({pos := {}, name := title, items} : Spec)
   let open_ : Syn := .hole {file := "search"} "no"
   let search := fun (more : List FnDecl) (n left : Nat) (allowed : String → Bool) => do
     let ask := asking more open_
-    let b ← allAtOnce (given ++ [ask])
-    return Conflict.search n size (Conflict.start (withGeneric b.world (given ++ [ask]) ask) (given ++ [ask]) ask never allowed left)
+    let b ← build (all ++ [ask])
+    return Conflict.search n size (Conflict.start (withGeneric b.core (all ++ [ask]) ask) (all ++ [ask]) ask never allowed left)
   let mut more : List FnDecl := []
   let mut answer := none
   -- One budget for all of it.
@@ -683,7 +680,7 @@ def contradiction (all : List Module) (splits : Nat := 3) (size : Nat := 3) (lef
         let law : FnDecl := {pos := {file := "search", line := 1}, name := lemma_, law := true, params := [.mk {} none "x" (some t)], out := some e, body := some (.hole {file := "search", line := 1} "always")}
         for k in [0,1,2] do
           if more.isEmpty then
-            let (done,plan) := (prove (given ++ [asking [law] open_]) "always" 20 k []).run {left := min 25 looks, look := allAtOnce}
+            let (done,plan) := (prove (all ++ [asking [law] open_]) "always" 20 k []).run {left := min 25 looks}
             looks := looks - (min 25 looks - plan.left)
             if let some done := done then
               more := (done.flatMap (·.items)).filterMap fun | .fn d => if d.name == lemma_ then some d else none | _ => none
@@ -705,13 +702,13 @@ def contradiction (all : List Module) (splits : Nat := 3) (size : Nat := 3) (lef
   let used := p.body.refs []
   more := more.filter fun d => used.contains d.name
   let ask := asking (more ++ p.lemmas.filter fun d => used.contains d.name) p.body
-  let program := (← (given ++ [ask]).mapM fun m => reparse m.name m.text).flatten
+  let program := (← (all ++ [ask]).mapM fun m => reparse m.name m.text).flatten
   -- What is not accepted is no answer.
   let checked ← match certify build program with | .ok c => pure (release c) | .error _ => return none
   -- Recover the typed witness independently of how the search built the source.
   let some ⟨refuted⟩ := checked.world.env.kernel.emptyLaw? (title ++ "." ++ no) | return none
   let base := (more.flatMap fun d => (d.body.map (Syn.refs [])).getD []).filterMap fun x => do
-    let k ← declares (given ++ [ask]) ask x
+    let k ← declares (all ++ [ask]) ask x
     guard (all.any fun m => m.items.any fun | .fn d => d.law && m.name ++ "." ++ d.name == k | _ => false)
     return k
   let names := ", ".intercalate (base.eraseDups.map short)

@@ -33,7 +33,7 @@
 | 同じ値を2回使う | × | ○ | ○ |
 | 「成功したら単語、だめなら失敗」という結果の型 | × | ○ | 型ごとに宣言すれば可(未実行) |
 
-核の列は、結果の型を除いて、[核の項を直接書いて](../../research/LanguageToolchainReach.lean) 検査に通した。実行コードを作る部分も、入口が1入力に限られていることを除けば、これらの本体を処理できた。
+核の列は、結果の型を除いて、[核の項を直接書いて](../../research/tests/ToolchainReach.lean) 検査に通した。実行コードを作る部分も、入口が1入力に限られていることを除けば、これらの本体を処理できた。
 
 ### 証明でも同じことが起きた
 
@@ -192,5 +192,5 @@ yuta で書いた部品も、当面は Lean の核で検査し、Lean の VM で
 ```sh
 lake build yuta Research
 python3 Tests/toolchain.py
-lake env lean --run research/LanguageToolchainReach.lean
+lake env lean --run research/tests/ToolchainReach.lean
 ```

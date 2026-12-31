@@ -42,15 +42,15 @@
 
 | 内容 | Lean の名前 |
 |---|---|
-| 2つの穴の交換。片方の中身がもう片方の穴に触れていてもよい | `UK3.exchange` |
-| 循環しない埋め方は、どの順列でも同じ項になる | `UK3.anyOrder` |
-| その項は、合流の定理の `θ` を作用させた項と同じ | `UK3.stackOrder` |
-| 別々に検査した中身は、合わせて1つの充填になる | `UK3.Merged.filled` |
-| 合わせた後も型と使用量が保たれる | `UK3.Merged.accepted` |
-| 線形資源の割り当て `c` を固定すると、受理される埋め方の集合は直積になる(M1-K7 の `Cut`) | `M1.Parallel.allocated` |
-| 割り当てを後で決めるなら、合流できることは、両方に合う `c` が1つあることと同値 | `M1.Parallel.merge` |
-| 3つの埋め方が2つずつ合流できても、3つ同時には合流できないことがある | `M1.Parallel.pairsFit` |
-| 1回だけの資源を、プログラム側が `u`、2つの中身が `v`、`w` 使い、それぞれ単独で受理されるとき、合わせて受理されることは `v = w = 0` と同値 | `M1.Parallel.touched` |
+| 2つの穴の交換。片方の中身がもう片方の穴に触れていてもよい | `Yuta.Metatheory.exchange` |
+| 循環しない埋め方は、どの順列でも同じ項になる | `Yuta.Metatheory.anyOrder` |
+| その項は、合流の定理の `θ` を作用させた項と同じ | `Yuta.Metatheory.stackOrder` |
+| 別々に検査した中身は、合わせて1つの充填になる | `Yuta.Metatheory.Merged.filled` |
+| 合わせた後も型と使用量が保たれる | `Yuta.Metatheory.Merged.accepted` |
+| 線形資源の割り当て `c` を固定すると、受理される埋め方の集合は直積になる(M1-K7 の `Cut`) | `Yuta.Decision.Parallel.allocated` |
+| 割り当てを後で決めるなら、合流できることは、両方に合う `c` が1つあることと同値 | `Yuta.Decision.Parallel.merge` |
+| 3つの埋め方が2つずつ合流できても、3つ同時には合流できないことがある | `Yuta.Decision.Parallel.pairsFit` |
+| 1回だけの資源を、プログラム側が `u`、2つの中身が `v`、`w` 使い、それぞれ単独で受理されるとき、合わせて受理されることは `v = w = 0` と同値 | `Yuta.Decision.Parallel.touched` |
 
 `sorry` はなく、公理は `propext`、`Classical.choice`、`Quot.sound` だけである。同時使用の和は M1-K4c の `simultaneous`、分割の定義は M1-K7 の `Partition`、射の保存は UK-H13 を使った。
 
@@ -58,7 +58,7 @@
 
 ### 核の項
 
-[HolesMergeSearch.lean](../../research/HolesMergeSearch.lean) は、未完成のシグネチャと項、各穴の中身を無作為に作る。中身は古い穴だけを未知のまま見て検査する。無作為な順に1つずつ埋め、途中の全状態と、合わせた項を `UK2.infer` で検査した。
+[HoleMerge.lean](../../research/tests/HoleMerge.lean) は、未完成のシグネチャと項、各穴の中身を無作為に作る。中身は古い穴だけを未知のまま見て検査する。無作為な順に1つずつ埋め、途中の全状態と、合わせた項を `Yuta.Term.infer` で検査した。
 
 受理された未完成の項238,201件、途中の状態562,062個で、項の不一致、途中の拒否、合流の失敗、局所変数の使用量の超過はどれも0件。このうち、埋めた穴が項に2つ以上直接出るものは11,785件、埋めた穴の型か中身が他の埋めた穴に触れるものは33,219件だった。
 
@@ -77,7 +77,7 @@
 
 ### `yuta` の処理系
 
-[HolesOrderSearch.lean](../../research/HolesOrderSearch.lean) は、手で書いた22の題材について、穴を埋めた途中状態を全部検査する。単独で受理される2つの埋め方の組149のうち、合わせると拒否されるものが57あった。
+[HoleOrder.lean](../../research/tests/HoleOrder.lean) は、手で書いた22の題材について、穴を埋めた途中状態を全部検査する。単独で受理される2つの埋め方の組149のうち、合わせると拒否されるものが57あった。
 
 | 原因 | 件数 | 例 |
 |---|---|---|
@@ -107,7 +107,7 @@
 
 ## 分からないこと
 
-- 中身を1つずつ `Πθ.Γ → A` に対して検査する関数 `UK3.fillOne` は [UK-H21](uk-linking.md) でできたが、`yuta` のコマンドからはまだ使えない。上の決まりを守ったかは、いまは合わせた後の全体の検査でしか分からない。
+- 中身を1つずつ `Πθ.Γ → A` に対して検査する関数 `Yuta.Metatheory.fillOne` は [UK-H21](uk-linking.md) でできたが、`yuta` のコマンドからはまだ使えない。上の決まりを守ったかは、いまは合わせた後の全体の検査でしか分からない。
 - 定理は型付けの判断についてのもの。探索したときの検査器は比較の上限が96段で、型の付く合流を拒否することがありえたが、0件だった。この上限は UK-H17 でなくなった。
 - 文の段階の合流には定理がない。`yuta` の題材は手で選んだもので、件数は頻度を表さない。
 - index の位置だけに出る穴は、穴の使い方を `index` と宣言すれば中身の使用量を問わない(`quietHole`)。いまの `yuta` は穴を一律に再利用可として置くので、この緩和は使っていない。
@@ -115,7 +115,7 @@
 ## 再現
 
 ```sh
-lake build hole-order hole-merge research.HolesParallel   # UK3.Patches はタグ archive/before-proof-cleanup
+lake build hole-order hole-merge research.ParallelAdmission   # Yuta.Metatheory.Patches はタグ archive/before-proof-cleanup
 .lake/build/bin/hole-order loud
 .lake/build/bin/hole-merge none 1 150000
 .lake/build/bin/hole-merge saw 1 30000

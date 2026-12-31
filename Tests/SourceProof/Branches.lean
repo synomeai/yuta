@@ -4,9 +4,8 @@ import Tests.SourceProof.Meaning
 semantics. Typing, single-use obligations and termination remain separate. -/
 namespace Surface.Meaning
 abbrev Arms := List (Pat × Syn)
-abbrev Bindings := List (String × Val)
 
-theorem let_match (all : List Module) (n : Nat) (home : String) (vars : Bindings)
+theorem let_match (all : List Spec) (n : Nat) (home : String) (vars : Bindings)
     (p u q ty x b) :
     evalAt all n home vars (.bind p u q ty x b) =
     evalAt all n home vars (.cases p x "" [(q,b)]) := by
@@ -71,7 +70,7 @@ theorem order_matters (p : Pos) :
 
 /-- Every recursive visit is at a smaller depth, whether direct, deep or
 mutual. A simultaneous induction can reason about every such visit. -/
-theorem run_induction (all : List Module)
+theorem run_induction (all : List Spec)
     (P : String → Bindings → Syn → Val → Prop) (Q : Val → List Val → Val → Prop)
     (step : ∀ n, (∀ h g e v, evalAt all n h g e = some v → P h g e v) →
       (∀ f xs v, applyAt all n f xs = some v → Q f xs v) →

@@ -1,4 +1,3 @@
-import Yuta.Surface.DeclarationRecheck
 import Yuta.Surface.Partition
 
 namespace Surface
@@ -32,23 +31,3 @@ theorem Schedule.parallelMap_eq (s : Schedule) (f : α → β) (xs : List α) :
   simp [Task.spawn,s.recover]
 
 end Surface
-
-namespace Surface.Recheck
-
-/-- Run independent blocks against their own histories. Collect by input
-position, including failures and duplicate names. -/
-def parallel (s : Schedule) (p : Partition Job) (saved : List Job → History)
-    (jobs : List Job) : List Report :=
-  (s.parallelMap (fun js => update (saved js) js) (p jobs).val).flatten
-
-theorem parallel_eq (s : Schedule) (p : Partition Job) (saved : List Job → History)
-    (jobs : List Job) : parallel s p saved jobs = byBlock p saved jobs := by
-  rw [parallel, Schedule.parallelMap_eq, byBlock, List.flatMap_def]
-
-theorem parallel_independent (s : Schedule) (p : Partition Job) (saved : List Job → History)
-    (jobs : List Job) :
-    (parallel s p saved jobs).map (fun r => (r.name,r.judgment.result)) =
-      jobs.map (fun j => (j.name,accept j.input)) := by
-  rw [parallel_eq, byBlock_eq]
-
-end Surface.Recheck

@@ -6,17 +6,9 @@ Spec Desk {
 
   fn write(c: Cell, p: Page): Cell { match c { Cell(old) => Cell(p); } }
   fn read(c: Cell): (Page, Cell) { match c { Cell(p) => (p, Cell(p)); } }
-  fn clear(s: Slots): Slots;
-  fn copy(c: Cell): Cell { let (p, d) = read(c); write(d, p) }
-  law copied(once c: Cell): copy(c) == c;
-}
-
-Impl DeskOps : Desk {
   fn clear(s: Slots): Slots {
     match s { Empty => Empty; Full(c, r) => Full(write(c, Blank), clear(r)); }
   }
-}
-
-Proof DeskLaws : Desk(DeskOps) {
+  fn copy(c: Cell): Cell { let (p, d) = read(c); write(d, p) }
   law copied(once c: Cell): copy(c) == c { match c { Cell(p) => refl; } }
 }

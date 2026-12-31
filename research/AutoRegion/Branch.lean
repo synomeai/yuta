@@ -3,7 +3,7 @@ import Deforest
 /-! Discharge one Cut.Law for any number of recursive fields. Repeated
 binders are ordered (child, result) by Machine.feed. Keep results only. -/
 namespace AutoRegion.Cut
-open Surface.Machine UK2 UK3 Fusion Deforest
+open Surface.Machine Yuta.Term Yuta.Metatheory Fusion Deforest
 
 def nest : Nat → Code → Code
   | 0,b => b
@@ -66,7 +66,7 @@ theorem readRefs {xs ys : List Value} (len : xs.length = ys.length) (g n) :
     have h := below len (y::x::g) 0
     simp only [Nat.add_zero,List.getElem?_cons_zero] at h
     simp only [List.length_cons,refs,stack,List.mapM_cons,bindOK,pureOK]
-    exact ⟨y,by simp [evalAt,h,pureOK],ys,ih len _,rfl⟩
+    exact ⟨y,by simp [evalAt,evalWith,lookupSlot,h,pureOK],ys,ih len _,rfl⟩
 
 theorem recursiveRow (xs : List Value) (g b n p) :
     row (n+1) g (nest xs.length b) (List.replicate xs.length true) xs p =
@@ -75,7 +75,7 @@ theorem recursiveRow (xs : List Value) (g b n p) :
   | nil => simp [row,feed,nest,stack]
   | cons x xs ih =>
     simp only [List.length_cons,List.replicate_succ,nest,row,List.zip_cons_cons,
-      evalAt.eq_def (n+1) _ (.fn _),pure_bind,feed,enter,ite_true]
+      evalWith.eq_def strict (n+1) _ (.fn _),pure_bind,feed,Eval.field,enter,Eval.beta,ite_true]
     simp only [row] at ih
     simp only [List.mapM_cons,bind_assoc,pure_bind,stack,ih]
 
@@ -116,7 +116,7 @@ theorem forkLaw {j k f b d n ρ h u} (g) (fit : Fits ρ h u)
     obtain ⟨y,hy,res⟩ := bindOK.mp ev
     obtain ⟨ys,ey,build⟩ := bindOK.mp hy
     have len := mapLen ey
-    simp only [evalAt.eq_def (m+1),bindOK,pureOK] at build
+    simp only [evalAt,evalWith.eq_def strict (m+1),bindOK,pureOK] at build
     obtain ⟨vs,e,rfl⟩ := build
     have eq := Keeps.mapM (fun c => (evalNext m).1 (stack xs ys g) c) _ _ e
     rw [readRefs len] at eq
@@ -172,13 +172,13 @@ theorem leafLaw {j k f b f' b' d i l} (g : List Value) (a u w)
     cases n with
     | zero => contradiction
     | succ n =>
-      simp [row,payload,evalAt.eq_def (n+1) _ (.fn _),feed,enter] at ev
+      simp [row,payload,evalAt,evalWith.eq_def strict (n+1) _ (.fn _),feed,Eval.field,enter,Eval.beta] at ev
       obtain ⟨y,hy,res⟩ := bindOK.mp ev
-      simp only [evalAt.eq_def (n+1),List.mapM_cons,List.mapM_nil,bindOK,pureOK] at hy
+      simp only [evalWith.eq_def strict (n+1),List.mapM_cons,List.mapM_nil,bindOK,pureOK] at hy
       obtain ⟨_,⟨t,et,_,rfl,rfl⟩,rfl⟩ := hy
       rw [use] at res
-      simp [row,evalAt.eq_def (n+1) _ (.fn _),feed,enter] at res
-      simp [row,evalAt.eq_def (n+2) _ (.fn _),feed,enter]
+      simp [row,evalAt,evalWith.eq_def strict (n+1) _ (.fn _),feed,Eval.field,enter,Eval.beta] at res
+      simp [row,evalAt,evalWith.eq_def strict (n+2) _ (.fn _),feed,Eval.field,enter,Eval.beta]
       exact bound (moved mf (oneFits g i x a w) _ _ et) (moved mb (useFits g l t u x w) _ _ res)
   | [] | _::_::_ => simp at len
 
@@ -191,12 +191,12 @@ def stepArm (r : Bool) (b : Code) := Code.fn (.fn (if r then .fn b else b))
 theorem pairRow (n g b x t p) :
     row (n+1) g (stepArm true b) [false,true] [x,t] p =
       (do let v ← p t; evalAt (n+1) (v::t::x::g) b) := by
-  simp [row,stepArm,evalAt.eq_def (n+1) _ (.fn _),feed,enter]
+  simp [row,stepArm,evalAt,evalWith.eq_def strict (n+1) _ (.fn _),feed,Eval.field,enter,Eval.beta]
 
 theorem headRow (n g b x t p) :
     row (n+1) g (stepArm false b) [false,false] [x,t] p =
       evalAt (n+1) (t::x::g) b := by
-  simp [row,stepArm,evalAt.eq_def (n+1) _ (.fn _),feed,enter]
+  simp [row,stepArm,evalAt,evalWith.eq_def strict (n+1) _ (.fn _),feed,Eval.field,enter,Eval.beta]
 
 theorem limbLaw {j k f b f' b' d i l recurs} (g : List Value) (a u w)
     (mf : move (mapSlots i recurs) d f = some f')
@@ -216,11 +216,11 @@ theorem limbLaw {j k f b f' b' d i l recurs} (g : List Value) (a u w)
       have shape : ∃ y, evalAt n (s::t::x::a::g.drop (i+1)) f = .ok y ∧
           made = Value.node k j [y,s] := by
         cases n with
-        | zero => simp [evalAt,List.mapM_cons,bindOK] at build
+        | zero => simp [evalAt,evalWith,List.mapM_cons,bindOK] at build
         | succ n =>
-          simp only [evalAt.eq_def (n+2),List.mapM_cons,List.mapM_nil,bindOK,pureOK] at build
+          simp only [evalAt,evalWith.eq_def strict (n+2),List.mapM_cons,List.mapM_nil,bindOK,pureOK] at build
           obtain ⟨_,⟨y,e,_,⟨_,z,_,rfl,rfl⟩,rfl⟩,rfl⟩ := build
-          simp [evalAt,pureOK] at z
+          simp [evalWith,pureOK] at z
           subst_vars; exact ⟨_,e,rfl⟩
       obtain ⟨y,ey,rfl⟩ := shape
       rw [use] at res

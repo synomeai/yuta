@@ -81,10 +81,10 @@ theorem update (s : Owns h a f xs) (i : Fin xs.length) (x : Nat) :
 
 -- The ticket is obtained from the layout, not a postulate per store.
 theorem lowerStore {D S k ty body u}
-    (checked : OneContext.Admit D S true (.lam k lin ty body) u)
+    (checked : Yuta.Admission.Admit D S true (.lam k Yuta.Term.lin ty body) u)
     (s : Owns h a f xs) (i : Fin xs.length) (x : Nat) :
-    ∃ demand, OneContext.Admit D (S.bind ⟨lin,S.at_ ty⟩) true body demand ∧
-      UK3.tail demand = u ∧ emit (demand 0) true (.replace x) = .store x ∧
+    ∃ demand, Yuta.Admission.Admit D (S.bind ⟨Yuta.Term.lin,S.at_ ty⟩) true body demand ∧
+      Yuta.Metatheory.tail demand = u ∧ emit (demand 0) true (.replace x) = .store x ∧
       Owns (write h (xs.get i) x) a f xs ∧
       ∀ j, peek (write h (xs.get i) x) xs j = if j = i then some x else peek h xs j := by
   obtain ⟨g,ticket,_⟩ := s.slot (xs.get_mem i)

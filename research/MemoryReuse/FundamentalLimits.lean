@@ -1,10 +1,10 @@
-import Yuta.Surface.Memory
+import research.Memory.Acceptance
 
-/-! Two boundaries for a fundamental theorem. Param.Types does not
+/-! Two boundaries for a fundamental theorem. _root_.Yuta.Typing.Types does not
 account for resources. Two fully checked programs of the same type
 need not be observationally equivalent to one another. -/
 namespace Yuta.Memory.FundamentalLimits
-open UK2 OneContext Param
+open Yuta.Term Yuta.Admission _root_.Yuta.Typing
 
 def empty : Surface.Kernel := {log := .nil, module := .empty}
 def U := Expr.univ 1
@@ -27,18 +27,18 @@ def source (d : Surface.Kernel) (t : Expr) := (scope d.module.items).at_ (d.entr
 theorem typeBad : Types empty.fams.sig [] bad F := .lam .univ .univ
 
 theorem typeClient : Types empty.fams.sig [] client clientTy := by
-  apply Types.lam (.pi .univ .univ)
+  apply Derivation.lam (.pi .univ .univ)
   have f : Types empty.fams.sig [⟨linear,F⟩] (.var 0) F := by
-    simpa [lift,F,U,mapVars] using (Types.var (d := empty.fams.sig)
+    simpa [lift,F,U,mapVars] using (Derivation.var (conversion := true) (d := empty.fams.sig)
       (g := [⟨linear,F⟩]) (i := 0) (b := ⟨linear,F⟩) rfl)
-  simpa [F,U,UK2.subst,mapVars] using
-    (Types.app (k := .once) (b := linear) (a := U) (e := U) (x := X) f (.refl _)
-      (.cons (by rw [UK3.runEmpty]; exact .univ) .nil))
+  simpa [F,U,Yuta.Term.subst,mapVars] using
+    (Derivation.app (conversion := true) (k := .once) (b := linear) (a := U) (e := U) (x := X) f (.refl _)
+      (.cons (by rw [Yuta.Metatheory.runEmpty]; exact .univ) .nil))
 
 theorem appTyped : Types empty.fams.sig [] (.app client bad) U := by
-  simpa [U,UK2.subst,mapVars] using
-    (Types.app (k := .once) (b := linear) (a := F) (e := U) (x := bad) typeClient (.refl _)
-      (.cons (by rw [UK3.runEmpty]; exact typeBad) .nil))
+  simpa [U,Yuta.Term.subst,mapVars] using
+    (Derivation.app (conversion := true) (k := .once) (b := linear) (a := F) (e := U) (x := bad) typeClient (.refl _)
+      (.cons (by rw [Yuta.Metatheory.runEmpty]; exact typeBad) .nil))
 
 def broken := (Frag.call (.fn linear (.call (.var 0) [.imm])) [.fn linear .imm]).program
 
@@ -53,12 +53,12 @@ theorem unsafeWithoutUsage :
     (.lam (.app (ty := F) (k := .once) (b := linear) (a := U) (t := U)
       ?_ (.refl _) .var (.keep rfl .univ .nil))) (.keep rfl (.lam .univ) .nil),rfl⟩
   rw [flatAct,flatAct]
-  simpa [flat,lift,F,U,mapVars] using (Types.var (d := empty.fams.sig)
+  simpa [flat,lift,F,U,mapVars] using (Derivation.var (conversion := true) (d := empty.fams.sig)
     (g := [⟨linear,F⟩]) (i := 0) (b := ⟨linear,F⟩) rfl)
 
 #print axioms unsafeWithoutUsage
 
-def decl : Param.Decl := ⟨"Bit",0,some [],⟨[],[⟨[],[]⟩,⟨[],[]⟩]⟩⟩
+def decl : _root_.Yuta.Typing.Decl := ⟨"Bit",0,some [],⟨[],[⟨[],[]⟩,⟨[],[]⟩]⟩⟩
 def bits := empty.fams.push decl []
 def bit := Expr.fam "Bit" []
 def B := Expr.pi .once .index U bit
@@ -66,7 +66,7 @@ def constant (j : Nat) := Expr.lam .once .index U (.intro "Bit" j [])
 def observe (j : Nat) := Expr.app (expose (constant j)) X
 def code (j : Nat) := (Frag.call (.fn .index (.make (.intro "Bit" j []) [])) []).program
 def checkBits : Bool :=
-  match dataR (D := empty.fams) Param.Declared.nil decl [] with
+  match dataR (D := empty.fams) _root_.Yuta.Typing.Declared.nil decl [] with
   | .isFalse _ => false
   | .isTrue ok =>
     let d : Surface.Kernel := {

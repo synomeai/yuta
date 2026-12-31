@@ -2,7 +2,7 @@
 
 ## 何が入力の検査だけから分かるか
 
-[CheckerRuleClosedEvaluation.lean](../../research/CheckerRuleClosedEvaluation.lean) の `Delta.expandedMulti` が、入力検査、大域定義の展開、多段簡約を接続する。環境 d に対し E を宣言順に本体を展開する操作、d₀ を大域項の表を空にした環境とする。文脈では各束縛子の型に E を作用させる。
+[ClosedEvaluation.lean](../../research/ClosedEvaluation.lean) の `Delta.expandedMulti` が、入力検査、大域定義の展開、多段簡約を接続する。環境 d に対し E を宣言順に本体を展開する操作、d₀ を大域項の表を空にした環境とする。文脈では各束縛子の型に E を作用させる。
 
 $$
 \operatorname{check}_d(\Gamma,t,A)=\mathrm{ok}
@@ -15,34 +15,34 @@ $$
 
 ## 1　ι簡約と資源
 
-[IotaUsage.lean](../../Yuta/Kernel/UK3/IotaUsage.lean) の `iotaSafety` は、受理された elim が先頭で一段簡約できれば、結果に元の型と予算内の使用量導出 Spends が存在すると示す。各位置で検査時と実行時の両方の需要を比較する。簡約前が 0 または 1 なら一致し、多数なら増加しない。構築子の引数、分岐の外部捕捉、再帰に選んだ欄ごとの帰納仮説の需要を含む。後続の [multiSafety](uk3-execution.md) で任意の文脈内の有限簡約列まで一般化した。
+[EliminationUsage.lean](../../research/EliminationUsage.lean) の `iotaSafety` は、受理された elim が先頭で一段簡約できれば、結果に元の型と予算内の使用量導出 Spends が存在すると示す。各位置で検査時と実行時の両方の需要を比較する。簡約前が 0 または 1 なら一致し、多数なら増加しない。構築子の引数、分岐の外部捕捉、再帰に選んだ欄ごとの帰納仮説の需要を含む。後続の [multiSafety](uk3-execution.md) で任意の文脈内の有限簡約列まで一般化した。
 
 ## 2　任意の位置での多段簡約
 
-[Inversion.lean](../../Yuta/Kernel/UK3/Inversion.lean) で、型変換を挟んだ関数、依存対、構築子の導出から導入時の情報を復元する。[Reduction.lean](../../Yuta/Kernel/UK3/Reduction.lean) の `parallelType` は型付け、引数列、分岐列を同時帰納法で扱う。束縛子の型が簡約されたときは恒等置換で文脈を移す。動機が変化したときは同じ経路で分岐の配置を復元する。各構文の他の部分を固定すれば一箇所だけでも簡約できる。
+[Inversion.lean](../../Yuta/Kernel/Inversion.lean) で、型変換を挟んだ関数、依存対、構築子の導出から導入時の情報を復元する。[Reduction.lean](../../Yuta/Kernel/ScopedReduction.lean) の `parallelType` は型付け、引数列、分岐列を同時帰納法で扱う。束縛子の型が簡約されたときは恒等置換で文脈を移す。動機が変化したときは同じ経路で分岐の配置を復元する。各構文の他の部分を固定すれば一箇所だけでも簡約できる。
 
 `checkedMulti` は入力の検査成功と有限列 Star から元の型を導く。大域名を保ったままでも適用できる。実装の正規化に対する系が `checkedNorm` である。
 
 ## 3　型変換と合流性
 
-[Parallel.lean](../../Yuta/Kernel/UK3/Parallel.lean) では β、依存対の分解、ι を並行簡約 Par として定義した。経路による再帰引数の挿入を含めて置換との整合性を証明し、一段のダイヤモンド性から有限列の合流性を得た。[Compute.lean](../../Yuta/Kernel/UK3/Compute.lean) の `Compute.star` は正規化に成功した計算を Star に移す。View と Converts に共通の簡約先を持つ場合を加え、全規則がこの関係を保つことを証明した。これは宣言的な変換の拡張であり、実行時の型比較手順は変わらない。
+[Parallel.lean](../../Yuta/Kernel/Parallel.lean) では β、依存対の分解、ι を並行簡約 Par として定義した。経路による再帰引数の挿入を含めて置換との整合性を証明し、一段のダイヤモンド性から有限列の合流性を得た。[Compute.lean](../../Yuta/Kernel/ComputeSoundness.lean) の `Compute.star` は正規化に成功した計算を Star に移す。型の形の照合にも型変換にも、共通の簡約先があることを表す `Join` を使う。反射性、代入による保存、適用の合同はこの関係から従う。
 
-[Compute.lean](../../Yuta/Kernel/UK3/Compute.lean) の `Par.stable` は、`normal allowGlobals t` が真なら並行簡約で項が変わらないことを示す。`uniqueReplay` は異なる計算予算でも成功した再生結果が一致すると示す。停止性、変換判定の完全性、すべての型の意味論的モデルまでは含まない。
+[Normalization.lean](../../Yuta/Kernel/NormalForm.lean) で normal 判定に通った項が並行簡約で変わらないことを証明した。`Replay.unique` は異なる計算予算でも成功した再生結果が一致すると示す。停止性、変換判定の完全性、すべての型の意味論的モデルまでは含まない。
 
 ## 4　大域定義の展開
 
 自由変数 #0 を本体に持つ定義をそのまま λ の内側に展開すると #0 が捕獲される。次の順でこの場合を排除する。
 
-1. [CheckerRuleExpansion.lean](../../research/CheckerRuleExpansion.lean) で、空の局所文脈で検査された各定義が局所変数の置換で変わらないことを導く。宣言順に展開しても閉性が残り、展開は置換・簡約・型変換と整合する。
-2. [CheckerRuleFamilyClean.lean](../../research/CheckerRuleFamilyClean.lean) で、帰納族が大域項より前に検査され、添字や欄の型、結果添字が展開で変わらないことを導く。
-3. [CheckerRuleGlobalProof.lean](../../research/CheckerRuleGlobalProof.lean) で、新しい名前を追加しても既存の定義の解釈が変わらないことを使用し、全大域項に対する展開後の型付けを順に構成する。
-4. [CheckerRuleTranslation.lean](../../research/CheckerRuleTranslation.lean) で、動機、分岐の帰納仮説、依存対の結果型も含め、全構文の型付け導出を移す。`auditedExpansion` がこれらの前提を環境監査から解消する。
+1. [ExpansionCommutation.lean](../../research/ExpansionCommutation.lean) で、空の局所文脈で検査された各定義が局所変数の置換で変わらないことを導く。宣言順に展開しても閉性が残り、展開は置換・簡約・型変換と整合する。
+2. [FamilyTranslation.lean](../../research/FamilyTranslation.lean) で、帰納族が大域項より前に検査され、添字や欄の型、結果添字が展開で変わらないことを導く。
+3. [GlobalSubstitution.lean](../../research/GlobalSubstitution.lean) で、新しい名前を追加しても既存の定義の解釈が変わらないことを使用し、全大域項に対する展開後の型付けを順に構成する。
+4. [FamilyTranslation.lean](../../research/FamilyTranslation.lean) で、動機、分岐の帰納仮説、依存対の結果型も含め、全構文の型付け導出を移す。`auditedExpansion` がこれらの前提を環境監査から解消する。
 
 証明から監査手順を参照するため UK2 の registerFamily と Env.rebuild を公開した。通常の入口は declare、declareData、Env.audit のままとする。未解決の外部入力を許す監査にはこの定理を適用しない。
 
 ## 5　早期消去と観測
 
-[ExecutionFirstOrderObservation.lean](../../research/ExecutionFirstOrderObservation.lean) の `earlyEq` は、強正規化する項 t が正規形 u に到達するなら、ある深さ b 以降で、任意の投影予算 k について以下が成り立つと示す。
+[MachineObservation.lean](../../research/MachineObservation.lean) の `earlyEq` は、強正規化する項 t が正規形 u に到達するなら、ある深さ b 以降で、任意の投影予算 k について以下が成り立つと示す。
 
 $$
 \forall n \ge b,\ \forall k,\quad
@@ -57,4 +57,4 @@ early は先頭簡約を進め、構築子と依存対では実行時に残る�
 
 ## 再現
 
-リポジトリ直下で `lake build Research` を実行する。[CheckerRuleTests.lean](../../research/CheckerRuleTests.lean) の belowBinder、nestedDefinitions が束縛子内の二段簡約、二つの大域定義と展開順、異なる予算での再生、自由変数のある定義の拒否を検査する。
+リポジトリ直下で `lake build Research` を実行する。[EnvironmentTests.lean](../../research/EnvironmentTests.lean) の belowBinder、nestedDefinitions が束縛子内の二段簡約、二つの大域定義と展開順、異なる予算での再生、自由変数のある定義の拒否を検査する。

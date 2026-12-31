@@ -3,7 +3,7 @@ import Yuta.Surface.Types
 /-! Explain a use after the kernel has refused a declaration and the offending
 part has been located. All readings here run on a private copy of the world. -/
 namespace Surface
-open UK2 UK2.Expr
+open Yuta.Term Yuta.Term.Expr
 
 namespace Reused
 

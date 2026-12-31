@@ -1,12 +1,8 @@
-import Yuta.Surface.ImportIndex
 import Std.Data.HashMap
-import Yuta.Surface.BodyComparison
-import Yuta.Surface.ReadIndex
 import Yuta.Surface.Link
-import Yuta.Surface.FactIndex
 import Yuta.Surface.SyntaxEq
-import Yuta.Kernel.UK3.Similar
-import Yuta.Kernel.OneContext.Erase
+import Yuta.Kernel.Similar
+import Yuta.Kernel.Erase
 
 /-! Read the source a second time and compare it with what the kernel checked.
 
@@ -27,26 +23,26 @@ happen, so there is nothing to compare in it. When a function takes its own argu
 source body at fresh arguments against a separately type-checked candidate.
 No candidate is used to resolve a constructor or to interpret the source. -/
 namespace Surface.Reread
-open UK2 UK2.Expr Surface
+open Yuta.Term Yuta.Term.Expr Surface
 open YutaUsage (Mode)
 
 structure View where
   /-- The declaration instance whose syntax is being read. -/
   owner : String := ""
   w : World
-  all : List Module
+  all : List Spec
   mods : List String
   tps : List (String × TRef) := []
   vars : List (String × Expr × Expr) := []
   law : Bool := false
   /-- What each function name stands for, with its place among the globals. -/
-  bodies : UK3.Names.Bodies := fun _ => none
+  bodies : Yuta.Metatheory.Names.Bodies := fun _ => none
 
 /-- What is known of the unknown values. Reading again after a value was opened
 makes the same constants under the same names, so `parts`, which name its
 fields, are counted apart. -/
 structure Case where
-  env : UK2.Env
+  env : Yuta.Term.Env
   next : Nat := 0
   parts : Nat := 0
   /-- Original ground equations and their bottom-up transition table.
@@ -80,12 +76,12 @@ def ignores : Nat → Expr → Option Expr
   | 0,t => some t
   | n+1,.lam _ _ _ t =>
     let u := subst [.univ 0] t
-    if OneContext.Many.erase t == lift 1 (OneContext.Many.erase u) then ignores n u else none
+    if Yuta.Admission.Many.erase t == lift 1 (Yuta.Admission.Many.erase u) then ignores n u else none
   | _,_ => none
 
 /-- Moving a value along an equation does not change it: a proof without
 unknowns always computes to `refl`. So a move along a proof that is still
-unknown is dropped, also under a binder (`OneContext.Moves`). A branch that
+unknown is dropped, also under a binder (`Yuta.Admission.Moves`). A branch that
 uses the index of `refl` is not a move and stays. -/
 def unmoved (t : Expr) : Expr :=
   match t with
@@ -107,7 +103,7 @@ termination_by t
 decreasing_by all_goals first | (simp_wf; omega) | (have := List.sizeOf_lt_of_mem ‹_›; simp_wf; omega)
 
 
-private def unmovedShared := UK2.Shared.run {
+private def unmovedShared := Yuta.Term.Shared.run {
     elim := fun _ k r m bs x =>
       match r,bs with
       | [fields],[b] =>
@@ -122,38 +118,23 @@ private def unmovedShared := UK2.Shared.run {
     rcases r with _|⟨a,_|⟨b,rs⟩⟩ <;> rcases bs with _|⟨u,_|⟨v,us⟩⟩ <;> rfl) 0
 
 @[csimp] private theorem unmoved_eq : @unmoved = @unmovedShared := by
-  funext t; unfold unmovedShared; rw [UK2.Shared.run_eq]
+  funext t; unfold unmovedShared; rw [Yuta.Term.Shared.run_eq]
 
-/-- Count nodes, disregarding the lengths of names. -/
+mutual
+/-- Count nodes for the termination measure, without allocating lists of sizes. -/
 def nodes : Expr → Nat
   | .pi _ _ a b | .lam _ _ a b | .sigma _ _ a b | .app a b => 1 + nodes a + nodes b
   | .pack a b c | .split a b c => 1 + nodes a + nodes b + nodes c
-  | .intro _ _ xs | .fam _ xs => 1 + (xs.map nodes).sum
-  | .elim _ _ m bs x => 1 + nodes m + nodes x + (bs.map nodes).sum
+  | .intro _ _ xs | .fam _ xs => 1 + nodesAll xs
+  | .elim _ _ m bs x => 1 + nodes m + nodes x + nodesAll bs
   | _ => 1
-termination_by t => t
-decreasing_by all_goals first | (simp_wf; omega) | (have := List.sizeOf_lt_of_mem ‹_›; simp_wf; omega)
-
-/- Avoid the intermediate lists of sizes on every pass through the
-termination check. -/
-mutual
-private def count : Expr → Nat
-  | .pi _ _ a b | .lam _ _ a b | .sigma _ _ a b | .app a b => 1 + count a + count b
-  | .pack a b c | .split a b c => 1 + count a + count b + count c
-  | .intro _ _ xs | .fam _ xs => 1 + counts xs
-  | .elim _ _ m bs x => 1 + count m + count x + counts bs
-  | _ => 1
-private def counts : List Expr → Nat
+def nodesAll : List Expr → Nat
   | [] => 0
-  | t::ts => count t + counts ts
+  | t::ts => nodes t + nodesAll ts
 end
 
-@[csimp] private theorem nodes_eq : nodes = count := by
-  funext t
-  induction t using Expr.rec (motive_2 := fun ts => (ts.map nodes).sum = counts ts) with
-  | nil => rfl
-  | cons => simp only [counts,List.map_cons,List.sum_cons, *]
-  | _ => simp only [nodes,count, *]
+theorem nodesAll_eq (xs : List Expr) : nodesAll xs = (xs.map nodes).sum := by
+  induction xs <;> simp [nodesAll, *]
 
 abbrev Equations := List (Expr × Expr)
 
@@ -191,16 +172,6 @@ decreasing_by all_goals first | (simp_wf; omega) | (have := List.sizeOf_lt_of_me
 theorem canon_layer (fs : Equations) (t : Expr) :
     canon fs t = target fs (layer (canon fs) t) := by
   rw [canon.eq_def]; cases t <;> rfl
-
-@[csimp] theorem canon_eq : @canon = @FactIndex.run := by
-  funext fs
-  rw [FactIndex.run_eq]
-  change canon fs = FactIndex.visit (target fs)
-  funext t
-  induction t using Expr.rec (motive_2 := fun xs => xs.map (canon fs) = xs.map (FactIndex.visit (target fs))) with
-  | nil => rfl
-  | cons => simp only [List.map_cons, *]
-  | _ => rw [canon_layer, FactIndex.visit.eq_def]; simp only [layer, *]
 
 /-- Did the new computation expose this key? -/
 def containsState (s t : Expr) : Bool :=
@@ -262,11 +233,8 @@ decreasing_by
 def settleAt (facts : Equations) (t : Expr) : E Expr :=
   if facts.isEmpty then .ok t else reduceWith facts [] t
 
-def settleExpanded (facts : Equations) (t : Expr) : E Expr := do
-  settleAt facts (← compute (unmoved (← compute t)))
-
-def settleIn (defs : List (String × Expr)) (facts : List (Expr × Expr)) (t : Expr) : E Expr :=
-  settleExpanded facts (expand defs t)
+def settleIn (defs : List (String × Expr)) (facts : List (Expr × Expr)) (t : Expr) : E Expr := do
+  settleAt facts (← compute (unmoved (← compute (expand defs t))))
 
 /-! The left side of a declaration is fixed before any case is opened.
 Only the last part of settling it depends on the equations. -/
@@ -422,7 +390,7 @@ private theorem reduce_eq (t : Expr) (fs : Equations) :
   rfl
 
 private theorem prepare_eq (defs t fs) : run (prepare defs t) fs = settleIn defs fs t := by
-  unfold run prepare settleIn settleExpanded
+  unfold run prepare settleIn
   cases h : compute (expand defs t) with
   | error => rfl
   | ok u =>
@@ -461,7 +429,7 @@ def bindIn (c t : Expr) : R Expr := do
 
 /-! Types -/
 
-def fillerOf (v : View) (m : String) (has : Module → Bool) : Option Module :=
+def fillerOf (v : View) (m : String) (has : Spec → Bool) : Option Spec :=
   v.all.find? fun n => n.of == some m && v.w.fillers.contains (m,n.name) && has n
 
 /-- The declaration that a type name means here, and the key it has after the
@@ -512,7 +480,7 @@ def refIsInfo (p : Pos) : TRef → R Bool
     let i ← instNamed p t
     let v ← read
     -- A `type` hole hides that data fills it.
-    let hides := fun (m : Module) => match itemOf m (short t.key) with
+    let hides := fun (m : Spec) => match itemOf m (short t.key) with
       | some (.data d) => !d.info && d.ctors.isNone && v.w.fillers.contains (m.name,i.owner)
       | _ => false
     return i.info && (v.mods.contains i.owner || !v.all.any hides)
@@ -523,10 +491,7 @@ def isInfo (fuel : Nat) (e : Syn) : R Bool :=
   | fuel+1 => do
   match e with
   | .same .. => return true
-  | .tuple _ a t =>
-    -- As in `refIsInfo`: a part that is only an index does not count.
-    if a.usage == some .index then isInfo fuel t else
-    return (← (a.ty.map (isInfo fuel)).getD (return true)) && (← isInfo fuel t)
+  | .tuple _ a t => return (← (a.ty.map (isInfo fuel)).getD (return true)) && (← isInfo fuel t)
   | .arrow _ once .. => return !once
   | .call _ f _ => isInfo fuel f
   | .name _ x _ =>
@@ -833,17 +798,17 @@ private def steps : Nat := 1000
 
 -- Keep the ordinary borrowed structural test in the inner lookup loop.
 -- Compare complete normal forms with sharing.
-attribute [local csimp] UK2.Shared.comparison_eq
+attribute [local csimp] Yuta.Term.Shared.comparison_eq
 
 /-- Whether two terms are equal by their names, without unfolding all of them.
 Unfolding every name can make a term that no memory holds, so this comes first.
-A yes is what full normal forms would say (`UK3.Names.similarTells`); a no says
+A yes is what full normal forms would say (`Yuta.Metatheory.Names.similarTells`); a no says
 nothing. -/
-def byName (bodies : UK3.Names.Bodies) (l r : Expr) : Bool := (UK3.Names.similar bodies 400 l r steps).1
+def byName (bodies : Yuta.Metatheory.Names.Bodies) (l r : Expr) : Bool := (Yuta.Metatheory.Names.similar bodies 400 l r steps).1
 
 /-! Comparisons use names first, to avoid expanding large programs. -/
 
-def look (bodies : UK3.Names.Bodies) (defs : List (String × Expr)) (facts : List (Expr × Expr))
+def look (bodies : Yuta.Metatheory.Names.Bodies) (defs : List (String × Expr)) (facts : List (Expr × Expr))
     (l r : Expr) : E (Bool × Expr × Expr) := do
   let opened := openedAt (facts.filter (·.1 matches .global _))
   if byName bodies (opened l) (opened r) then return (true,l,r)
@@ -885,11 +850,32 @@ def equalAt (fuel : Nat) (a l r : Expr) : R Bool :=
 /-! A table is supplied by the caller. It is not part of the reading state. -/
 abbrev Hints := List LambdaHint
 
+/-- The reader asks only for a verdict, the certificate also needs the placed pair.
+The equalities identify both outputs without repeating placement. -/
+@[inline] def withTyped {D : Yuta.Admission.Fams} {S : Yuta.Admission.Scope}
+    (ok : _root_.Yuta.Typing.Ready D.sig) (n : Yuta.Admission.Known D S)
+    (t a : Expr) {R : Type} (no : R)
+    (yes : ∀ x y, x = S.at_ t → y = S.at_ a → _root_.Yuta.Typing.Types D.sig S.ctx x y → R) : R :=
+  match (Yuta.Admission.walk ok n a).sorted ok n.formed, Yuta.Admission.walk ok n t with
+  | .yes A _ l j,.yes g =>
+    match _root_.Yuta.Typing.against ok n.formed (a := A.out) ⟨l,j⟩ g.ans with
+    | .isTrue h => yes g.out A.out g.eq A.eq h
+    | .isFalse _ => no
+  | _,_ => no
+
+def HasType (d : Kernel) (t a : Expr) : Prop :=
+  _root_.Yuta.Typing.Types d.fams.sig d.module.scope.ctx (d.module.scope.at_ (d.entry t))
+    (d.module.scope.at_ (d.entry a))
+
+def checkEntry (d : Kernel) (t a : Expr) : {b : Bool // b = true → HasType d t a} :=
+  withTyped d.log.tabled.table.2.ready d.module.known (d.entry t) (d.entry a)
+    ⟨false,by simp⟩ fun _ _ et ea h => ⟨true,fun _ => by unfold HasType; rw [← et, ← ea]; exact h⟩
+
 namespace Hints
 
 /-- Give the local constants used by the instantiated term to a temporary
 kernel context, following dependencies of their types, oldest first. -/
-def context (d : Kernel) (env : UK2.Env) (ts : List Expr) : Option Kernel := do
+def context (d : Kernel) (env : Yuta.Term.Env) (ts : List Expr) : Option Kernel := do
   let mut needed := namesInAll ts []
   let mut locals := []
   for e in env.globals do
@@ -906,15 +892,7 @@ def context (d : Kernel) (env : UK2.Env) (ts : List Expr) : Option Kernel := do
 /-- Use the same typing judgement as the kernel. Resource accounting is
 still done on the actual declaration, not on this temporary copy. -/
 def typed (d : Kernel) (t a : Expr) : Bool :=
-  fixedAt 0 t && fixedAt 0 a &&
-    let ok := d.log.tabled.table.2.ready
-    let n := d.module.known
-    match (OneContext.walk ok n (d.entry a)).sorted ok n.formed,OneContext.walk ok n (d.entry t) with
-    | .yes A _ l j,.yes g =>
-      match _root_.Param.against ok n.formed (a := A.out) ⟨l,j⟩ g.ans with
-      | .isTrue _ => true
-      | .isFalse _ => false
-    | _,_ => false
+  fixedAt 0 t && fixedAt 0 a && (checkEntry d t a).val
 
 /-- Substitute current captures before asking the kernel for a derivation.
 The originating scope has no authority over the values of its names. -/
@@ -1345,29 +1323,14 @@ def sameBody (H : Hints) (p : Pos) (name : String) (body : Syn) (a t : Expr) : R
   unless ← equalAt deep a t r do
     wrong p s!"{name} was translated to something else:\n  source {(← read).w.print [] (← settle r)}\n  kernel {(← read).w.print [] (← settle t)}"
 
-private def equationRows (env : UK2.Env) :=
-  (env.families.filter (isEq ·.1)).reverse
-
-theorem equationRows_eq (env) :
-    equationRows env = env.families.reverse.filter (isEq ·.1) := by
-  simp [equationRows,List.filter_reverse]
-
 /-- Several families may mean the same equality. -/
-private def renameEqualities (eqs : List (String × Bool × Family)) (t : Expr) : Expr :=
-  (⟨fun k => ((eqs.filterMap fun (k,_,f) => (eqs.find? (·.2.2 == f)).map fun (j,_) => (k,j)).lookup k).getD k,.global⟩ : UK3.SigMap).act t
-
-private def oneEquality (env : UK2.Env) (t : Expr) : Expr :=
-  renameEqualities (equationRows env) t
+private def oneEquality (env : Yuta.Term.Env) (t : Expr) : Expr :=
+  let eqs := env.families.reverse.filter (isEq ·.1)
+  (⟨fun k => ((eqs.filterMap fun (k,_,f) => (eqs.find? (·.2.2 == f)).map fun (j,_) => (k,j)).lookup k).getD k,.global⟩ : Yuta.Metatheory.SigMap).act t
 
 private def sameType (a b : Expr) : R Bool := do
   let env := (← get).env
   return oneEquality env (← settle a) == oneEquality env (← settle b)
-
-private def compareTypes (a b : Expr) : R Bool := do
-  let eqs := equationRows (← get).env
-  return renameEqualities eqs (← settle a) == renameEqualities eqs (← settle b)
-
-@[csimp] theorem sameType_eq : @sameType = @compareTypes := rfl
 
 private def pretty (t : Expr) : R String := do
   return (← read).w.print [] ((← settle t))
@@ -1507,21 +1470,18 @@ def enter (H : Hints) (p : Pos) (name : String) (own : View) (body : Syn) : List
     enter H p name own body xs (subst [c] e) (.app t c) ((x,c,b)::vars)
 
 /-- What the kernel has checked is the entry, not our own record `f` of it. -/
-private def recorded (entries : Index.Search (Option Entry)) (f : FnInfo) (d : FnDecl) : R Expr := do
-  let some entry := entries.get f.key | wrong d.pos s!"{d.name} was not checked"
-  unless f.law == d.law && entry.binding.mode == (if d.law then .index else reuse) do
-    wrong d.pos s!"{d.name} was checked with another use"
+private def recorded (f : FnInfo) (d : FnDecl) : R Expr := do
+  let some entry := (← get).env.globals.find? (·.name == f.key) | wrong d.pos s!"{d.name} was not checked"
   unless (← settle entry.binding.ty) == (← settle f.ty) && (d.body.isNone || entry.source matches .definition _) do
     wrong d.pos s!"{d.name} was checked at another type"
   return entry.binding.ty
 
 /-- Compare the type of a declaration, then the equations of its body.
 `says` is the declaration that gives the types: the hole, if there is one. -/
-def declaration (H : Hints) (entries : Index.Search (Option Entry))
-    (defs : Index.Search (Option Expr)) (f : FnInfo) (says d : FnDecl) (own : View) : R Unit := do
+def declaration (H : Hints) (f : FnInfo) (says d : FnDecl) (own : View) : R Unit := do
   let some out := says.out | wrong says.pos "missing type"
   let start ← get
-  let checked ← recorded entries f d
+  let checked ← recorded f d
   -- Binder by binder, so that a match in a type can depend on each of them.
   let rec says_ (fuel : Nat) (ps : List Param) (once : Bool) (out : Syn) (a : Expr) : R Unit :=
     match fuel with
@@ -1550,7 +1510,7 @@ def declaration (H : Hints) (entries : Index.Search (Option Entry))
   everywhere 256 do
     says_ deep says.params false out checked
   let some body := d.body | return
-  let some whole := defs.get f.key | if says.law then return else wrong d.pos s!"{d.name} has no translation"
+  let some whole := (← read).w.defs.lookup f.key | if says.law then return else wrong d.pos s!"{d.name} has no translation"
   -- What runs has every name unfolded. Where the entry says the same, its name will do.
   let whole := if (own.bodies f.key).isSome then .global f.key else whole
   let names := d.params.map Param.name
@@ -1560,11 +1520,10 @@ def declaration (H : Hints) (entries : Index.Search (Option Entry))
 /-- The checked bodies of the functions, the oldest numbered lowest: only those
 that are what runs once every name in them is unfolded. -/
 def bodiesOf (w : World) : Std.HashMap String (Thunk (Option (Nat × Expr))) :=
-  let ds := w.defs
-  let defs := Std.HashMap.ofList ds
+  let defs := Std.HashMap.ofList w.defs
   w.env.globals.reverse.zipIdx.foldl (fun m (e,i) =>
     match e.source, defs[e.name]? with
-    | .definition t, some u => m.insert e.name (.mk fun _ => if BodyComparison.sameBody ds t u then some (i,t) else none)
+    | .definition t, some u => m.insert e.name (.mk fun _ => if expand w.defs t == u then some (i,t) else none)
     | _, _ => m) {}
 
 /-- What of a world is read. -/
@@ -1579,7 +1538,7 @@ structure Reading where
 /-- Read modules again and compare them with the world they were checked in.
 `only` is one function with type parameters, read at unknown types with all that
 it uses at them. -/
-def compareWith (H : Hints) (all : List Module) (w : World) (only : Option String := none) (what : Reading := {}) : Err Unit := do
+def compareWith (H : Hints) (all : List Spec) (w : World) (only : Option String := none) (what : Reading := {}) : Err Unit := do
   let go := fun (v : View) (x : R Unit) => match (x.run v).run {env := w.env} with
     | .ok _ => (pure () : Err Unit)
     | .error (.wrong m) => throw s!"the translation differs from its source, or could not be compared: {m}"
@@ -1588,16 +1547,11 @@ def compareWith (H : Hints) (all : List Module) (w : World) (only : Option Strin
   let w := {w with defs := running w}
   unless w.sorted do throw "types that share a family are not told apart"
   let checked := bodiesOf w
-  let entries := Index.first Entry.name w.env.globals
-  let defs := Index.lookup w.defs
-  let candidates := Index.instances Prod.fst w.fns
-  let bodies : UK3.Names.Bodies := fun k => checked[k]?.bind (·.get)
+  let bodies : Yuta.Metatheory.Names.Bodies := fun k => checked[k]?.bind (·.get)
   -- What `only` uses at the unknown types was made for it alone.
   let mine := fun (ts : List TRef) => only.all fun key => ts.any (·.anyKey (·.startsWith (key ++ ".")))
-  let index := ImportIndex.index all
   for m in all do
-    let base : View := {w, all, mods := index.get m, bodies}
-    let spec := m.of.bind fun name => (all.find? (·.name == name)).map fun s => (s, Index.items s)
+    let base : View := {w, all, mods := visible all m, bodies}
     for item in m.items do
       let key := m.name ++ "." ++ item.name
       match item with
@@ -1611,34 +1565,34 @@ def compareWith (H : Hints) (all : List Module) (w : World) (only : Option Strin
       | .fn d =>
         if what.of.any (!·.contains m.name) then continue
         -- The Spec says what a filler must be, in the names of the Spec.
-        let hole := spec.bind fun (s,items) =>
-          match items.get d.name with
+        let hole := m.of.bind fun s => (all.find? (·.name == s)).bind fun s =>
+          match itemOf s d.name with
           | some (.fn h) => if h.body.isNone then some (s,h) else none
           | _ => none
         let (says,view) := match hole with
-          | some (s,h) => (h,{base with mods := index.get s})
+          | some (s,h) => (h,{base with mods := visible all s})
           | none => (d,base)
         let mut found := (if only.isNone then !d.tparams.isEmpty else only != some key) || d.body.isNone || !what.whole
-        for (k,e) in candidates.get key do
+        for (k,e) in w.fns do
           let e : FnEntry := e
           let .done f := e.state | continue
           unless k == key || k.startsWith (key ++ "[") do continue
           unless f.key == k && mine (e.tps.map (·.2)) do continue
           if what.done.contains k then
-            go base (discard <| recorded entries f d)
+            go base (discard <| recorded f d)
             found := true
             continue
           let given := (says.tparams.zip (e.tps.map (·.2)))
-          go {view with tps := given, law := d.law, owner := f.key} (declaration H entries defs f says d {base with tps := e.tps, law := d.law, owner := f.key})
+          go {view with tps := given, law := d.law, owner := f.key} (declaration H f says d {base with tps := e.tps, law := d.law, owner := f.key})
           found := true
         unless found do fail d.pos s!"{d.name} was not translated"
 
 /-- Extract the table at the boundary, before starting the reader. -/
-def compare (all : List Module) (w : World) (only : Option String := none) (what : Reading := {}) :=
+def compare (all : List Spec) (w : World) (only : Option String := none) (what : Reading := {}) :=
   compareWith w.hints all w only what
 
 /-- What fills the declaration `k` of a Spec, as the source says it. -/
-def filled (all : List Module) (k : String) : String :=
+def filled (all : List Spec) (k : String) : String :=
   match k.splitOn "." with
   | [s,x] =>
     let hole := (all.find? (·.name == s)).bind (itemOf · x) |>.any fun
@@ -1648,7 +1602,7 @@ def filled (all : List Module) (k : String) : String :=
     let by_ := if hole then all.find? fun m => m.of == some s && (itemOf m x).isSome else none
     (by_.map (·.name)).getD s ++ "." ++ x
   | _ => k
-partial def filledRef (all : List Module) : TRef → TRef
+partial def filledRef (all : List Spec) : TRef → TRef
   | .mk k as => .mk (filled all k) (as.map (filledRef all))
   | .pair b c x y => .pair b c (filledRef all x) (filledRef all y)
   | .fn once m x y => .fn once m (filledRef all x) (filledRef all y)
@@ -1656,52 +1610,45 @@ partial def filledRef (all : List Module) : TRef → TRef
 /-- What linking is asked: that the declaration that the source names fills each
 hole of the part. The kernel has compared only the types of these, and two
 functions can have one type. That the entries of the part are the same but for
-the holes is what `OneContext.linkAll` gives. -/
-def joined (all : List Module) (out : World) (p : Placed) : Err Unit := do
-  let w := p.part.world
+the holes is what `Yuta.Admission.linkAll` gives. -/
+def joined (all : List Spec) (out : World) (w : World) (names : Renaming) (fills : List (Option String)) : Err Unit := do
   let entries := w.env.log.filterMap fun (i,_) => match i with
     | .const k _ body => some (k,body.isNone)
     | .data k _ hole .. => if hole then some (k,true) else none
-  unless entries.length == p.fills.length do throw "linking lost a declaration"
+  unless entries.length == fills.length do throw "linking lost a declaration"
   for i in w.insts do
     if i.opaque_ then continue
     -- A type that refers to what fills a hole can be another family here, with
     -- other numbers. The part that made that one is compared with it.
     let ref := filledRef all i.ref
-    unless out.insts.any fun j => j.ref == ref && j.info == i.info && (j.ctors == i.ctors || p.names.fams.get? i.family != some j.family) do
+    unless out.insts.any fun j => j.ref == ref && j.info == i.info && (j.ctors == i.ctors || names.fams.get? i.family != some j.family) do
       throw s!"linking changed {i.ref.show true}"
-  for ((k,hole),fill) in entries.zip p.fills do
+  for ((k,hole),fill) in entries.zip fills do
     let wrong := fun (_ : Unit) => (throw s!"linking put something else in the place of {k}" : Err Unit)
     if !hole then
       -- Another part may have the same declaration.
-      let same := match out.env.kernel.bodies.get? k,(w.env.kernel.bodies.get? k).map p.names.act with
+      let same := match out.env.kernel.bodies.get? k,(w.env.kernel.bodies.get? k).map names.act with
         | some s,some t => s == t || out.env.kernel.view.act s == out.env.kernel.view.act t
         | _,_ => false
-      unless fill.isNone && p.names.name k == k && same do wrong ()
+      unless fill.isNone && names.name k == k && same do wrong ()
     else if let some i := w.insts.find? (·.family == k) then
       let some j := out.insts.find? (·.ref == filledRef all i.ref) | wrong ()
-      unless fill == some k && p.names.fams.get? k == some j.family do wrong ()
-      -- 型引数の置換で名前が変わったときは、開いた型への別名も下で照合する。
-      if j.opaque_ && j.family == k then
-        unless j.ref.key == i.ref.key && out.env.kernel.open_.contains k do wrong ()
-      else
-        unless out.env.kernel.bodies.get? k == some (← j.whole out) do wrong ()
+      unless fill == some k && names.fams.get? k == some j.family && out.env.kernel.bodies.get? k == some (← j.whole out) do wrong ()
     else
       let some (e : FnEntry) := w.fns.lookup k | wrong ()
       let some to := fill | wrong ()
       let some (g : FnEntry) := out.fns.lookup to | wrong ()
       let .done f := g.state | wrong ()
       let base := filled all ((k.splitOn "[").head!)
-      unless f.key == to && p.names.consts.get? k == some to && (to == base || to.startsWith (base ++ "[")) &&
+      unless f.key == to && names.consts.get? k == some to && (to == base || to.startsWith (base ++ "[")) &&
         g.tps.map (·.2) == e.tps.map (filledRef all ·.2) do wrong ()
 
 /-- A table for each separate translation. Missing tables are empty. -/
 structure Tables where
   linked : Hints := []
-  parts : List Hints := []
-  trials : List Hints := []
+  history : List Hints := []
 
-def Tables.ofBuilt (b : Built) : Tables :=
-  ⟨b.world.hints, b.parts.map (·.part.world.hints), b.trials.map (·.2.2.hints)⟩
+def Tables.ofWorld (b : World) : Tables :=
+  ⟨b.hints, b.history.map fun step => step.source.hints⟩
 
 end Surface.Reread

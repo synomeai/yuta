@@ -3,28 +3,28 @@ import Deforest
 /-! Discharge the input-shape condition with the existing machine relation.
 No second traversal at run time. The indices and head type are arbitrary. -/
 namespace AutoRegion.Deforest
-open Surface.Machine UK2 UK25 UK3 YutaUsage
-open OneContext (Fams place)
+open Surface.Machine Yuta.Term Yuta.Observation Yuta.Metatheory YutaUsage
+open Yuta.Admission (Fams place)
 
-theorem shape {D : Fams} {k : String} {f : Param.Decl} {nil cons : Row}
+theorem shape {D : Fams} {k : String} {f : Yuta.Typing.Decl} {nil cons : Row}
     {hd : Field} {m : Mode} {ix : List Expr}
-    (sig : Param.Tidy D.sig) (decl : D.sig.find k = some f)
+    (sig : Yuta.Typing.Tidy D.sig) (decl : D.sig.find k = some f)
     (rows : f.shape.rows = [nil,cons]) (empty : nil.fields = [])
     (step : cons.fields = [hd,.child m ix]) (live : m.live = true)
     {v t on} (h : Holds D on v t) (runtime : on = true)
-    {indices} (ty : Param.Types D.sig [] t (.fam k indices)) : Spine v := by
+    {indices} (ty : Yuta.Typing.Types D.sig [] t (.fam k indices)) : Spine v := by
   induction h generalizing indices with
   | absent => contradiction
   | type q h => exact (noType sig q h ty (.refl _) rfl (by simp)).elim
   | pair q =>
-    obtain ⟨_,_,_,_,q,_,r⟩ := (Param.multiType sig ty q).form
+    obtain ⟨_,_,_,_,q,_,r⟩ := (Yuta.Typing.multiType sig ty q).form
     cases Canonical.Join.head (q.symm.trans r) rfl rfl
   | fn q =>
     rw [place] at q
-    obtain ⟨_,_,q⟩ := (Param.multiType sig ty q).form
+    obtain ⟨_,_,q⟩ := (Yuta.Typing.multiType sig ty q).form
     cases Canonical.Join.head q rfl rfl
   | @node _ key j xs vs _ f0 row path found tag flen vlen has ih =>
-    obtain ⟨f',row',df,dr,fields,eq⟩ := (Param.multiType sig ty path).form
+    obtain ⟨f',row',df,dr,fields,eq⟩ := (Yuta.Typing.multiType sig ty path).form
     cases Canonical.Join.head eq rfl rfl
     cases found.symm.trans decl
     cases found.symm.trans df
@@ -57,12 +57,12 @@ theorem shape {D : Fams} {k : String} {f : Param.Decl} {nil cons : Row}
           | [] | [_] | _::_::_::_ => simp at vlen
     | _+2 => simp at tag
 
-theorem typedSafe {D : Fams} {k : String} {f : Param.Decl} {nil cons : Row}
+theorem typedSafe {D : Fams} {k : String} {f : Yuta.Typing.Decl} {nil cons : Row}
     {hd : Field} {m : Mode} {ix : List Expr}
-    (sig : Param.Tidy D.sig) (decl : D.sig.find k = some f)
+    (sig : Yuta.Typing.Tidy D.sig) (decl : D.sig.find k = some f)
     (rows : f.shape.rows = [nil,cons]) (empty : nil.fields = [])
     (step : cons.fields = [hd,.child m ix]) (live : m.live = true)
-    {x t indices} (h : Holds D true x t) (ty : Param.Types D.sig [] t (.fam k indices))
+    {x t indices} (h : Holds D true x t) (ty : Yuta.Typing.Types D.sig [] t (.fam k indices))
     {tab g d c out} (s : Chain.Frames tab g) (p : candidate d tab 1 c = some out) (n) :
     Keeps (Fusion.invoke n g [x] c) (Fusion.invoke n g [x] out) :=
   candidateSafe s p (shape sig decl rows empty step live h rfl ty) n

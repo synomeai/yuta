@@ -6,9 +6,9 @@ values `θ` of the unknown constants that are good for the case: the answer has
 only constants with a value, a value that has to be opened is a member of its
 type, and an impossible branch is reached for no `θ`. -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Moves (Even El Ty Vals Shut Ev)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev)
 
 structure Later (c d : Case) : Prop where
   old : ∀ g ∈ c.env.globals, g ∈ d.env.globals

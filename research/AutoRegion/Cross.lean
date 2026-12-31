@@ -4,7 +4,7 @@ import Fusion
 symbolic prefix can be read. Never borrow the caller's globals for the
 callee's captures. -/
 namespace AutoRegion.Cross
-open Surface.Machine UK2 UK3 Fusion
+open Surface.Machine Yuta.Term Yuta.Metatheory Fusion
 
 def Env (d : Nat) (g : List Value) (es : List Code) (vs : List Value) :=
   ∀ (i : Nat) e, es[i]? = some e → ∃ v, vs[i]? = some v ∧ evalAt d g e = .ok v
@@ -44,7 +44,7 @@ theorem peeled {d g es vs xs ys a out b n f v} {again : Value → E Value}
     | succ n =>
       simp only [List.mapM_cons,bindOK,pureOK] at args
       obtain ⟨y,h,ys,hs,rfl⟩ := args
-      simp [evalAt,pureOK] at e
+      simp [evalAt,evalWith,pureOK] at e
       subst f
       simp only [List.length_cons,List.replicate_succ,List.zip_cons_cons,feed,
         Bool.false_eq_true,ite_false,bindOK,enter] at r
@@ -126,10 +126,10 @@ theorem flat {f : Code → Option Code} {rs : List (List Bool)} {as bs : List Co
   cases n with
   | zero => intro v e; contradiction
   | succ n =>
-    rw [Nat.succ_add,dispatchAt.eq_def,dispatchAt.eq_def]
+    rw [Nat.succ_add,dispatchAt,dispatchWith.eq_def strict,dispatchWith.eq_def strict]
     cases w with
     | node k j xs =>
-      simp only
+      simp only [Eval.select]
       cases r : rs[j]? with
       | none => exact .refl
       | some row =>
@@ -139,7 +139,7 @@ theorem flat {f : Code → Option Code} {rs : List (List Bool)} {as bs : List Co
         rcases mapped m j with ⟨a,b⟩ | ⟨x,y,a,b,ok⟩
         · rw [a,b]; exact .refl
         · have z : xs.zip ([] : List Bool) = [] := by cases xs <;> rfl
-          simp only [a,b,z,feed]
+          simp only [a,b,Eval.applyArm,strict,Val.strictFields,z,feed]
           exact (h n _ _ ok).bind fun _ => .refl
     | _ => exact .refl
 
@@ -158,7 +158,7 @@ theorem safe {t ret es c out} (p : spec t ret es c = some out)
       | slot i =>
         simp [spec,Option.bind_eq_some_iff] at p
         obtain ⟨v,h,hv⟩ := s i out p.1
-        simp only [evalAt.eq_def (n+1),h,Option.getD_some]
+        simp only [evalAt,evalWith.eq_def strict (n+1),Code.layer,lookupSlot,h,Option.getD_some]
         intro w e
         simp [pureOK] at e
         subst w
@@ -166,12 +166,12 @@ theorem safe {t ret es c out} (p : spec t ret es c = some out)
       | node k j xs =>
         simp [spec,Option.bind_eq_some_iff] at p
         obtain ⟨ys,h,rfl⟩ := p
-        simp only [evalAt.eq_def (n+1),evalAt.eq_def (n+d+1)]
+        simp only [evalAt,evalWith.eq_def strict (n+1),evalWith.eq_def strict (n+d+1)]
         exact (mappedEval h (fun _ _ m => ih m s n)).bind fun _ => .refl
       | pair l r x y =>
         simp [spec,Option.bind_eq_some_iff] at p
         obtain ⟨a,ha,b,hb,rfl⟩ := p
-        simp only [evalAt.eq_def (n+1),evalAt.eq_def (n+d+1)]
+        simp only [evalAt,evalWith.eq_def strict (n+1),evalWith.eq_def strict (n+d+1)]
         exact (ih ha s n).bind fun _ => (ih hb s n).bind fun _ => .refl
       | split x b =>
         cases x <;> try contradiction
@@ -184,13 +184,14 @@ theorem safe {t ret es c out} (p : spec t ret es c = some out)
         cases d with
         | zero => contradiction
         | succ d =>
-          simp only [evalAt.eq_def (d+1),bindOK,pureOK] at hv
+          simp only [evalAt,evalWith.eq_def strict (d+1),bindOK,pureOK] at hv
           obtain ⟨a,ha,b',hb,rfl⟩ := hv
           intro w ew
           cases n with
-          | zero => simp [evalAt,bindOK] at ew
+          | zero => simp [evalAt,evalWith,bindOK] at ew
           | succ n =>
-            simp only [evalAt.eq_def (n+2),evalAt.eq_def (n+1),h,Option.getD_some,pure_bind] at ew
+            simp only [evalAt,evalWith.eq_def strict (n+2),evalWith.eq_def strict (n+1),
+              Code.layer,lookupSlot,Eval.split,h,Option.getD_some,pure_bind] at ew
             exact more (by omega) _ _ _ (ih p ((s.push ((evalNext _).1 _ _ _ ha)).push
               ((evalNext _).1 _ _ _ hb)) (n+1) w ew)
       | elim rs arms x =>
@@ -209,14 +210,15 @@ theorem safe {t ret es c out} (p : spec t ret es c = some out)
           cases d with
           | zero => contradiction
           | succ d =>
-            simp only [evalAt.eq_def (d+1),bindOK,pureOK] at hv
+            simp only [evalAt,evalWith.eq_def strict (d+1),bindOK,pureOK] at hv
             obtain ⟨ys,fields,rfl⟩ := hv
             intro w ew
             cases n with
-            | zero => simp [evalAt,bindOK] at ew
+            | zero => simp [evalAt,evalWith,bindOK] at ew
             | succ n =>
-              simp only [evalAt.eq_def (n+2),evalAt.eq_def (n+1),h,Option.getD_some,pure_bind] at ew
-              rw [Cut.select hr ha] at ew
+              simp only [evalAt,evalWith.eq_def strict (n+2),evalWith.eq_def strict (n+1),
+                Code.layer,lookupSlot,h,Option.getD_some,pure_bind] at ew
+              rw [← dispatchAt,Cut.select hr ha] at ew
               have fs := Keeps.mapM (fun x => (evalNext d).1 g x) xs _ fields
               obtain ⟨ws,sw,ev⟩ := opened s fs hp ew
               exact more (by omega) _ _ _ (ih hb sw n w ev)
@@ -224,12 +226,12 @@ theorem safe {t ret es c out} (p : spec t ret es c = some out)
           rename_i cond
           simp [Option.bind_eq_some_iff] at p
           obtain ⟨bs,m,rfl⟩ := p
-          simp only [evalAt.eq_def (n+1),evalAt.eq_def (n+d+1)]
+          simp only [evalAt,evalWith.eq_def strict (n+1),evalWith.eq_def strict (n+d+1)]
           have hx : Keeps (evalAt n vs (.slot i)) (evalAt (n+d) g e) := by
             cases n with
             | zero => intro w ew; contradiction
             | succ n =>
-              simp only [evalAt.eq_def (n+1),h,Option.getD_some]
+              simp only [evalAt,evalWith.eq_def strict (n+1),Code.layer,lookupSlot,h,Option.getD_some]
               intro w ew
               simp [pureOK] at ew
               subst w
@@ -281,7 +283,7 @@ theorem resolved {t tab c xs out g n d ys f v} (lk : Linked tab g)
     cases n with
     | zero => contradiction
     | succ n =>
-      simp only [evalAt.eq_def (n+1),bindOK] at e
+      simp only [evalAt,evalWith.eq_def strict (n+1),bindOK] at e
       obtain ⟨a,ea,b,eb,h⟩ := e
       have call : enter (evalAt d) a b = .ok f := by
         cases a with
@@ -304,7 +306,7 @@ theorem resolved {t tab c xs out g n d ys f v} (lk : Linked tab g)
       cases fn <;> try contradiction
       rename_i b
       obtain ⟨frame,head⟩ := lk i b h
-      simp [evalAt,head,pureOK] at e
+      simp [evalAt,evalWith,lookupSlot,head,pureOK] at e
       subst f
       obtain ⟨⟨env,a⟩,hp,ha⟩ := Option.bind_eq_some_iff.mp p
       have empty : Env d g [] frame := by intro i x eq; simp at eq
@@ -340,11 +342,11 @@ theorem link_safe {tab g} (lk : Linked tab g) (t n xs c) :
         | zero => simp at h
         | succ i => exact lk i body h
       cases n with
-      | zero => intro v h; simp [invoke,evalAt,bindOK] at h
+      | zero => intro v h; simp [invoke,evalAt,evalWith,bindOK] at h
       | succ n =>
         simpa only [invoke,List.length_cons,link,List.map_cons,Nat.add_succ,
-          evalAt.eq_def (n+1),evalAt.eq_def (n+1+n+1),pure_bind,feed,
-          Bool.false_eq_true,ite_false,enter] using ih next b
+          evalWith.eq_def strict (n+1),evalWith.eq_def strict (n+1+n+1),pure_bind,feed,
+          Eval.field,Bool.false_eq_true,ite_false,enter,Eval.beta] using ih next b
     | _ => exact invokeMore (Nat.le_add_right _ _) g _ _
 
 -- A table built by evaluating definitions in their original frames satisfies
@@ -360,7 +362,7 @@ theorem extend {tab g c v n} (h : Linked tab g) (ev : evalAt n g c = .ok v) :
     cases n with
     | zero => contradiction
     | succ n =>
-      simp [evalAt,pureOK] at ev
+      simp [evalAt,evalWith,pureOK] at ev
       subst v
       exact ⟨g,rfl⟩
 

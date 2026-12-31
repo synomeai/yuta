@@ -1,4 +1,4 @@
-import Overwrite
+import research.MemoryReuse.Overwrite
 
 namespace Yuta.Memory.Recycling
 open Model
@@ -62,7 +62,7 @@ theorem optimized_eq (s : RState) (fuel : Nat) :
 
 #print axioms optimized_eq
 
-def Reusable (sig : Param.Sig) (t : UK2.Expr) (p : Program) :=
+def Reusable (sig : _root_.Yuta.Typing.Sig) (t : Yuta.Term.Expr) (p : Program) :=
   Agreement sig t p ∧ Eligible sig t p ∧ InPlace.LocalReuse sig t p ∧
   ∀ n, (optimized (init p) n).view = run n (Yuta.Memory.init p) ∧
     ∀ d, observation (optimized (init p) n).view d ↔ observation (run n (Yuta.Memory.init p)) d
@@ -73,7 +73,7 @@ theorem reusable {sig t p} (g : Guarantees sig t p) : Reusable sig t p := by
   have e : (optimized (init p) n).view = run n (Yuta.Memory.init p) := optimized_eq _ _
   exact ⟨e,fun d => by rw [e]⟩
 
-open UK2 OneContext
+open Yuta.Term Yuta.Admission
 open Surface (Kernel)
 def ResultFor (d : Kernel) (t : Expr) :=
   AllResults d.fams.sig ((scope d.module.items).at_ t)

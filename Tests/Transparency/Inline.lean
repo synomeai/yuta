@@ -3,7 +3,7 @@ import Yuta.Surface.Transparency.Substitution.Inline
 namespace Surface.Reread.Judgement
 section
 -- Direct substitution at the head of an application, under a lambda.
-example {D : Language} {Γ : Context} {t A u B : UK2.Expr}
+example {D : Language} {Γ : Context} {t A u B : Yuta.Term.Expr}
     (f : Γ.lookup "f" = some (u,B))
     (read : Reads D [] (("z",u,B)::Γ)
       (.lam {} [.mk {} none "x" none] (.call {} (.name {} "z" []) [.name {} "x" []])) t A) :

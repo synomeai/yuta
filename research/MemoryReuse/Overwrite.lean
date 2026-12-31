@@ -1,5 +1,5 @@
-import RecycleVM
-import InPlace
+import research.MemoryReuse.RecycleVM
+import research.MemoryReuse.InPlace
 namespace Yuta.Memory.Recycling
 open Model
 
@@ -127,7 +127,7 @@ theorem fuse {s : Pool} {i x y}
 
 /-- The compiler may select any occurrence, even inside another call.
     The ownership test is a type condition, not a hypothesis on the count. -/
-def Eligible (sig : Param.Sig) (t : UK2.Expr) (p : Program) :=
+def Eligible (sig : _root_.Yuta.Typing.Sig) (t : Yuta.Term.Expr) (p : Program) :=
   ∃ names ty, Origin sig t p names ty ∧
   ∀ n bs ops xs (s : Pool) i x y refs,
     (runPool p n).1 = .active ⟨bs,swapCode ops,⟨linear,.ptr i⟩ :: xs,s,[]⟩ →
@@ -159,7 +159,7 @@ theorem eligible {sig t p} (g : Guarantees sig t p) : Eligible sig t p := by
   subst refs
   exact fuse get bs ops xs fuel
 
-open UK2 OneContext
+open Yuta.Term Yuta.Admission
 theorem checked {d : Surface.Kernel} {t A : Expr}
     (ok : d.accepts t A = true) (whole : Whole d.module.items) :
     AllResults d.fams.sig ((scope d.module.items).at_ (d.entry t))

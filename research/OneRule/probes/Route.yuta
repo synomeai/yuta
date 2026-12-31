@@ -1,0 +1,31 @@
+Library Base { data Bit { Off; On; } data K { A; B; } data Small { A; } }
+Spec First { use Base; data X; fn start: X; fn read(x: X,k: K): Bit; }
+Spec Middle { use Base; data Y; fn start2: Y; fn read2(y: Y,k: Small): Bit; }
+Spec Last { use Base; data Z; fn start3: Z; fn read3(z: Z,k: K): Bit; }
+Spec Exchange { use First; use Middle; use Last;
+  data R(x: X,y: Y); data Q(y: Y,z: Z);
+  data KM(k: K,m: Small) { A12: KM(A,A); }
+  data MK(m: Small,k: K) { A23: MK(A,A); }
+  fn f(x: X): Y; fn g(y: Y): Z;
+  law root: R(start,start2); law root2: Q(start2,start3);
+  law moved(x: X): R(x,f(x)); law moved2(y: Y): Q(y,g(y));
+  law first(x: X,y: Y,r: R(x,y),k: K,m: Small,a: KM(k,m)): read(x,k) == read2(y,m);
+  law last(y: Y,z: Z,r: Q(y,z),m: Small,k: K,a: MK(m,k)): read2(y,m) == read3(z,k);
+}
+Impl O : First { data X { X0; } fn start { X0 } fn read(x,k) { Off } }
+Impl M : Middle { data Y { Y0; } fn start2 { Y0 } fn read2(y,k) { Off } }
+Impl N : Last { data Z { Z0; } fn start3 { Z0 } fn read3(z,k) { match k { A => Off; B => On; } } }
+Impl Move : Exchange { use O; use M; use N;
+  data R(x: X,y: Y) { L(x: X,y: Y): R(x,y); }
+  data Q(y: Y,z: Z) { H(y: Y,z: Z): Q(y,z); }
+  fn f(x) { Y0 } fn g(y) { Z0 }
+}
+Proof P : Exchange(Move) {
+  law root { L(X0,Y0) } law root2 { H(Y0,Z0) }
+  law moved(x) { L(x,Y0) } law moved2(y) { H(y,Z0) }
+  law first(x,y,r,k,m,a) { refl }
+  law last(y,z,r,m,k,a) { match a { A23 => refl; } }
+}
+Library Client { use Exchange;
+  fn both: (Bit,Bit) { (read(start,B),read3(g(f(start)),B)) }
+}

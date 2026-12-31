@@ -3,7 +3,7 @@ import ReadEnd
 /-! Call-site proof. Inputs are in declaration order, slots in de Bruijn
 order. A null/erased parameter contributes no physical root. -/
 namespace AutoRegion
-open Regions UK2 OneContext Surface.Machine Infer
+open Regions Yuta.Term Yuta.Admission Surface.Machine Infer
 
 abbrev Inputs := List (Option Ref)
 def inputSlots (xs : Inputs) : Slots := fun j => xs.reverse[j]?.join

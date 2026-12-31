@@ -9,7 +9,7 @@ Spec Lex {
       S(j) => match n { 0 => ack(j, 1); S(k) => ack(j, ack(S(j), k)); };
     }
   }
-  law two: ack(2, 1) == 5;
+  law two: ack(2, 1) == 5 { refl }
 
   fn le(a: N, b: N): B {
     match a { 0 => T; S(j) => match b { 0 => F; S(k) => le(j, k); }; }
@@ -26,10 +26,5 @@ Spec Lex {
       };
     }
   }
-  law sorted: merge(Cons(0, Cons(2, Nil)), Cons(1, Nil)) == Cons(0, Cons(1, Cons(2, Nil)));
-}
-
-Proof LexLaws : Lex {
-  law two: ack(2, 1) == 5 { refl }
   law sorted: merge(Cons(0, Cons(2, Nil)), Cons(1, Nil)) == Cons(0, Cons(1, Cons(2, Nil))) { refl }
 }

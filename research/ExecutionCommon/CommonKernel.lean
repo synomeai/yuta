@@ -1,4 +1,4 @@
-import Yuta.Surface.Runs
+import Yuta.Kernel.Compute
 
 /-! Shared introduction and elimination rules for NbE and the arena.
 The view contains only the information needed to open a value. -/
@@ -52,7 +52,7 @@ def expose {X B P Y C : Type} (fields : List X → List Y) (two : X → X → Li
   introduce fields two (fun m b => .fn m (code b)) (fun _ => .pair) Head.node
 
 namespace Kernel
-open UK2
+open Yuta.Term
 abbrev Inputs := Intro Val (YutaUsage.Calls × Expr × Expr) Val
 
 @[inline] def make : Inputs → Val :=
@@ -97,7 +97,7 @@ def layer (ev : Ev M) (br : Br M) (g : List Val) (t : Expr) : M Val :=
   match t with
   | .lam k m a b => pure (make (.lam m (k,a,b) g))
   | .pack s x y => pair (ev g s) (fun _ => ev g x) (fun _ => ev g y)
-  | .intro k j xs => do return make (.intro k j (← Val.each (ev g) xs))
+  | .intro k j xs => do return make (.intro k j (← xs.mapM (ev g)))
   | .app f x => application ev (ev g f) (fun _ => ev g x)
   | .split x m b => do unpack ev g m b (← ev g x)
   | _ => Val.evalLayer ev br g t
@@ -106,12 +106,12 @@ def branch (ev : Ev M) (br : Br M) : Br M := fun g k p m bs v =>
   let wait : Unit → M Val := fun (_ : Unit) => pure (.elim g k p m bs v : Val)
   reduce (view v) (.elim bs [] fun l j b xs =>
     let selected := if k = l then
-      match b,p[j]? with
-      | some t,some bits => if bits.length = xs.length then some (t,bits) else none
+      match p[j]?,b with
+      | some bits,some t => if bits.length = xs.length then some (t,bits) else none
       | _,_ => none
     else none
     match selected with
-    | some (t,bits) => do Val.feed (call ev) (br g k p m bs) (← ev g t) (xs.zip bits)
+    | some (t,bits) => Eval.applyArm (ev g) (Val.strictFields (call ev) (br g k p m bs)) t xs bits
     | none => wait ()) wait
 
 theorem call_eq (ev : Ev M) : call ev = Val.call ev := by
@@ -129,7 +129,10 @@ theorem layer_eq (ev : Ev M) (br : Br M) : layer ev br = Val.evalLayer ev br := 
 
 theorem branch_eq (ev : Ev M) (br : Br M) : branch ev br = Val.dispatchLayer ev br := by
   funext g k p m bs v
-  cases v <;> first | rfl | (simp only [branch,view,reduce,List.append_nil,call_eq]; rfl)
+  cases v <;> try rfl
+  case node l j xs =>
+    cases hb : bs[j]? <;> cases hp : p[j]? <;>
+      simp only [branch,view,reduce,List.append_nil,call_eq,Val.dispatchLayer,Val.arm,Eval.select,hb,hp] <;> rfl
 
 end
 
@@ -154,7 +157,7 @@ theorem both (n : Nat) : eval n = Val.eval n ∧ dispatch n = Val.dispatch n := 
 
 def read : Nat → Nat → Val → E Expr
   | 0,_,_ => throw conversionExhausted
-  | n+1,d,v => Val.readLayer (eval n) (read n) List.mapM List.mapM d v
+  | n+1,d,v => Val.readLayer (eval n) (read n) d v
 
 theorem read_eq (n : Nat) : read n = Val.readback n := by
   induction n with
@@ -162,8 +165,8 @@ theorem read_eq (n : Nat) : read n = Val.readback n := by
   | succ n ih => funext d v; rw [read,Val.readback,(both n).1,ih]
 
 def compute (n : Nat) (t : Expr) : E Expr := do read n 0 (← eval n [] t)
-theorem compute_eq (n : Nat) (t : Expr) : compute n t = UK2.computeAt n t := by
-  unfold compute UK2.computeAt
+theorem compute_eq (n : Nat) (t : Expr) : compute n t = Yuta.Term.computeAt n t := by
+  unfold compute Yuta.Term.computeAt
   rw [read_eq,(both n).1]
 end Kernel
 

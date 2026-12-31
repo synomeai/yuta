@@ -3,7 +3,7 @@ import LastUse
 /-! Reading a constructor into local pointers before entering a continuation.
 The heap model uses only non-null edges. A missing slot has no pointer. -/
 namespace AutoRegion
-open Regions UK2 OneContext Surface.Machine Infer
+open Regions Yuta.Term Yuta.Admission Surface.Machine Infer
 
 variable {prior h later : Heap} {dst p : Ref} {box : Node}
 

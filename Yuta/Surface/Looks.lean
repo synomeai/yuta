@@ -3,9 +3,9 @@ import Yuta.Surface.Tables
 /-! Steps of the second reading that only look: they change nothing, and stop
 only with a message. -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
 open YutaUsage (Mode)
-open _root_.Param (Sig Declared Decl)
+open _root_.Yuta.Typing (Sig Declared Decl)
 
 variable {α β : Type} {x : R α}
 abbrev Looks (x : R α) : Prop := Quiet x fun _ _ _ => True
@@ -61,14 +61,12 @@ theorem isInfoLooks : ∀ n e, Looks (isInfo n e)
     unfold isInfo
     split
     · looks
-    · split
-      · exact ih _
-      · refine .bind ?_ fun _ => ?_
-        · rename_i a _ _
-          cases a.ty with
-          | none => exact .pure _
-          | some t => exact ih t
-        · exact (ih _).bind fun _ => .pure _
+    · refine .bind ?_ fun _ => ?_
+      · rename_i a _
+        cases a.ty with
+        | none => exact .pure _
+        | some t => exact ih t
+      · exact (ih _).bind fun _ => .pure _
     · looks
     · exact ih _
     · refine .bind (Quiet.looks .read) fun v => ?_
@@ -76,14 +74,6 @@ theorem isInfoLooks : ∀ n e, Looks (isInfo n e)
       · exact refIsInfoLooks _ _
       · exact (typeNamedLooks _).bind fun _ => .pure _
     · looks
-/-- The reader says of a tuple with an index what the kernel says of its type:
-the rest decides (`shareIndex`). -/
-theorem isInfoIndex {n p a t} (h : a.usage = some .index) : isInfo (n+1) (.tuple p a t) = isInfo n t := by
-  conv => lhs; unfold isInfo
-  simp [h]
-theorem shareIndex (data c a e) :
-    UK2.shareShape data (.sigma .index c a e) = (c == .index || UK2.shareShape data e) := by
-  simp [UK2.shareShape]
 theorem modeOfLooks (u e l) : Looks (modeOf u e l) := by
   have := isInfoLooks deep e
   unfold modeOf; looks
@@ -279,6 +269,10 @@ private theorem everywhereFinal (x : R Unit) : ∀ n, NoRequest (everywhere n x)
           cases a : everywhere n x v {s with next := c.next} with
           | ok => rw [a] at q; cases q
           | error => rw [a] at q; cases q; exact ih _ _ _ a
+
+theorem everywhereError {x : R Unit} {n v c e} (q : everywhere n x v c = .error e) :
+    (∃ m, e = .wrong m) ∨ e = .impossible :=
+  everywhereFinal x n v c e q
 
 theorem Says.everywhere {s : Sig} {P : SigMap → Prop} {L v c n} {x : R Unit} {y : R α} {A B}
     (h : Covered x v c → Says s P L v c y A B) :

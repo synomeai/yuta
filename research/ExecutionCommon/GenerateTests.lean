@@ -1,6 +1,6 @@
 import Generate
 namespace Generate.Tests
-open UK2 Yuta.Memory
+open Yuta.Term Yuta.Memory
 open YutaUsage (Mode)
 
 def d : Surface.Kernel := default

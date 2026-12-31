@@ -1,18 +1,18 @@
 import Yuta.Surface.Image
-import Yuta.Kernel.OneContext.Placed
+import Yuta.Kernel.Placed
 
 /-! Kernel equalities and constructor marks used by the reader. -/
-namespace OneContext.Moves
-open UK2 UK2.Expr UK3
+namespace Yuta.Admission.Moves
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
 open Many (erase eraseSub Each)
 
 /-! ### Equal types have equal parts -/
 
 theorem Ev.app {t u x y} (h : Ev t u) (k : Ev x y) : Ev (.app t x) (.app u y) := by
   simp only [Ev,erase] at *; exact h.app k
-theorem Ev.inst {a b x y} (h : Ev a b) (k : Ev x y) : Ev (UK2.subst [x] a) (UK2.subst [y] b) := by
+theorem Ev.inst {a b x y} (h : Ev a b) (k : Ev x y) : Ev (Yuta.Term.subst [x] a) (Yuta.Term.subst [y] b) := by
   simp only [Ev,eraseSub]; exact Even.inst h (.cons k .nil)
-theorem Ev.beta {k m a t x} : Ev (.app (.lam k m a t) x) (UK2.subst [x] t) := by
+theorem Ev.beta {k m a t x} : Ev (.app (.lam k m a t) x) (Yuta.Term.subst [x] t) := by
   simp only [Ev,erase,eraseSub]; exact ⟨_,.par (.beta (.same _) (.same _)) .refl,.refl⟩
 theorem Ev.ofPi {k b k' b' a a' t t'} (h : Ev (.pi k b a t) (.pi k' b' a' t')) : Ev a a' ∧ Ev t t' := by
   simp only [Ev,erase] at *; exact h.pi
@@ -38,13 +38,13 @@ theorem Ev.piSigma {k b a t k' b' a' t'} (h : Ev (.pi k b a t) (.sigma k' b' a' 
 theorem Ev.sigmaFam {k b a t l xs} (h : Ev (.sigma k b a t) (.fam l xs)) : False := by
   simp only [Ev,erase] at h; cases h.head (h := (2,"")) (h' := (3,l)) rfl rfl
 
-end OneContext.Moves
+end Yuta.Admission.Moves
 
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Many (erase eraseSub Each)
-open OneContext.Moves (Even El Ty Vals Shut Ev First indicesAt fieldsAt resultAt raisesPlug)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Many (erase eraseSub Each)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev First indicesAt fieldsAt resultAt raisesPlug)
 
 /-- What the kernel's names stand for in the source. -/
 structure Marks where
@@ -58,8 +58,8 @@ structure Marks where
 /-- A type whose values are proofs of equations and nothing else. -/
 inductive Proofs (s : Sig) (M : Marks) : Expr → Prop
   | eq : Ev A (.fam k ix) → M.eq k → Proofs s M A
-  | pi : Ev A (.pi k m X B) → (∀ u, Shut u → El s.fams u X → Proofs s M (UK2.subst [u] B)) → Proofs s M A
-  | sigma : Ev A (.sigma k m X B) → Proofs s M X → (∀ u, Shut u → El s.fams u X → Proofs s M (UK2.subst [u] B)) → Proofs s M A
+  | pi : Ev A (.pi k m X B) → (∀ u, Shut u → El s.fams u X → Proofs s M (Yuta.Term.subst [u] B)) → Proofs s M A
+  | sigma : Ev A (.sigma k m X B) → Proofs s M X → (∀ u, Shut u → El s.fams u X → Proofs s M (Yuta.Term.subst [u] B)) → Proofs s M A
 
 section
 variable {s : Sig} {M : Marks} {A B X t u x y : Expr}
@@ -68,12 +68,12 @@ theorem Proofs.conv (h : Proofs s M A) (e : Ev B A) : Proofs s M B := by
   | eq a b => exact .eq (e.trans a) b
   | pi a b => exact .pi (e.trans a) b
   | sigma a b c => exact .sigma (e.trans a) b c
-theorem Proofs.ofPi {k m} (h : Proofs s M (.pi k m X B)) (sh : Shut u) (j : El s.fams u X) : Proofs s M (UK2.subst [u] B) := by
+theorem Proofs.ofPi {k m} (h : Proofs s M (.pi k m X B)) (sh : Shut u) (j : El s.fams u X) : Proofs s M (Yuta.Term.subst [u] B) := by
   cases h with
   | eq a => exact a.piFam.elim
   | sigma a => exact a.piSigma.elim
   | pi a b => obtain ⟨p,q⟩ := a.ofPi; exact (b u sh (j.conv p)).conv (q.inst (.refl _))
-theorem Proofs.ofSigma {k m} (h : Proofs s M (.sigma k m X B)) : Proofs s M X ∧ ∀ u, Shut u → El s.fams u X → Proofs s M (UK2.subst [u] B) := by
+theorem Proofs.ofSigma {k m} (h : Proofs s M (.sigma k m X B)) : Proofs s M X ∧ ∀ u, Shut u → El s.fams u X → Proofs s M (Yuta.Term.subst [u] B) := by
   cases h with
   | eq a => exact a.sigmaFam.elim
   | pi a => exact a.symm.piSigma.elim
@@ -89,6 +89,6 @@ end
 /-- Equal members of `A`, functions at every closed argument. -/
 inductive Meets (s : Sig) : Expr → Expr → Expr → Prop where
   | same : Ev l r → Meets s A l r
-  | each : Ev A (.pi k m X B) → (∀ u, Shut u → El s.fams u X → Meets s (UK2.subst [u] B) (.app l u) (.app r u)) → Meets s A l r
+  | each : Ev A (.pi k m X B) → (∀ u, Shut u → El s.fams u X → Meets s (Yuta.Term.subst [u] B) (.app l u) (.app r u)) → Meets s A l r
 
 end Surface.Reread

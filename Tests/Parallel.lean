@@ -1,8 +1,8 @@
-import Yuta.Surface.Parallel
-import Yuta.Kernel.OneContext.Topological
+import Yuta.Surface.Derivation
+import Yuta.Kernel.Topological
 
 namespace Tests.Parallel
-open OneContext Dependency
+open Yuta.Admission Dependency
 
 -- Two independent providers and their common client.
 private def depends (x y : Nat) := x < 2 ∧ y = 2
@@ -36,36 +36,46 @@ private def low : Item := ⟨.index,.univ 1,some (.univ 0)⟩
 private def high : Item := ⟨.index,.univ 2,some (.univ 1)⟩
 #guard (scope (pairOver [] low high)).at_ (.var 0) == .univ 0
 #guard (scope (pairOver [] high low)).at_ (.var 0) == .univ 1
-#guard (scope (pairOver [] high low)).at_ (UK3.run Ren.exchange.sub (.var 0)) == .univ 0
+#guard (scope (pairOver [] high low)).at_ (Yuta.Metatheory.run Ren.exchange.sub (.var 0)) == .univ 0
 
-open Surface
+open Surface Surface.Recheck
 
--- Distinct positions still matter when inputs repeat.
-#eval show IO Unit from do
-  for s in [Schedule.forward,Schedule.reverse] do
-    for xs in [[],[1],[3,2,3,0,1]] do
-      unless s.parallelMap Nat.succ xs == xs.map Nat.succ do
-        throw (IO.userError "changed output order")
+private def source := "Spec S { data B { L; H; } fn a:B { L } fn b:B { H } " ++
+  "fn x:B { a } law p:x == L { refl } law q:b == H { refl } }"
 
+private def observe (r : Err World) : Bool × String :=
+  match r.bind (·.run "S.x" []) with
+  | .ok value => (true,value)
+  | .error msg => (false,msg)
+
+def main : IO Unit := do
+  let first ← IO.ofExcept (edit [] [("s",source)])
+  let bad := (source.replace "a:B { L }" "a:B { H }").replace "b:B { H }" "b:B { L }"
+  -- Selecting the first failure in completion order would be observable.
+  let wrong ← IO.ofExcept (parse "s" bad)
+  let errors := ((splitJob [] ⟨"S",wrong⟩).map (derive [])).filterMap fun r =>
+    match r.judgment.result with
+    | .error msg => some (r.name,msg)
+    | .ok _ => none
+  let [("S.p",p),("S.q",q)] := errors | throw (IO.userError "expected two errors")
+  unless p != q do throw (IO.userError "distinct locations collapsed")
+  let changed := bad.replace "x == L" "x == H" |>.replace "b == H" "b == L"
+  for text in [source,bad,changed] do
+    let ms ← IO.ofExcept (parse "s" text)
+    let expected := observe ((ordinary ms).map Session.restore)
+    if text == bad then
+      unless !expected.1 && expected.2.contains "two sides differ" do throw (IO.userError expected.2)
+    else
+      unless expected == (true,if text == source then "L" else "H") do throw (IO.userError expected.2)
+    for s in [Schedule.forward,Schedule.reverse] do
+      for widths in [[],[1,1,1,1,1],[0,2,1,0,2],[10]] do
+        let saved := fun (js : List Job) => if js.length == 1 then first.2.history else []
+        let result := parallel s (.cut widths) saved first.2.history.reverse ms
+        unless observe result == expected do throw (IO.userError s!"changed result for {widths}")
+
+#eval main
 #print axioms Topological.iff_swaps
 #print axioms Topological.built_iff
 #print axioms Schedule.parallelMap_eq
+#print axioms parallel_independent
 end Tests.Parallel
-
-open Surface
-#eval show IO Unit from do
-  let src := fun v => [("s","Spec S { data B { L; H; } fn x:B { " ++ v ++ " } fn y:B { H } fn z:B { x } }")]
-  let jobs ← IO.ofExcept (Recheck.declarations [] (src "L"))
-  let old := (Recheck.update [] jobs).map Recheck.Report.judgment
-  for text in ["H","missing"] do
-    let next ← IO.ofExcept (Recheck.declarations old (src text))
-    let observe := fun (r : Recheck.Report) => (r.name, r.judgment.checked.isOk)
-    let expected := (Recheck.update [] next).map observe
-    unless (expected.all Prod.snd) == (text == "H") do throw (IO.userError "invalid fixture")
-    for s in [Schedule.forward,Schedule.reverse] do
-      for widths in [[],[1,1,1,1],[0,2,1,0,2],[20]] do
-        let saved := fun (js : List Recheck.Job) => if js.length == 1 then old.reverse else []
-        let result := Recheck.parallel s (.cut widths) saved next
-        unless result.map observe == expected do throw (IO.userError s!"changed result for {widths}")
-
-#print axioms Surface.Recheck.parallel_independent

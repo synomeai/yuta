@@ -1,11 +1,11 @@
 import Yuta.Surface.Agreement
-import Yuta.Kernel.OneContext.Live
+import Yuta.Kernel.Live
 
 /-! What the second reading does to a term, and the constants that the term has.
 Settling a term, and replacing a constant by a new variable (`bindIn`), leave no
 constant that was not there. -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
 
 variable {L : String → Prop} {n : Nat}
 
@@ -81,11 +81,8 @@ end
 theorem computeIn {t u} (q : compute t = .ok u) (h : In L 0 t) : In L 0 u := h.star (Compute.star q)
 
 theorem targetIn {fs : Equations} (f : ∀ p ∈ fs, ∀ n, In L n p.1 → In L n p.2)
-    {t} (h : In L n t) : In L n (target fs t) := by
-  unfold target
-  cases p : fs.lookup t with
-  | none => exact h
-  | some u => exact f _ (lookupEdge p) n h
+    {t} (h : In L n t) : In L n (target fs t) :=
+  targetRel (rel := fun a b => ∀ j, In L j a → In L j b) (fun _ _ x => x) f t n h
 
 theorem canonIn {fs : Equations} (f : ∀ p ∈ fs, ∀ n, In L n p.1 → In L n p.2)
     {t} (h : In L n t) : In L n (canon fs t) := by
@@ -122,7 +119,7 @@ decreasing_by
 
 theorem settleIn' {defs : List (String × Expr)} {facts : List (Expr × Expr)} (d : ∀ k t, defs.lookup k = some t → In L 0 t)
     (f : ∀ p ∈ facts, ∀ n, In L n p.1 → In L n p.2) {t u} (q : settleIn defs facts t = .ok u) (h : In L 0 t) : In L 0 u := by
-  rw [settleIn,settleExpanded,bindOK] at q
+  rw [settleIn,bindOK] at q
   obtain ⟨a,p,q⟩ := q
   rw [bindOK] at q
   obtain ⟨b,r,q⟩ := q
@@ -138,19 +135,19 @@ theorem settleIn' {defs : List (String × Expr)} {facts : List (Expr × Expr)} (
 def SigMap.set (θ : SigMap) (k : String) (u : Expr) : SigMap := ⟨θ.fam,fun j => if j = k then u else θ.glob j⟩
 theorem setHere (θ : SigMap) (k u) : (SigMap.set θ k u).glob k = u := ite_eq_left rfl
 theorem setThere {θ : SigMap} {k j u} (h : j ≠ k) : (SigMap.set θ k u).glob j = θ.glob j := ite_eq_right h
-theorem setClosed {θ : SigMap} (cl : θ.Closed) {k u} (h : ∀ s, UK3.run s u = u) : (SigMap.set θ k u).Closed := by
+theorem setClosed {θ : SigMap} (cl : θ.Closed) {k u} (h : ∀ s, Yuta.Metatheory.run s u = u) : (SigMap.set θ k u).Closed := by
   refine ⟨fun j s => ?_,cl.args,cl.types,cl.even,cl.alike⟩
   unfold SigMap.set; dsimp only; split
   · exact h s
   · exact cl.glob j s
 
-theorem raisePlug (u : Expr) (h : ∀ s, UK3.run s u = u) : ∀ d, raises (plug [u]) d d = u
+theorem raisePlug (u : Expr) (h : ∀ s, Yuta.Metatheory.run s u = u) : ∀ d, raises (plug [u]) d d = u
   | 0 => rfl
   | d+1 => by simp only [raises,up,raisePlug u h d,← runShift,h]
 
 variable {k : String}
-theorem notHere {e : Expr} {d} (h : ∀ j, e ≠ .global j) : (sameHead e (.global k) && e == UK2.lift d (.global k)) = false := by
-  rw [show UK2.lift d (.global k) = .global k from by rw [← runShift,runGlobal]]
+theorem notHere {e : Expr} {d} (h : ∀ j, e ≠ .global j) : (sameHead e (.global k) && e == Yuta.Term.lift d (.global k)) = false := by
+  rw [show Yuta.Term.lift d (.global k) = .global k from by rw [← runShift,runGlobal]]
   refine Bool.and_eq_false_iff.mpr (.inr ?_)
   exact beq_eq_false_iff_ne.mpr (h k)
 
@@ -163,7 +160,7 @@ theorem boundIn : ∀ {e d}, In (fun j => L j ∨ j = k) d e → In L (d+1) (rep
     · rename_i ne
       rcases h with h | rfl
       · exact h
-      · exact (ne (by rw [show UK2.lift d (.global j) = .global j from by rw [← runShift,runGlobal]]; simp [sameHead])).elim
+      · exact (ne (by rw [show Yuta.Term.lift d (.global j) = .global j from by rw [← runShift,runGlobal]]; simp [sameHead])).elim
   | .univ _,_,h => by rw [replace.eq_def,notHere (by simp)]; exact h
   | .var i,d,h => by rw [replace.eq_def,notHere (by simp)]; exact Nat.lt_succ_of_lt h
   | .pi ..,_,h | .lam ..,_,h | .sigma ..,_,h | .app ..,_,h => by rw [replace.eq_def,notHere (by simp)]; exact ⟨boundIn h.1,boundIn h.2⟩
@@ -176,20 +173,20 @@ theorem boundAllIn : ∀ {es d}, Ins (fun j => L j ∨ j = k) d es → Ins L (d+
 end
 
 mutual
-theorem boundAct {θ : SigMap} (cl : θ.Closed) {u} (hu : ∀ s, UK3.run s u = u) : ∀ {e d}, In L d e →
-    UK3.run (raises (plug [u]) d) (θ.act (replace (.global k) (.var 0) d e)) = (SigMap.set θ k u).act e
+theorem boundAct {θ : SigMap} (cl : θ.Closed) {u} (hu : ∀ s, Yuta.Metatheory.run s u = u) : ∀ {e d}, In L d e →
+    Yuta.Metatheory.run (raises (plug [u]) d) (θ.act (replace (.global k) (.var 0) d e)) = (SigMap.set θ k u).act e
   | .global j,d,h => by
     rw [replace.eq_def]
     split
     · rename_i q
       have e := eq_of_beq (Bool.and_eq_true_iff.mp q).2
-      rw [show UK2.lift d (.global k) = .global k from by rw [← runShift,runGlobal]] at e
+      rw [show Yuta.Term.lift d (.global k) = .global k from by rw [← runShift,runGlobal]] at e
       cases e
       simp only [← runShift,runVar,SigMap.act,Nat.zero_add,raisePlug u hu,setHere]
     · rename_i ne
       have : j ≠ k := by
         rintro rfl
-        exact ne (by rw [show UK2.lift d (.global j) = .global j from by rw [← runShift,runGlobal]]; simp [sameHead])
+        exact ne (by rw [show Yuta.Term.lift d (.global j) = .global j from by rw [← runShift,runGlobal]]; simp [sameHead])
       simp only [SigMap.act,setThere this]; exact cl.glob _ _
   | .univ _,_,h => by rw [replace.eq_def,notHere (by simp)]; simp [SigMap.act]
   | .var i,d,h => by rw [replace.eq_def,notHere (by simp)]; simp only [SigMap.act,Bool.false_eq_true,ite_false]; exact belowVar (L := L) _ h
@@ -220,8 +217,8 @@ theorem boundAct {θ : SigMap} (cl : θ.Closed) {u} (hu : ∀ s, UK3.run s u = u
   | .elim ..,_,h => by
     rw [replace.eq_def,notHere (by simp)]; simp only [SigMap.act,Bool.false_eq_true,ite_false]
     rw [runElim,← cl.idle,cl.idles,boundAct cl hu h.1,boundAllAct cl hu h.2.1,boundAct cl hu h.2.2]; rfl
-theorem boundAllAct {θ : SigMap} (cl : θ.Closed) {u} (hu : ∀ s, UK3.run s u = u) : ∀ {es d}, Ins L d es →
-    ((replaceAll (.global k) (.var 0) d es).map θ.act).map (UK3.run (raises (plug [u]) d)) = es.map (SigMap.set θ k u).act
+theorem boundAllAct {θ : SigMap} (cl : θ.Closed) {u} (hu : ∀ s, Yuta.Metatheory.run s u = u) : ∀ {es d}, Ins L d es →
+    ((replaceAll (.global k) (.var 0) d es).map θ.act).map (Yuta.Metatheory.run (raises (plug [u]) d)) = es.map (SigMap.set θ k u).act
   | [],_,_ => by rw [replaceAll]; rfl
   | _::_,_,h => by rw [replaceAll,List.map_cons,List.map_cons,List.map_cons,boundAct cl hu h.1,boundAllAct cl hu h.2]
 end

@@ -1,4 +1,4 @@
-import Yuta.Surface.Memory
+import research.Memory.Acceptance
 
 namespace Yuta.Memory.Recycling
 open Model

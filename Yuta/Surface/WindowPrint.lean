@@ -1,7 +1,7 @@
 import Yuta.Surface.WindowRows
 
 namespace Surface.Window
-open UK2
+open Yuta.Term
 
 /-- Build a decision tree in parameter order from a finite graph. -/
 def dispatch (ps : List String) (rows : List (List String × String)) : Err String := do
