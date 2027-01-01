@@ -1,4 +1,4 @@
-import Yuta.Surface.Direct
+import Yuta.Surface_Direct
 import Tests.NativeSound
 
 namespace Surface.Machine.Direct

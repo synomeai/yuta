@@ -2,6 +2,7 @@
 // Proved from the laws alone, so a new part does not touch this file.
 Spec History {
   use Bounded;
+  use PageFacts;
   data Log { Nil; Stored(Log); Rejected(Log, Page); Got(Log, Page); Vacant(Log); }
   data Ops { Start; Enqueue(Ops, Page); Dequeue(Ops); }
   data Run { Run(State, Log); }
@@ -78,7 +79,6 @@ Spec History {
   }
 
   // No page is lost: each one put in is still inside, or was handed back.
-  fn plus(a: Count, b: Count): Count { match b { 0 => a; S(k) => S(plus(a, k)); } }
   fn issued(p: Ops): Count { match p { Start => 0; Enqueue(t, x) => S(issued(t)); Dequeue(t) => issued(t); } }
   fn returned(h: Log): Count {
     match h { Nil => 0; Stored(t) => returned(t); Vacant(t) => returned(t); Rejected(t, x) => S(returned(t)); Got(t, x) => S(returned(t)); }
@@ -89,18 +89,10 @@ Spec History {
     rewrite history(c, p); rewrite <- split(fifo(cap(c), p)); balance(cap(c), p)
   }
   law split(m: Model): total(m) == plus(size(inside(m)), returned(answers(m))) { match m { Model(xs, h) => refl; } }
-  law plus_zero(a: Count): plus(0, a) == a { match a { 0 => refl; S(k) => rewrite plus_zero(k); refl; } }
-  law plus_suc(a: Count, b: Count): plus(S(a), b) == S(plus(a, b)) {
-    match b { 0 => refl; S(k) => rewrite plus_suc(a, k); refl; }
-  }
-  law size_cat(xs: Pages, ys: Pages): size(cat(xs, ys)) == plus(size(ys), size(xs)) {
-    match xs { None => refl; First(x, r) => rewrite size_cat(r, ys); refl; }
-  }
   law put_total(n: Count, m: Model, x: Page): total(put(n, m, x)) == S(total(m)) {
     match m {
       Model(xs, h) => match less(size(xs), n) {
-        Yes => rewrite size_cat(xs, First(x, None)); rewrite plus_suc(0, size(xs)); rewrite plus_zero(size(xs));
-          plus_suc(size(xs), returned(h));
+        Yes => rewrite size_last(xs, x); plus_suc(size(xs), returned(h));
         No => refl;
       };
     }

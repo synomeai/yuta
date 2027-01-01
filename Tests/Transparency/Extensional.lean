@@ -1,4 +1,4 @@
-import Yuta.Surface.Transparency.OpenTransparency
+import Yuta.Surface_Transparency_OpenTransparency
 
 namespace PureYuta
 open Yuta.Term Yuta.Metatheory Yuta.Admission.Many

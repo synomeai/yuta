@@ -1,4 +1,4 @@
-import Yuta.Surface.ViewCompleteness
+import Yuta.Surface_ViewCompleteness
 import Tests.NativeRun
 import Tests.ClosedCode
 

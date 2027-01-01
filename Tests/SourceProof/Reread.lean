@@ -1,4 +1,4 @@
-import Yuta.Surface.Reread
+import Yuta.Surface_Reread
 import Tests.SourceProof.CertifiedReading
 
 namespace Surface.Reread

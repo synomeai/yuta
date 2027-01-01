@@ -1,4 +1,4 @@
-import Yuta.Kernel.Declarations
+import Yuta.Kernel_Declarations
 
 /-! One context for constants and local variables, tried outside the kernel.
 

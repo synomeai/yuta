@@ -1,4 +1,4 @@
-import Yuta.Kernel.Dependencies
+import Yuta.Kernel_Dependencies
 import Tests.Witnesses
 
 namespace Tests.Revision

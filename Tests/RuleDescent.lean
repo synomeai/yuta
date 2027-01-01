@@ -1,4 +1,4 @@
-import Yuta.Kernel.Checking
+import Yuta.Kernel_Checking
 
 /-! Only the syntax layer is available here. In particular neither the
 normalization theorem for typed terms nor a default conversion procedure

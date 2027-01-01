@@ -1,4 +1,4 @@
-import Yuta.Surface.Wasm
+import Yuta.Surface_Wasm
 
 -- Exercise the actual binary emitter, including the last-local test, two
 -- buckets, a two-element chain and restoring a payload after linking.

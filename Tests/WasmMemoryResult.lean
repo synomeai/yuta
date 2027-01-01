@@ -1,5 +1,5 @@
 import Tests.WasmMemoryTable
-import Yuta.Surface.IRCheck
+import Yuta.Surface_IRCheck
 
 open Surface.Wasm Memory Memory.Path Pool LinearIR LinearIR.Rows
 namespace ResultBank

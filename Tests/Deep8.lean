@@ -1,4 +1,4 @@
-import Yuta.Surface.DeepCheck
+import Yuta.Surface_DeepCheck
 
 open Surface.Wasm Deep
 

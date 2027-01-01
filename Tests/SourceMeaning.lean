@@ -1,5 +1,5 @@
 import Tests.SourceProof.Meaning
-import Yuta.Surface.Reread
+import Yuta.Surface_Reread
 
 /-! Run the written syntax by `Surface.Meaning` and the translated terms by the
 kernel, on the same small inputs, and hold every law against its meaning. The

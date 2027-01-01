@@ -1,4 +1,4 @@
-import Yuta.Surface.SpokenLambda
+import Yuta.Surface_SpokenLambda
 import Tests.SourceProof.Here
 
 namespace Surface.Reread

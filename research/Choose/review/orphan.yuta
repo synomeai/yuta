@@ -1,2 +1,0 @@
-Spec (I, P) : S { data B { L; } fn f: B; law a: L == L; }
-Proof Q : S(I) { law a { bad } }

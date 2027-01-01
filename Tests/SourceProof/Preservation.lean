@@ -1,5 +1,5 @@
 import Tests.SourceProof.Values
-import Yuta.Surface.Judgement
+import Yuta.Surface_Judgement
 
 /-! Soundness of a source derivation, independently of the comparison algorithm. -/
 namespace Surface.Reread.Judgement

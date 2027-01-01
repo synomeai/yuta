@@ -1,4 +1,0 @@
-Library M {
-  data N { Z; S(N); }
-  fn half(x: N): (N, N) { match x { Z => (Z, Z); S(j) => (half: Z, match half(j) { (a, b) => S(b); }); } }
-}

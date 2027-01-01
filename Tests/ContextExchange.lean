@@ -1,5 +1,5 @@
-import Yuta.Kernel.Exchange
-import Yuta.Kernel.Tables
+import Yuta.Kernel_Exchange
+import Yuta.Kernel_Tables
 
 /-! The exchange of modules at work. `S` is a hole of type `Type`, with a
 start, a step and a test. One side counts modulo 2, the other modulo 4. "Same
@@ -63,7 +63,7 @@ theorem keep {T : Yuta.Typing.Table} (b : T.find "B" = some bits) : Keeps T hidd
     intro A P h j m l
     obtain ⟨f,I,ys,e,_,_,_,_,rfl⟩ := h.ofFam good.given (xs := []) (by decide) j
     cases b.symm.trans e
-    refine .fold ⟨m,⟨[],[]⟩,[],?_,.refl _,fun _ => .nil,fun _ => .nil,.nil⟩
+    refine .fold Yuta.Admission.Many.Step.mono ⟨m,⟨[],[]⟩,[],?_,.refl _,fun _ => .nil,fun _ => .nil,.nil⟩
     have : m = 0 ∨ m = 1 := by omega
     rcases this with rfl | rfl <;> rfl
   have shut : ∀ {A P t u}, Means T hidden.reading hidden.reading A P → Same t u → P u → P t := fun h j x => h.closed good.given j.symm x

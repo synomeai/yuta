@@ -1,4 +1,4 @@
-import Yuta.Surface.PoolCheck
+import Yuta.Surface_PoolCheck
 open Surface.Wasm Memory Memory.Path LinearIR LinearIR.Rows LinearIR.Rows.Multi
 
 namespace Scale

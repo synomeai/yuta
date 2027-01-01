@@ -1,6 +1,6 @@
 import Tests.ContextExchange
-import Yuta.Surface.Entry
-import Yuta.Surface.Observation
+import Yuta.Surface_Entry
+import Yuta.Surface_Observation
 
 /-! **The premises of the main theorems can be met.** Each `def` below ends with
 the theorem applied to closed declarations, so its type is the conclusion, with

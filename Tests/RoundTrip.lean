@@ -1,4 +1,4 @@
-import Yuta.Surface.Print
+import Yuta.Surface_Print
 
 /-! **What is written out is read back as the same program**: `parse` after
 `Spec.text` gives the modules that were written, apart from where things

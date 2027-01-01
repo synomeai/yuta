@@ -1,4 +1,4 @@
-import Yuta.Kernel.IndependentEntries
+import Yuta.Kernel_IndependentEntries
 
 open Yuta.Term Yuta.Term.Incremental
 

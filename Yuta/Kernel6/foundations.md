@@ -1,6 +1,6 @@
 # 数学的基盤と反例
 
-[設計方針](architecture.md) · [構築計画](roadmap.md) · [Lean の定理索引](../../research/KernelFoundations.lean)
+[設計方針](architecture.md) · [構築計画](roadmap.md) · [Lean の定理索引](../Ownership_KernelFoundations.lean)
 
 ここでは既存の Lean ファイルにある主張を、その仮定と一緒に記録する。新しい核へ移す際は、対象言語と観測が対応することを先に示す。
 
@@ -16,18 +16,18 @@
 
 ## 2. 資源と分割
 
-[ResourceAlgebra.lean](../../research/ResourceOrigin/ResourceAlgebra.lean) の `Tokens.coordinate` は、単一の生成元で全状態を生成でき、追加が打ち消せて空にならない場合に、状態を自然数で一意に表す。任意の資源空間がこの条件を満たすとは限らない。
+[ResourceAlgebra.lean](../Ownership_ResourceOrigin_ResourceAlgebra.lean) の `Tokens.coordinate` は、単一の生成元で全状態を生成でき、追加が打ち消せて空にならない場合に、状態を自然数で一意に表す。任意の資源空間がこの条件を満たすとは限らない。
 
-[ParameterSafety.lean](../../research/ParameterSafety.lean) の `atom` は自然数の加算で非零かつ分割不能な量が1であることを示す。`independent` と `distribute` は、正の共有予算に対する合計の検査と、分配後の独立検査を区別する。
+[ParameterSafety.lean](../Ownership_ParameterSafety.lean) の `atom` は自然数の加算で非零かつ分割不能な量が1であることを示す。`independent` と `distribute` は、正の共有予算に対する合計の検査と、分配後の独立検査を区別する。
 
 - 予算1では需要の組 (1,0) と (0,1) は通り、(1,1) は通らない。左右の局所的な合否の論理積だけでは表せない。
 - 合計を満たす分配が存在すれば、その分配の下で左右を検査できる。分配を選ぶ処理には両側の情報が必要になり得る。
 
 ## 3. 別名と所有権
 
-[AliasSafety.lean](../../research/AliasSafety.lean) の `minimal` は、有限の逐次命令列の成功だけを観測するとき、将来の区別が生きた別名関係に一致することを示す。アドレス比較、容量制限、値による分岐は含まない。
+[AliasSafety.lean](../Kernel_AliasSafety.lean) の `minimal` は、有限の逐次命令列の成功だけを観測するとき、将来の区別が生きた別名関係に一致することを示す。アドレス比較、容量制限、値による分岐は含まない。
 
-[AliasIndependence.lean](../../research/AliasIndependence.lean) では次の境界が得られる。
+[AliasIndependence.lean](../Kernel_AliasIndependence.lean) では次の境界が得られる。
 
 | 定理 | 使える結論 | 境界を示す例 |
 |---|---|---|
@@ -40,19 +40,19 @@
 
 ## 4. 消去と使用量
 
-[ResourceClients.lean](../../research/ResourceClients.lean) の `finiteIff` は、加算・自然数倍を許す需要のモデルで、観測可能な予算集合が有界であることと、正確な有限表現の存在を結ぶ。最大予算 K が存在すれば、0 から K と超過の K+2 区分で足りる。`infiniteSupply` は任意の需要を試せる供給側では有限表現が足りないことを示す。
+[ResourceClients.lean](../Kernel_ResourceClients.lean) の `finiteIff` は、加算・自然数倍を許す需要のモデルで、観測可能な予算集合が有界であることと、正確な有限表現の存在を結ぶ。最大予算 K が存在すれば、0 から K と超過の K+2 区分で足りる。`infiniteSupply` は任意の需要を試せる供給側では有限表現が足りないことを示す。
 
-[ErasureClients.lean](../../research/ErasureClients.lean) の `separateExact` と `minimal` は、二つの需要を独立に観測する場合の最小性を扱う。上限がともに1なら、各成分を2で飽和させ、実行需要が論理需要を超えないため、可能な組は (0,0)、(1,0)、(1,1)、(2,0)、(2,1)、(2,2) となる。`noMenu` は有限上限の同時判定を任意に集めても、この区別に一致しないことを示す。
+[ErasureClients.lean](../Kernel_ErasureClients.lean) の `separateExact` と `minimal` は、二つの需要を独立に観測する場合の最小性を扱う。上限がともに1なら、各成分を2で飽和させ、実行需要が論理需要を超えないため、可能な組は (0,0)、(1,0)、(1,1)、(2,0)、(2,1)、(2,2) となる。`noMenu` は有限上限の同時判定を任意に集めても、この区別に一致しないことを示す。
 
-[DependentClients.lean](../../research/DependentClients.lean) は長さに依存するベクトルを扱う一変数の言語である。`typedSubst`、`compileOK`、`commute` は代入と消去の正しさを扱う。6分類にはさらに `necessary`、`stable`、`operational`、`lowerBound` の検査条件を使う。
+[DependentClients.lean](../Kernel_DependentClients.lean) は長さに依存するベクトルを扱う一変数の言語である。`typedSubst`、`compileOK`、`commute` は代入と消去の正しさを扱う。6分類にはさらに `necessary`、`stable`、`operational`、`lowerBound` の検査条件を使う。
 
 **残す反例**　`ghost (cat x x)` と空ベクトルは、消去後のコードから区別できない。消去前の参照は2回と0回である。逆に、消去前後の両方に合格するかだけを問うと、消去前の検査に集約される。型保存だけから二成分を要求することはできない。
 
 ## 5. 型パラメータと反復
 
-[GrantObservation.lean](../../research/ResourceOrigin/GrantObservation.lean) の `seven` と [ContractBasis.lean](../../research/ResourceOrigin/ContractBasis.lean) の `invisible` は、現行の `index` と `copied` の識別に使用履歴以外の情報が必要なことを示す。後者の基本契約の構成では、型のコピー証明を数える成分を初めから設けている。
+[GrantObservation.lean](../Kernel_ResourceOrigin_GrantObservation.lean) の `seven` と [ContractBasis.lean](../Ownership_ResourceOrigin_ContractBasis.lean) の `invisible` は、現行の `index` と `copied` の識別に使用履歴以外の情報が必要なことを示す。後者の基本契約の構成では、型のコピー証明を数える成分を初めから設けている。
 
-[ResourceSemantics.lean](../../research/ResourceOrigin/ResourceSemantics.lean) の `stableCopy` と [ParameterSafety.lean](../../research/ParameterSafety.lean) の `kernelReplacement`、`kernelFunction` は現行の構造判定についての結果である。印付き変数を置換して判定を保存する条件は全出力数への分配可能性であり、関数型では宣言された呼び出し区分が `many` であることに一致する。
+[ResourceSemantics.lean](../Ownership_ResourceOrigin_ResourceSemantics.lean) の `stableCopy` と [ParameterSafety.lean](../Ownership_ParameterSafety.lean) の `kernelReplacement`、`kernelFunction` は現行の構造判定についての結果である。印付き変数を置換して判定を保存する条件は全出力数への分配可能性であり、関数型では宣言された呼び出し区分が `many` であることに一致する。
 
 同じファイルの `unitCriterion`、`minimal`、`copyAlone` は別の呼び出しモデルを扱う。複製した参照が外部資源を共有する場合、複製できても2回目は失敗し得る。逆に、資源を返す排他的な参照は複製できなくても反復できる。供給量を任意の自然数に広げると `noFixedProfile` により無限に多くの区別が必要になる。
 
@@ -64,13 +64,13 @@
 
 ### 一般の合成則で分かること
 
-[CopyDrop.lean](../../research/StructuralOrigin/CopyDrop.lean) の `Wiring` は入出力数の関係に恒等操作、逐次合成、並列合成を要求する。`hidden` では、個数を保存する規則と偶奇を保存する規則が、1個から0個・2個への変換をともに拒否する。しかし1個から3個への変換は後者だけが許す。複製と破棄から生成した規則に限定すると、`exactGenerated` が全出力数への判定を与える。
+[CopyDrop.lean](../Ownership_StructuralOrigin_CopyDrop.lean) の `Wiring` は入出力数の関係に恒等操作、逐次合成、並列合成を要求する。`hidden` では、個数を保存する規則と偶奇を保存する規則が、1個から0個・2個への変換をともに拒否する。しかし1個から3個への変換は後者だけが許す。複製と破棄から生成した規則に限定すると、`exactGenerated` が全出力数への判定を与える。
 
-[ResourceBalance.lean](../../research/ResourceOrigin/ResourceBalance.lean) の `Flow` は開始時の必要量と終了時の返却量を記録する。`Flow.repeatable` は同じ収支を二度つないでも収支が変わらないことと、必要量と返却量の一致を結ぶ。返却量が必要量より大きいモデルでは、収支の一致と何度でも実行できることを区別する。
+[ResourceBalance.lean](../Ownership_ResourceOrigin_ResourceBalance.lean) の `Flow` は開始時の必要量と終了時の返却量を記録する。`Flow.repeatable` は同じ収支を二度つないでも収支が変わらないことと、必要量と返却量の一致を結ぶ。返却量が必要量より大きいモデルでは、収支の一致と何度でも実行できることを区別する。
 
 ### 現行の捕捉規則で分かること
 
-[ClosureBalance.lean](../../research/ResourceOrigin/ClosureBalance.lean) の `Funded g u m` は、文脈 g と捕捉需要 u で m 回の呼び出しを賄えることを表す。[CompositionBalance.lean](../../research/ResourceOrigin/CompositionBalance.lean) の `temporalSpatial` は次を証明している。
+[ClosureBalance.lean](../Ownership_ResourceOrigin_ClosureBalance.lean) の `Funded g u m` は、文脈 g と捕捉需要 u で m 回の呼び出しを賄えることを表す。[CompositionBalance.lean](../Ownership_ResourceOrigin_CompositionBalance.lean) の `temporalSpatial` は次を証明している。
 
 ```lean
 (∀ m, Funded g u m) ↔ ∃ v, Budget g (plus (plus u u) v)
@@ -80,7 +80,7 @@ v は周囲の項が引き受ける需要である。`openGap` が示すよう�
 
 ### 統合定理とその限界
 
-[ParameterSafety.lean](../../research/ParameterSafety.lean) の `Yuta.ParameterSafety.available` は、一度呼べるラムダが `TermOK` を満たす場合に、出力数 n ごとに次の同値を与える。
+[ParameterSafety.lean](../Ownership_ParameterSafety.lean) の `Yuta.ParameterSafety.available` は、一度呼べるラムダが `TermOK` を満たす場合に、出力数 n ごとに次の同値を与える。
 
 ```lean
 (∃ k, TermOK D S (.lam k b a e) (.pi k b a t) u ∧

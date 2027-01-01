@@ -1,6 +1,6 @@
 import Tests.Certified
 
-/-! Numbers and constructors as functions (`Yuta/Surface/Written.lean`). The
+/-! Numbers and constructors as functions (`Yuta/Surface_Written.lean`). The
 comparison does not believe what the elaborator says a number is, and
 `Program.right` holds for a program with numbers, read as if written in full. -/
 namespace Tests.ShortForms

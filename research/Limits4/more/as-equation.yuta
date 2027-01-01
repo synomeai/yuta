@@ -1,8 +1,0 @@
-// `match w as e` で、w の型の添字が変数でないと断る。どの法則も書いたとおりで型が合う。
-Library M {
-  data N { 0; S(N) = 1; }
-  data B(n: N) { F(n: N): B(n); }
-  law passes(a: N, w: B(a), c: N): N { match c { 0 => 0; S(_) => match w as e { F(_) => 0; }; } }
-  law without(a: N, w: B(S(a)), c: N): N { match c { 0 => 0; S(_) => match w { F(_) => 0; }; } }
-  law refused(a: N, w: B(S(a)), c: N): N { match c { 0 => 0; S(_) => match w as e { F(_) => 0; }; } }
-}

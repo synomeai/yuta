@@ -4,7 +4,6 @@ Impl Halves : Bounded {
   data State { Halves(Pages, Pages, Count); }
   fn turn(xs: Pages, done: Pages): Pages { match xs { None => done; First(x, r) => turn(r, First(x, done)); } }
   fn line(front: Pages, back: Pages): Pages { cat(front, turn(back, None)) }
-  fn plus(a: Count, b: Count): Count { match a { 0 => b; S(k) => S(plus(k, b)); } }
   data Holds(n: Count, s: State, xs: Pages) {
     Kept(front: Pages, back: Pages, free: Count):
       Holds(plus(size(line(front, back)), free), Halves(front, back, free), line(front, back));
@@ -21,23 +20,13 @@ Impl Halves : Bounded {
   }
 }
 Proof ByHalves : Bounded(Halves) {
-  law cat_none(xs: Pages): cat(xs, None) == xs { match xs { None => refl; First(x, r) => rewrite cat_none(r); refl; } }
-  law cat_cat(xs: Pages, ys: Pages, zs: Pages): cat(cat(xs, ys), zs) == cat(xs, cat(ys, zs)) {
-    match xs { None => refl; First(x, r) => rewrite cat_cat(r, ys, zs); refl; }
-  }
+  use PageFacts;
   law turn_cat(xs: Pages, a: Pages, b: Pages): turn(xs, cat(a, b)) == cat(turn(xs, a), b) {
     match xs { None => refl; First(x, r) => turn_cat(r, First(x, a), b); }
   }
   law line_last(f: Pages, b: Pages, x: Page): line(f, First(x, b)) == cat(line(f, b), First(x, None)) {
     rewrite turn_cat(b, None, First(x, None)); rewrite cat_cat(f, turn(b, None), First(x, None)); refl
   }
-  law size_last(xs: Pages, x: Page): size(cat(xs, First(x, None))) == S(size(xs)) {
-    match xs { None => refl; First(y, r) => rewrite size_last(r, x); refl; }
-  }
-  law plus_zero(a: Count): plus(a, 0) == a { match a { 0 => refl; S(k) => rewrite plus_zero(k); refl; } }
-  law plus_suc(a: Count, b: Count): plus(a, S(b)) == S(plus(a, b)) { match a { 0 => refl; S(k) => rewrite plus_suc(k, b); refl; } }
-  law no_room(a: Count): less(a, plus(a, 0)) == No { match a { 0 => refl; S(k) => no_room(k); } }
-  law some_room(a: Count, k: Count): less(a, plus(a, S(k))) == Yes { match a { 0 => refl; S(m) => some_room(m, k); } }
 
   law holds(n: Count, f: Pages, b: Pages, k: Count, xs: Pages, e: line(f, b) == xs, u: plus(size(xs), k) == n):
       Holds(n, Halves(f, b, k), xs) { rewrite <- u; rewrite <- e; Kept(f, b, k) }
@@ -48,25 +37,25 @@ Proof ByHalves : Bounded(Halves) {
   law form(n: Count, s: State, xs: Pages, h: Holds(n, s, xs)): Form(n, s, xs) {
     match h { Kept(f, b, k) => Form(plus(size(line(f, b)), k), line(f, b), f, b, k, refl, refl); }
   }
-  law starts(c) { holds(cap(c), None, None, cap(c), None, refl, refl) }
+  law starts(c) { holds(cap(c), None, None, cap(c), None, refl, plus_zero(cap(c))) }
   law saves(n, s, xs, x, h, room) {
     match form(n, s, xs, h) { Form(_, _, f, b, k, e, u) => match k {
-      0 => let no: No == Yes = { rewrite <- no_room(size(xs)); rewrite u; room }; match no { };
+      0 => match u { refl => let no: No == Yes = { rewrite <- less_self(size(xs)); room }; match no { }; };
       S(m) => (Halves(f, First(x, b), m), refl,
         holds(n, f, First(x, b), m, cat(xs, First(x, None)), { rewrite line_last(f, b, x); rewrite e; refl },
-          { rewrite size_last(xs, x); rewrite <- plus_suc(size(xs), m); u }));
+          { rewrite size_last(xs, x); rewrite plus_suc(size(xs), m); u }));
     }; }
   }
   law refuses(n, s, xs, x, h, room) {
     match form(n, s, xs, h) { Form(_, _, f, b, k, e, u) => match k {
       0 => (Halves(f, b, 0), refl, h);
-      S(m) => let no: Yes == No = { rewrite <- some_room(size(xs), m); rewrite u; room }; match no { };
+      S(m) => let no: Yes == No = { rewrite <- less_more(size(xs), m); rewrite u; room }; match no { };
     }; }
   }
   law read(n: Count, s: State, x: Page, xs: Pages, ys: Pages, h: Form(n, s, ys), g: ys == First(x, xs)):
       (t: State, take(s) == Read(t, x), Holds(n, t, xs)) {
     match h { Form(_, _, f, b, k, e, u) =>
-      let v: plus(size(xs), S(k)) == n = { rewrite plus_suc(size(xs), k); rewrite <- u; rewrite g; refl };
+      let v: plus(size(xs), S(k)) == n = { rewrite <- u; rewrite g; rewrite plus_suc(size(xs), k); refl };
       match f {
         First(y, r) =>
           let same: First(y, line(r, b)) == First(x, xs) = { rewrite <- g; e };

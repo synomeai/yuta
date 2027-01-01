@@ -1,7 +1,7 @@
-import Yuta.Surface.PoolBorrow
-import Yuta.Surface.WasmMemory.Forward
+import Yuta.Surface_PoolBorrow
+import Yuta.Surface_WasmMemory_Forward
 import Tests.WasmMemoryCoverage
-import Yuta.Surface.WasmMemory.BorrowTable
+import Yuta.Surface_WasmMemory_BorrowTable
 
 open Surface.Wasm Memory Memory.Path LinearIR LinearIR.Rows.Multi Borrow Coverage
 namespace BorrowCoverage

@@ -1,4 +1,4 @@
-import Yuta.Surface.Projection
+import Yuta.Surface_Projection
 
 namespace Tests.Projection
 open Surface Yuta.Term Yuta.Metatheory Expr

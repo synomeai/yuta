@@ -1,4 +1,4 @@
-import Yuta.Surface.WasmMemory.Machine
+import Yuta.Surface_WasmMemory_Machine
 open Surface.Wasm.Memory
 namespace MemoryExamples
 

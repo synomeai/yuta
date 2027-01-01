@@ -1,4 +1,4 @@
-import Yuta.Surface.TypeOptimize
+import Yuta.Surface_TypeOptimize
 
 namespace Tests.Free
 open Yuta.Term Yuta.Metatheory Expr Yuta.Admission Yuta.Admission.Interpolation Yuta.Admission.Free Surface

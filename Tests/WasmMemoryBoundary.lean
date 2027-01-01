@@ -1,4 +1,4 @@
-import Yuta.Surface.WasmMemory.Reset
+import Yuta.Surface_WasmMemory_Reset
 
 open Surface.Wasm.Memory
 namespace BoundaryExamples

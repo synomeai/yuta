@@ -1,7 +1,7 @@
 import Lean
-import Yuta.Kernel.Dependencies
-import Yuta.Kernel.Noninterference
-import Yuta.Kernel.Walk
+import Yuta.Kernel_Dependencies
+import Yuta.Kernel_Noninterference
+import Yuta.Kernel_Walk
 
 /-!
 # yuta の数学的基盤
@@ -108,6 +108,42 @@ Asks は束縛子、Gives は引数に課す条件。Budget は文脈内の全�
 #check Yuta.Typing.Budget
 #check Yuta.Typing.Budget.iff_fin
 #check Yuta.Metatheory.Within
+#check Yuta.Metatheory.Usage.Small.le
+#check Yuta.Metatheory.within_iff_padding
+#check Yuta.Metatheory.pays_iff_within
+#check Yuta.Metatheory.Additive.within
+#check Yuta.Metatheory.Additive.budget_iff
+#check Yuta.Metatheory.Linear.once
+#check Yuta.Metatheory.Linear.arms
+
+-- 分岐ごとの証明を渡さずに、任意の分岐族の料金を移せる。
+section
+open Yuta.Term Yuta.Metatheory
+example (F : Uses → Uses)
+    (add : ∀ u v, F (plus u v) = plus (F u) (F v))
+    (scale : ∀ a u, F (times a u) = times a (F u))
+    {J : Type} {ms : J → List YutaUsage.Grant} {b k} (h : Settles ms b k) :
+    Settles ms (fun j => F (b j)) (F k) :=
+  Linear.arms ⟨add,scale⟩ h
+
+-- 予算保存にスカラー倍の保存は要らない。空の枠の外にも使用量は残る。
+example {F : Uses → Uses} (a : Additive F) (g h : Ctx)
+    (test : InBudget h (F (ceiling g))) (u) (ok : InBudget g u) :
+    InBudget h (F u) := (a.budget_iff g h).mpr test u ok
+
+-- 枠外をゼロで埋めてしまうと、恒等写像でさえ誤って安全と判定する。
+example : ∃ h : Ctx, InBudget h zero ∧
+    ¬ (∀ u, InBudget [] u → InBudget h (id u)) := by
+  refine ⟨[Binder.index (.univ 0)],?_,?_⟩
+  · intro i
+    have : i = ⟨0,by decide⟩ := Fin.ext (Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ i.isLt))
+    subst i
+    intro c
+    match c with | 0 | 1 => exact ⟨Nat.le_refl _,Nat.le_refl _⟩
+  · intro safe
+    have bad := safe (delta 0) (fun i => i.elim0) ⟨0,by decide⟩ 0
+    exact (by decide : ¬ 1 ≤ 0) bad.2
+end
 #check Yuta.Metatheory.Usage.fits
 #check Yuta.Metatheory.Usage.Upper
 #check Yuta.Typing.Budget.upper
@@ -197,7 +233,7 @@ run_cmd do
             ``Yuta.Admission.CheckedTerm.required_iff, ``Yuta.Admission.CheckedTerm.projectCtx_ok,
             ``Surface.Machine.Stable.checked, ``Surface.Machine.Execution.betaWithBill_sound,
             ``Yuta.Admission.Admit.preservation,
-            ``Yuta.Typing.Budget.within, ``Yuta.Admission.Built.safe, ``Yuta.Admission.TermOK.fill,
+            ``Yuta.Metatheory.Additive.budget_iff, ``Yuta.Typing.Budget.within, ``Yuta.Admission.Built.safe, ``Yuta.Admission.TermOK.fill,
             ``Yuta.Admission.WalkWith.projectDemand_inferType, ``Yuta.Admission.WalkWith.Checked.realizes] do
     let some i := env.getModuleIdxFor? n | throwError "missing module for {n}"
     let axioms ← collectAxioms n

@@ -1,6 +1,0 @@
-Library A {
-  data B { 0; 1; }
-  data T { 0(B); }
-  fn f: T { A.0 }
-  law value: f == 0(0) { refl }
-}

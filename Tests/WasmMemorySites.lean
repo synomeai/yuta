@@ -1,6 +1,6 @@
-import Yuta.Surface.Pool
-import Yuta.Surface.IRCheck
-import Yuta.Surface.WasmMemory.Uniform
+import Yuta.Surface_Pool
+import Yuta.Surface_IRCheck
+import Yuta.Surface_WasmMemory_Uniform
 open Surface.Wasm
 namespace CrossSite
 def shared := IR.Kind.data "T" false

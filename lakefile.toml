@@ -4,16 +4,13 @@ defaultTargets = ["yuta"]
 # The command. `lake build` makes only this.
 [[lean_exe]]
 name = "yuta"
-root = "Yuta.Surface.Main"
+root = "Yuta.Surface_Main"
 
-# The language, its kernel and every proof about them. It imports nothing from
-# `Tests` or `research` (Tests/layers.py).
+# Flat library. Only Lab_* modules and Tests may import Lab_* (Tests/layers.py).
 [[lean_lib]]
 name = "Yuta"
 globs = ["Yuta.+"]
 
-# Examples in Lean that are checked while they are built. The others are run by
-# Tests/run.py, which also runs the executables below.
 [[lean_lib]]
 name = "Tests"
 globs = ["Tests.+"]
@@ -54,7 +51,7 @@ root = "Tests.Host.Speed"
 # Searches for counterexamples to the theory of one context.
 [[lean_exe]]
 name = "one-context"
-root = "research.tests.OneContext.Main"
+root = "Tests.OneContext_Main"
 
 [[lean_exe]]
 name = "context-hidden"
@@ -62,45 +59,39 @@ root = "Tests.ContextHidden"
 
 [[lean_exe]]
 name = "context-search"
-root = "research.tests.ContextSearch"
+root = "Tests.ContextSearch"
 
 [[lean_exe]]
 name = "parameter-search"
-root = "research.tests.ParameterSearch.Main"
+root = "Tests.ParameterSearch_Main"
 
 [[lean_exe]]
 name = "column-kernels"
-root = "research.tests.ColumnKernels.Main"
-
-# Models and earlier kernels that the documents still point to. `yuta` does not
-# use them (research/README.md).
-[[lean_lib]]
-name = "Research"
-globs = ["research.+"]
+root = "Tests.ColumnKernels_Main"
 
 [[lean_exe]]
 name = "signature-search"
-root = "research.tests.SignatureMain"
+root = "Tests.SignatureMain"
 
 [[lean_exe]]
 name = "hole-order"
-root = "research.tests.HoleOrder"
+root = "Tests.HoleOrder"
 
 [[lean_exe]]
 name = "hole-merge"
-root = "research.tests.HoleMerge"
+root = "Tests.HoleMerge"
 
 [[lean_exe]]
 name = "weave-search"
-root = "research.tests.WeaveSearch"
+root = "Tests.WeaveSearch"
 
 [[lean_exe]]
 name = "one-kernels"
-root = "research.tests.OneKernels"
+root = "Tests.OneKernels"
 
 [[lean_exe]]
 name = "verified-context"
-root = "research.tests.VerifiedContext"
+root = "Tests.VerifiedContext"
 
 [[lean_exe]]
 name = "round-trip"

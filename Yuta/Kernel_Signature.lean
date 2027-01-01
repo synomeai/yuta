@@ -1,0 +1,221 @@
+import Yuta.Kernel_Lookup
+import Yuta.Kernel_Spine
+namespace Yuta.Metatheory
+open Yuta.Term Expr
+
+theorem fixedRun {n a} (ok : fixedAt n a = true) (s : Sub) :
+    run (raises s n) a = a := by
+  have fix : mapVars (restrictVars n) 0 a = a := eq_of_beq ok
+  have h : ∀ d i, mapVars (atDepth s) (d+n) (restrictVars n d i) = restrictVars n d i := by
+    intro d i
+    unfold restrictVars
+    split
+    · simp [mapVars,show i+d < d+n by omega]
+    · simp [mapVars]
+  have e := fusion _ _ _ n h a 0
+  rw [Nat.zero_add,fix] at e
+  rw [runUnder]
+  exact e
+
+theorem fixedTel {n bs} (ok : scopedTel n bs = true) (s : Sub) :
+    tel (raises s n) bs = bs := by
+  induction bs generalizing n with
+  | nil => rfl
+  | cons b bs ih =>
+    simp only [scopedTel,Bool.and_eq_true] at ok
+    rw [tel,show up (raises s n) = raises s (n+1) from rfl,ih ok.2]
+    simp [onBinder,fixedRun ok.1]
+
+theorem fieldsLocal {key fs n} (h : scopedTel n (fs.map (Field.binding key)) = true) :
+    LocalFields key n fs := by
+  induction fs generalizing n with
+  | nil => trivial
+  | cons x xs ih =>
+    simp only [List.map_cons,scopedTel,Bool.and_eq_true] at h
+    exact ⟨scopedAt h.1,ih h.2⟩
+
+theorem familyMem {d key f} (found : family d key = .ok f) :
+    ∃ b, (key,b,f) ∈ d.families := by
+  obtain ⟨b,h⟩ := Yuta.Typing.Ordered.family_iff.mp found
+  exact ⟨b,List.mem_of_lookup h⟩
+
+theorem familyLocal {d key f} (ok : Env.scoped d = true) (found : family d key = .ok f) :
+    familyScoped key f = true := by
+  obtain ⟨_,mem⟩ := familyMem found
+  exact List.all_eq_true.mp ((Bool.and_eq_true _ _).mp ok).2 _ mem
+
+theorem rowScopes {d} (h : Env.scoped d = true) : RowScopes d := by
+  intro key f found row mem
+  have ok := familyLocal h found
+  simp only [familyScoped,Bool.and_eq_true,List.all_eq_true] at ok
+  exact ⟨fieldsLocal (ok.2 row mem).2,(ok.2 row mem).1⟩
+
+theorem raised (r : Sub) (k m : Nat) : raises r (k+m) = raises (raises r m) k := by
+  induction k with
+  | zero => rw [Nat.zero_add]; rfl
+  | succ k ih => rw [Nat.succ_add,raises,ih]; rfl
+
+theorem telAppend (s : Sub) (a b : Ctx) :
+    tel s (a ++ b) = tel s a ++ tel (raises s a.length) b := by
+  induction a generalizing s with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.cons_append,tel,ih,List.length_cons,raised s xs.length 1]
+    rfl
+
+theorem telLength (s : Sub) (bs : Ctx) : (tel s bs).length = bs.length := by
+  induction bs generalizing s with
+  | nil => rfl
+  | cons b bs ih => simp only [tel,List.length_cons,ih]
+
+/-- Substitution transports the original arguments and the branch context. -/
+structure Related (r : Sub) (a b : Branch) : Prop where
+  original : b.originals = a.originals.map (run (raises r a.ctx.length))
+  typed : tel r a.ctx.reverse = b.ctx.reverse
+
+variable {r : Sub} {a b : Branch}
+
+theorem Related.width (rel : Related r a b) : b.ctx.length = a.ctx.length := by
+  simpa only [telLength,List.length_reverse] using congrArg List.length rel.typed.symm
+
+theorem Related.push (rel : Related r a b) {xs ys : Ctx} (ms : List YutaUsage.Grant)
+    (nonempty : 0 < xs.length)
+    (eq : tel (raises r a.ctx.length) xs.reverse = ys.reverse) : Related r (a.push xs ms) (b.push ys ms) := by
+  have len : ys.length = xs.length := by
+    simpa only [telLength,List.length_reverse] using congrArg List.length eq.symm
+  refine ⟨?_,?_⟩
+  · simp only [Branch.push,List.length_append,raised,List.map_cons,List.map_map]
+    have pos : run (raises (raises r a.ctx.length) xs.length) (.var (xs.length-1)) = .var (xs.length-1) := by
+      cases xs with
+      | nil => contradiction
+      | cons x xs => simp only [List.length_cons,runUnder,mapVars]; rw [ite_eq_left (by omega)]
+    rw [pos,rel.original,len,List.map_map]
+    have tail : run (raises (raises r a.ctx.length) xs.length) ∘ lift xs.length = lift xs.length ∘ run (raises r a.ctx.length) :=
+      funext (runLift _ xs.length)
+    rw [tail]
+  · simp only [Branch.push,List.reverse_append,telAppend,List.length_reverse,rel.typed,eq]
+
+theorem Related.arg (rel : Related r a b) {v : Binder} (ok : fixedAt a.originals.length v.ty = true) :
+    onBinder (raises r a.ctx.length) (a.arg v) = b.arg v := by
+  simp only [onBinder,Branch.arg,runSub,rel.original,fixedRun ok]
+
+theorem Related.hyp (rel : Related r a b) {ix : List Expr} {key : String}
+    (ok : fixedAt a.originals.length (.fam key ix) = true) (m : Expr) :
+    run (up (raises r a.ctx.length)) (a.ih m ix) = b.ih (run r m) ix := by
+  let s := raises r a.ctx.length
+  have moved : (ix.map (Yuta.Term.subst a.originals)).map (run s) = ix.map (Yuta.Term.subst b.originals) := by
+    have eq := rel.arg (v := ⟨lin,.fam key ix⟩) ok
+    simp only [onBinder,Branch.arg,Binder.mk.injEq,true_and] at eq
+    rw [← runPlug,← runPlug,runFam,runFam,runFam,runPlug,runPlug] at eq
+    exact Expr.fam.inj eq |>.2
+  have lifted : (ix.map (fun x => lift 1 (Yuta.Term.subst a.originals x))).map (run (up s)) =
+      ix.map (fun x => lift 1 (Yuta.Term.subst b.originals x)) := by
+    have eq := congrArg (List.map (lift 1)) moved
+    simp only [List.map_map,Function.comp_def] at eq ⊢
+    have step : ∀ t, run (up s) (lift 1 t) = lift 1 (run s t) := runLift s 1
+    simp only [step,eq]
+  unfold Branch.ih
+  rw [runApps,rel.width,List.map_append,lifted,List.map_cons,List.map_nil,
+    runVar,up,show run (up s) (lift (a.ctx.length+1) m) = _ from runLift r (a.ctx.length+1) m]
+
+theorem Related.grow {key m fs bits out} (rel : Related r a b) (ok : Yuta.Term.grow key m a fs bits = .ok out)
+    (closed : scopedTel a.originals.length (fs.map (Field.binding key)) = true) :
+    ∃ out', Yuta.Term.grow key (run r m) b fs bits = .ok out' ∧ Related r out out' := by
+  induction fs generalizing a b bits with
+  | nil =>
+    cases bits with
+    | nil => rw [Yuta.Term.grow] at ok; cases ok; exact ⟨b,rfl,rel⟩
+    | cons => simp [Yuta.Term.grow,throw] at ok
+  | cons field fs ih =>
+    simp only [List.map_cons,scopedTel,Bool.and_eq_true] at closed
+    cases bits with
+    | nil => simp [Yuta.Term.grow,throw] at ok
+    | cons bit rest =>
+      cases bit with
+      | false =>
+        rw [Yuta.Term.grow] at ok ⊢
+        have next := rel.push (xs := [a.arg (field.binding key)])
+          (ys := [b.arg (field.binding key)]) [] (by simp)
+          (by simp only [List.reverse_singleton,tel,rel.arg closed.1])
+        exact ih next ok (by simpa [Branch.push] using closed.2)
+      | true =>
+        cases field with
+        | stored => rw [Yuta.Term.grow] at ok; contradiction
+        | child c ix =>
+          rw [Yuta.Term.grow] at ok ⊢
+          have e := rel.arg (v := ⟨c,.fam key ix⟩) closed.1
+          have ty := congrArg Binder.ty e
+          have hyp := rel.hyp (key := key) (ix := ix) closed.1 m
+          have next := rel.push (xs := (a.arg ⟨c,.fam key ix⟩).descend (a.ih m ix))
+            (ys := (b.arg ⟨c,.fam key ix⟩).descend (b.ih (run r m) ix)) [c] (Nat.zero_lt_succ _)
+            (by simp only [Binder.descend,List.reverse_cons,List.reverse_nil,List.nil_append,
+                  List.cons_append,tel,onBinder,hyp]
+                exact congrArg (fun t => (⟨keep c,t⟩ : Binder) :: [⟨c,b.ih (run r m) ix⟩]) ty)
+          exact ih next ok (by simpa [Branch.push] using closed.2)
+
+theorem runTele (k : YutaUsage.Calls) (r : Sub) (bs : Ctx) (t : Expr) :
+    run r (tele k bs t) = tele k (tel r bs) (run (raises r bs.length) t) := by
+  induction bs generalizing r with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [show tele k (x::xs) t = .pi k x.mode x.ty (tele k xs t) from rfl,runPi,ih]
+    rw [← show raises r (xs.length + 1) = raises (up r) xs.length from raised r xs.length 1]
+    rfl
+
+theorem Related.expected (rel : Related r a b) {row : Row} (ok : rowClosed row = true)
+    (len : a.originals.length = row.fields.length) (key : String) (j : Nat) (m : Expr) :
+    run r (a.expected key j row m) = b.expected key j row (run r m) := by
+  let s := raises r a.ctx.length
+  have ix : (row.result.map (Yuta.Term.subst a.originals)).map (run s) = row.result.map (Yuta.Term.subst b.originals) := by
+    rw [List.map_map]
+    apply List.map_congr_left
+    intro t ht
+    have fixed : fixedAt row.fields.length t = true := List.all_eq_true.mp ok t ht
+    rw [Function.comp_apply,runSub,len,fixedRun fixed,rel.original]
+  have goal : run s (a.goal key j row m) = b.goal key j row (run r m) := by
+    unfold Branch.goal
+    rw [runApps,List.map_append,ix,List.map_cons,List.map_nil,runIntro,List.map_reverse,
+      rel.width,← rel.original,show run s (lift a.ctx.length m) = _ from runLift r a.ctx.length m]
+  rw [expectedTele,expectedTele,runTele,rel.typed,List.length_reverse,goal]
+
+theorem motiveFixed {f : Family} (h : scopedTel 0 (f.indices.map Binder.index) = true)
+    (key : String) (s : Sub) (l : Nat) : run s (motiveTy key f l) = motiveTy key f l := by
+  rw [familyMotiveTele,runTele,show tel s (f.indices.map Binder.index) = _ from fixedTel h s,List.length_map,runPi,runFam,runUniv]
+  congr 3
+  rw [List.map_map]
+  apply List.map_congr_left
+  intro i hi
+  have lt := List.mem_range.mp (List.mem_reverse.mp hi)
+  simp only [Function.comp_apply,runUnder,mapVars,ite_eq_left lt]
+
+theorem signature {d : Env} (ok : d.scoped = true) : Signature d :=
+  ⟨fun e mem => fixedRun (n := 0) (List.all_eq_true.mp ((Bool.and_eq_true _ _).mp ok).1 e mem),
+   fun _ _ => familyLocal ok⟩
+
+variable {d : Env}
+
+theorem Signature.indices (sig : Signature d) (key f) (found : family d key = .ok f) (s : Sub) :
+    tel s (f.indices.map Binder.index) = f.indices.map Binder.index :=
+  fixedTel (n := 0) ((Bool.and_eq_true _ _).mp (sig.families key f found)).1 s
+
+theorem Signature.motive (sig : Signature d) (key f) (found : family d key = .ok f) :
+    ∀ s l, run s (motiveTy key f l) = motiveTy key f l :=
+  motiveFixed ((Bool.and_eq_true _ _).mp (sig.families key f found)).1 key
+
+theorem Signature.rows (sig : Signature d) (key f) (found : family d key = .ok f) :
+    ∀ row ∈ f.rows, rowClosed row = true ∧ scopedTel 0 (row.fields.map (Field.binding key)) = true := by
+  have h := sig.families key f found
+  simp only [familyScoped,Bool.and_eq_true,List.all_eq_true] at h
+  exact h.2
+
+theorem runBranch {key row bits m b}
+    (loc : rowClosed row = true ∧ scopedTel 0 (row.fields.map (Field.binding key)) = true)
+    (h : branchScope key row bits m = .ok b) (s : Sub) (j : Nat) :
+    ∃ b', branchScope key row bits (run s m) = .ok b' ∧
+      run s (b.expected key j row m) = b'.expected key j row (run s m) := by
+  have start : Related s {} {} := ⟨rfl,rfl⟩
+  obtain ⟨b',grow,rel⟩ := start.grow (built h).1 loc.2
+  have len := (growSizes (built h).1).2.2
+  exact ⟨b',grow,rel.expected loc.1 (by simpa using len) key j m⟩
+
+end Yuta.Metatheory

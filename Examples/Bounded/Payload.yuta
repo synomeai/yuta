@@ -1,0 +1,4 @@
+// The client chooses what travels through the queue.
+Spec Payload {
+  data Page { A; B; C; }
+}

@@ -21,6 +21,7 @@ TESTS = [
     [sys.executable, "Tests/conflict.py"],
     LEAN + ["Tests/OneLexer.lean"],
     [sys.executable, "Tests/one.py"],
+    [sys.executable, "Tests/verify.py"],
     LEAN + ["Tests/OneReread.lean"],
     LEAN + ["Tests/ShortCircuit.lean"],
     [sys.executable, "Tests/walk_projection.py"],

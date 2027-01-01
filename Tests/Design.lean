@@ -1,4 +1,4 @@
-import Yuta.Surface.DesignTerms
+import Yuta.Surface_DesignTerms
 
 namespace Tests.Design
 open Surface Surface.Recheck Surface.Recheck.Minimal Surface.Recheck.Design

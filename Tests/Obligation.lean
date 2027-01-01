@@ -1,4 +1,4 @@
-import Yuta.Surface.Obligation
+import Yuta.Surface_Obligation
 
 namespace Tests.Obligation
 open Surface Yuta.Term Expr

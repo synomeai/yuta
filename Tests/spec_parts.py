@@ -9,12 +9,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BIN = ROOT / ".lake/build/bin/yuta"
 HERE = ROOT / "Examples"
+BOUNDED = ["Payload", "Spec"]
 QUEUES = (["Line"], ["Halves"], ["Rotation", "Proof"])
 
 
 def call(folder, names, *run):
     files = [HERE / folder / f"{n}.yuta" for n in names]
-    return subprocess.run([BIN, *(["run", *files, "--", *run] if run else files)], capture_output=True, text=True, timeout=60)
+    return subprocess.run([BIN, *files, *(["--", *run] if run else [])], capture_output=True, text=True, timeout=60)
 
 
 def capacity(c):
@@ -50,7 +51,7 @@ def round_trips(n, rng):
 
 def agrees(job):
     part, (c, ops, log) = job
-    p = call("Bounded", ["Spec", *part, "History"], "fromNew", capacity(c), ops)
+    p = call("Bounded", [*BOUNDED, *part, "History"], "fromNew", capacity(c), ops)
     assert p.returncode == 0 and p.stdout.splitlines()[0] == log, (part, ops, p.stdout, log)
 
 
@@ -74,16 +75,16 @@ def checked(job):
 
 
 # What is proved from the laws alone does not need a part; then each part is linked.
-parts = [("Bounded", ["Spec", "History", "Client"], "checked, open"),
+parts = [("Bounded", [*BOUNDED, "History", "Client"], "checked, open"),
          ("Loans", ["Spec", "Promises", "Client"], "checked, open")]
-parts += [("Bounded", ["Spec", *q, "History", "Client"], "checked\n") for q in QUEUES]
+parts += [("Bounded", [*BOUNDED, *q, "History", "Client"], "checked\n") for q in QUEUES]
 parts += [("Loans", ["Spec", d, "Promises", "Client"], "checked\n") for d in ("Shelf", "Slips")]
 notes = ["Protocol", "Spec", "Safety", "Consequences", "Privacy", "Success"]
 parts += [("Notes", notes, "checked, open"), ("Notes", [*notes, "Impl", "Proof", "Run"], "checked\n")]
 rng = random.Random(1)
 jobs = [(q, requests(rng)) for q in QUEUES for _ in range(12)]
 jobs += [(q, round_trips(n, rng)) for q in QUEUES for n in (1, 2, 3, 7)]
-RING, SLIPS = ("Bounded", ["Spec", "Rotation", "Proof"], "Rotation"), ("Loans", ["Spec", "Slips"], "Slips")
+RING, SLIPS = ("Bounded", [*BOUNDED, "Rotation", "Proof"], "Rotation"), ("Loans", ["Spec", "Slips"], "Slips")
 wrong = [
     (*RING, "S(b), w, t), x)", "S(b), t, w), x)", "type mismatch"),
     (*RING, "e, Snoc(q, x), w)", "e, Snoc(Snoc(q, x), x), w)", "type mismatch"),

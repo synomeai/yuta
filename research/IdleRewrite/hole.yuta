@@ -1,8 +1,0 @@
-Spec S { data N { Z; } law ok: Z == Z; }
-Impl I : S { }
-Proof P : S(I) { law ok { ?p } }
-Library L {
- use S;
- fn copy(x:N): N { rewrite ok; x }
- law same(x:N): copy(x) == x { refl }
-}

@@ -1,0 +1,39 @@
+import Yuta.Kernel_GeneratedBoundary_Edges
+import Tests.GeneratedBoundary_Examples
+
+#print axioms GeneratedBoundary.stable
+#print axioms GeneratedBoundary.typeStable
+#print axioms GeneratedBoundary.hull
+#print axioms GeneratedBoundary.admissible
+#print axioms GeneratedBoundary.paste
+#print axioms GeneratedBoundary.pairCut
+#print axioms GeneratedBoundary.pairGood
+#print axioms GeneratedBoundary.agreeAll
+#print axioms GeneratedBoundary.full
+#print axioms GeneratedBoundary.supported
+#print axioms GeneratedBoundary.allCut
+#print axioms GeneratedBoundary.minimum
+#print axioms GeneratedBoundary.exactCut
+#print axioms GeneratedBoundary.older
+#print axioms GeneratedBoundary.graph
+#print axioms GeneratedBoundary.channels
+#print axioms GeneratedBoundary.static
+#print axioms GeneratedBoundary.bounded
+#print axioms GeneratedBoundary.testEq
+#print axioms GeneratedBoundary.criterion
+#print axioms GeneratedBoundary.joint
+#print axioms GeneratedBoundary.admission
+#print axioms GeneratedBoundary.split
+#print axioms GeneratedBoundary.residualLeak
+#print axioms GeneratedBoundary.Demo.byNumber
+#print axioms GeneratedBoundary.Demo.byVector
+#print axioms GeneratedBoundary.Demo.noLeast
+#print axioms GeneratedBoundary.Demo.numberCut
+#print axioms GeneratedBoundary.Demo.precise
+#print axioms GeneratedBoundary.Demo.strict
+#print axioms GeneratedBoundary.Demo.activePorts
+#print axioms GeneratedBoundary.Demo.interface
+#print axioms GeneratedBoundary.Demo.hiddenCost
+#print axioms GeneratedBoundary.Demo.removable
+#print axioms GeneratedBoundary.linkPorts
+#print axioms GeneratedBoundary.Demo.shrinks

@@ -1,4 +1,4 @@
-import Yuta.Surface.Link
+import Yuta.Surface_Link
 
 /-! The bootstrap fixtures contain expanded closed expressions and use the
 original family names. Validate their tables without renaming those labels. -/

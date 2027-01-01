@@ -1,4 +1,4 @@
-import Yuta.Surface.Recheck
+import Yuta.Surface_Recheck
 
 namespace Tests.Recheck
 open Surface Surface.Recheck

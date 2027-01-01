@@ -1,4 +1,4 @@
-import Yuta.Surface.Transparency.Substitution.Reads
+import Yuta.Surface_Transparency_Substitution_Reads
 namespace Surface.Reread.Judgement
 open Yuta.Term Yuta.Metatheory Yuta.Admission.Moves
 variable {D : Language} {Φ : Equations} {Γ : Context} {t A : Expr} {e : Syn}

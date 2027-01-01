@@ -1,4 +1,4 @@
-import Yuta.Surface.Speech
+import Yuta.Surface_Speech
 import Tests.SourceProof.Speaks
 import Tests.SourceProof.EquationStep
 

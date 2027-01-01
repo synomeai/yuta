@@ -1,5 +1,5 @@
-import Yuta.Surface.Derivation
-import Yuta.Surface.Print
+import Yuta.Surface_Derivation
+import Yuta.Surface_Print
 
 namespace Tests.SpecStages
 open Surface Surface.Recheck

@@ -1,4 +1,4 @@
-import Yuta.Surface.EquationStep
+import Yuta.Surface_EquationStep
 import Tests.SourceProof.Values
 
 namespace Surface.Reread.EquationStep

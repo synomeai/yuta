@@ -1,5 +1,5 @@
 import Tests.Witnesses
-import Yuta.Kernel.Reorder
+import Yuta.Kernel_Reorder
 import Tests.NativeRun
 
 /-! Test both a real change of slots and the slot-preserving module link.

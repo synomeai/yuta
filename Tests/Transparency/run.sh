@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 dir=Tests/Transparency
 set --
-for f in $(find Yuta/Surface/Transparency "$dir" -name "*.lean" | sort); do
+for f in Yuta/Surface_Transparency_*.lean $(find "$dir" -name "*.lean" | sort); do
   m=$(printf "%s" "$f" | tr / .)
   set -- "$@" "${m%.lean}"
 done
@@ -12,7 +12,7 @@ lake build "$@" yuta
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 export LEAN_PATH="$PWD/.lake/build/lib/lean"
-for f in $(find Yuta/Surface/Transparency "$dir" -name "*.lean" | sort); do
+for f in Yuta/Surface_Transparency_*.lean $(find "$dir" -name "*.lean" | sort); do
   lean "$f" >"$log" || { cat "$log"; exit 1; }
   cat "$log"
   if grep -E 'sorry|admit|axioms:' "$log" | grep -vE 'depends on axioms: \[(propext|Classical.choice|Quot.sound)(, (propext|Classical.choice|Quot.sound))*\]$'; then exit 1; fi
@@ -20,6 +20,6 @@ done
 echo "CLI smoke tests"
 .lake/build/bin/yuta "$dir/Match.yuta"
 .lake/build/bin/yuta "$dir/Higher.yuta"
-test "$(.lake/build/bin/yuta run "$dir/Higher.yuta" -- Demo.works)" = A
+test "$(.lake/build/bin/yuta "$dir/Higher.yuta" -- Demo.works)" = A
 .lake/build/bin/yuta "$dir/Fold.yuta"
-test "$(.lake/build/bin/yuta run "$dir/Fold.yuta" -- Demo.works)" = A
+test "$(.lake/build/bin/yuta "$dir/Fold.yuta" -- Demo.works)" = A

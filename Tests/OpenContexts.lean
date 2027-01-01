@@ -1,4 +1,4 @@
-import Yuta.Surface.Derivation
+import Yuta.Surface_Derivation
 
 namespace Tests.OpenContexts
 open Surface Surface.Recheck

@@ -1,5 +1,5 @@
-import Yuta.Kernel.RelationalConversion
-import Yuta.Surface.Transparency.OpenTransparency
+import Yuta.Kernel_RelationalConversion
+import Yuta.Surface_Transparency_OpenTransparency
 namespace Yuta.Admission.Many.OpenTransparency
 open Yuta.Term Yuta.Metatheory
 open Yuta.Typing (Sig Types Declared Formed Maps)

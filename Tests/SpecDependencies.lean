@@ -1,5 +1,5 @@
-import Yuta.Surface.Dependencies
-import Yuta.Surface.Recheck
+import Yuta.Surface_Dependencies
+import Yuta.Surface_Recheck
 
 namespace SpecDependencies
 open Surface Yuta.Term

@@ -1,5 +1,5 @@
-import Yuta.Surface.Incremental
-import Yuta.Kernel.ScopeStrengthening
+import Yuta.Surface_Incremental
+import Yuta.Kernel_ScopeStrengthening
 
 namespace Tests.Strengthening
 open Yuta.Term Yuta.Metatheory Yuta.Admission Yuta.Typing

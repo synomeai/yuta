@@ -1,4 +1,4 @@
-import Yuta.Surface.Resolution
+import Yuta.Surface_Resolution
 
 /-! What a program means, read off the syntax and nothing else. No kernel term,
 declaration or check occurs here, so a translation can be held against it.

@@ -1,0 +1,13 @@
+// A full queue returns the incoming job, even if the caller marked it urgent.
+Spec Receipt {
+  use Payload;
+  use Bounded;
+  use History;
+
+  fn first(x: Page, y: Page): Log {
+    fromNew(One, Dequeue(Enqueue(Enqueue(Start, x), y)))
+  }
+  law kept(x: Page, y: Page): first(x, y) == Got(Rejected(Stored(Nil), y), x) {
+    history(One, Dequeue(Enqueue(Enqueue(Start, x), y)))
+  }
+}

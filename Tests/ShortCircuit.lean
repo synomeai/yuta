@@ -1,6 +1,6 @@
 import Tests.NativeRun
-import Yuta.Surface.Closed
-import Yuta.Surface.Observation
+import Yuta.Surface_Closed
+import Yuta.Surface_Observation
 
 /-! Test generated closures on the same input with both evaluators. -/
 open Surface Surface.Machine Yuta.Term

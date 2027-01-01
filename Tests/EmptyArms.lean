@@ -1,4 +1,4 @@
-import Yuta.Surface.Reread
+import Yuta.Surface_Reread
 namespace Tests.EmptyArms
 open Surface Yuta.Term
 

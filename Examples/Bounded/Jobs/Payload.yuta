@@ -1,0 +1,4 @@
+Spec Payload {
+  data Job { Build; Ship; }
+  data Page { Normal(Job); Urgent(Job); }
+}

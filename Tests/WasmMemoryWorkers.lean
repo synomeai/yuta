@@ -1,6 +1,6 @@
 import Tests.WasmMemoryTable
-import Yuta.Surface.WasmMemory.Workers
-import Yuta.Surface.WasmMemory.Branches
+import Yuta.Surface_WasmMemory_Workers
+import Yuta.Surface_WasmMemory_Branches
 
 open Surface.Wasm Memory Memory.Path Pool LinearIR LinearIR.Rows LinearIR.Rows.Multi
 namespace TailWorkers

@@ -9,12 +9,14 @@ IMPL = "Impl I : Q { data T { X; } fn f { L } fn g { H } }"
 PROOF = "Proof P : Q(I) { law a { refl } law b { a } }"
 
 
-def check(files, *errors, opened=()):
+def check(files, *errors, opened=(), choices=None):
     result = subprocess.run([YUTA, *files], text=True, capture_output=True, timeout=30)
     out = result.stdout + result.stderr
     assert result.returncode == int(bool(errors)), out
     if not errors:
         expected = "checked" + (", open: " + ", ".join(opened) if opened else "")
+        if choices:
+            expected += f"\nQ can be {choices}; choose one in the Spec header"
         assert out.strip() == expected, (expected, out)
     for error in errors:
         assert error in out, (error, out)
@@ -48,7 +50,7 @@ with tempfile.TemporaryDirectory() as tmp:
     j = part("J", "Impl J : Q { fn g { H } }")
     a = part("I", "Impl I : Q { data T { X; } fn f { L } }")
     for files in [[q, a, j, p], [p, j, a, q]]:
-        check(files, opened=all_holes)
+        check(files, opened=all_holes, choices="(I, P) or J")
     selected([a, j, p], ("I",), "Q.g", "Q.a", "Q.b")
     selected([a, j, p], ("I", "P"), "Q.g")
     selected([a, j, p], ("J",), "Q.T", "Q.f", "Q.a", "Q.b")
@@ -61,7 +63,7 @@ with tempfile.TemporaryDirectory() as tmp:
     b = part("R", "Proof R : Q(I) { law b { a } }")
     a = part("P", "Proof P : Q(I) { law a { refl } }")
     for files in [[q, i, a, b], [b, a, i, q]]:
-        check(files, opened=all_holes)
+        check(files, opened=all_holes, choices="(I, P) or (I, R)")
     selected([i, a, b], ("I", "P"), "Q.b")
     selected([i, a, b], ("I", "R"), "Q.a")
     b.write_text("Proof R : Q(I) { use P; law b { a } }")

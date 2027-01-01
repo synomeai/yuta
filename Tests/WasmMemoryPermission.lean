@@ -1,4 +1,4 @@
-import Yuta.Surface.WasmMemory.Permission
+import Yuta.Surface_WasmMemory_Permission
 open Surface.Wasm Surface.Wasm.Memory Surface.Wasm.Memory.Path
 namespace PermissionTests
 def s : State := {heap := initial 2 0 [3] (fun _ => word 0)}

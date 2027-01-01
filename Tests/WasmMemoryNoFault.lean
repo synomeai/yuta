@@ -1,6 +1,6 @@
-import Yuta.Surface.WasmMemory.Separation
-import Yuta.Surface.WasmMemory.Declarations
-import Yuta.Surface.WasmMemory.Captures
+import Yuta.Surface_WasmMemory_Separation
+import Yuta.Surface_WasmMemory_Declarations
+import Yuta.Surface_WasmMemory_Captures
 
 open Surface.Wasm Memory Memory.Path Pool
 namespace NoFaultExample

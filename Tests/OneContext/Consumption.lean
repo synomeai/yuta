@@ -1,4 +1,4 @@
-import Yuta.Kernel.DataRenaming
+import Yuta.Kernel_DataRenaming
 import Tests.Witnesses
 
 /-! The same usage may describe returning a value, consuming it, or reading

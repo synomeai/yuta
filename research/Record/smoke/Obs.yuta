@@ -1,9 +1,0 @@
-Library Observe {
-  use Word; use Bytes; use System; use World; use Careful;
-  data View { View(Turn, Files); }
-  fn view(m: Moment): View { match m { At(s, f) => View(turn(s), f); } }
-  fn now(cs: Choices): View { view(run(begin(End, More(9, End)), cs)) }
-  // After any choices, all works.
-  data Case { Case(Choices, Pieces); }
-  fn then(c: Case): View { match c { Case(cs, p) => view(play(Next(Next(Next(Next(Next(Next(Next(Next(Next(Next(Next(Next(Next(Next(Enough)))))))))))))), run(begin(End, More(9, End)), cs), p)); } }
-}

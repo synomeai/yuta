@@ -1,5 +1,5 @@
-import Yuta.Surface.Recheck
-import Yuta.Surface.Exchange
+import Yuta.Surface_Recheck
+import Yuta.Surface_Exchange
 
 namespace Tests.EditBoundary
 open Surface Surface.Recheck

@@ -109,7 +109,7 @@ def programs : List (List String) :=
    ["Notes/Protocol","Notes/Spec","Notes/Impl","Notes/Proof","Notes/Run"],
    ["Policy/Spec","Policy/High"],["Policy/Spec","Policy/Low"],["Policy/Spec","Policy/Recent"],
    ["Queue/Spec","Queue/Chain"],["Queue/Spec","Queue/Tagged"],
-   ["Bounded/Spec","Bounded/Rotation"],["Sort/Spec","Sort/Direct"]]
+   ["Bounded/Payload","Bounded/Spec","Bounded/Rotation"],["Sort/Spec","Sort/Direct"]]
 
 end Tests.OneGenerate
 

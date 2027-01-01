@@ -129,6 +129,6 @@ with tempfile.TemporaryDirectory() as d:
         p.communicate()
 # A failure that chooses between readings must be asked for with `trial`, or the
 # reading goes on with a hole in it and the wrong one is chosen.
-own = [x for x in (ROOT / "Yuta/Surface/Terms.lean").read_text().split("\n") if re.search(r"\bcatch [a-z_]+ =>", x)]
+own = [x for x in (ROOT / "Yuta/Surface_Terms.lean").read_text().split("\n") if re.search(r"\bcatch [a-z_]+ =>", x)]
 assert len(own) == 4, ("use `trial` instead of `try ... catch`", own)
 print("diagnostics: passed")

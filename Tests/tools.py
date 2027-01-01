@@ -22,7 +22,8 @@ def grep(arg, data):
 
 
 inputs = [b"", b"ab\nxab", b"\n\n", b" \t a\x0bb\x0c\r\n", bytes(range(256)) * 3,
-          (ROOT / "README.md").read_bytes(), (ROOT / "docs/hypotheses.md").read_bytes()[:140000]]
+          (ROOT / "Yuta/Kernel_Typing.lean").read_bytes(),
+          ("UK-H4 証明と検査\n改行を含む入力\n".encode() * 4000)[:140000]]
 bad = 0
 for data in inputs:
     want = f"{data.count(10)} {len(data.split())} {len(data)}\n".encode()

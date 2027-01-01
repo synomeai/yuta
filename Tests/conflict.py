@@ -9,7 +9,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from search import HERE, yuta  # noqa: E402
+from search import HERE, example_spec, yuta  # noqa: E402
 
 N = "data N { Z; S(N); } data B { T; F; } "
 QUEUE = ("data P { A; C; } data Ps { None; First(P, Ps); } data State; data Taken { Miss; Read(State, P); } "
@@ -104,16 +104,12 @@ def case(job):
 def main():
     jobs = [(k, n, f"Spec S {{ {t} }}\n", w) for k, n, t, w in CASES]
     for d, a, b, w in CHANGED:
-        text = (HERE / d / "Spec.yuta").read_text()
+        text = example_spec(HERE / d / "Spec.yuta")
         assert a in text, d
         jobs.append(("examples", d, text.replace(a, b, 1), w))
     for f in sorted(HERE.glob("*/Spec.yuta")):
         if f.parent.name not in ("Parser", "Codegen"):
-            # With the files beside it that it uses.
-            text = f.read_text()
-            used = [f.with_name(m + ".yuta") for m in re.findall(r"\buse (\w+);", text)]
-            text = "\n".join([g.read_text() for g in used if g.exists()] + [text])
-            jobs.append(("as they are", f.parent.name, text, ""))
+            jobs.append(("as they are", f.parent.name, example_spec(f), ""))
     fast = [j for j in jobs if j[0] != "as they are"]
     with ThreadPoolExecutor(4) as pool:
         rows = list(pool.map(case, fast))

@@ -1,4 +1,4 @@
-import Yuta.Surface.WasmMemory.Field
+import Yuta.Surface_WasmMemory_Field
 
 namespace MemoryPathTests
 open Surface.Wasm Surface.Wasm.Memory Surface.Wasm.Memory.Path

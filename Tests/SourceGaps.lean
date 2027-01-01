@@ -1,4 +1,4 @@
-import Yuta.Surface.Reread
+import Yuta.Surface_Reread
 import Tests.SourceProof.Meaning
 
 /-! What reading the source again does not see. Each trial checks one program

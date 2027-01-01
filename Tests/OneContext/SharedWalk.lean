@@ -1,4 +1,4 @@
-import Yuta.Surface.Incremental
+import Yuta.Surface_Incremental
 
 namespace SharedWalkTests
 open Yuta.Term Surface

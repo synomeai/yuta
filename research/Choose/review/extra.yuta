@@ -1,2 +1,0 @@
-Spec T { data B { L; } law a: L == L; }
-Proof P : T { law a { bad } }

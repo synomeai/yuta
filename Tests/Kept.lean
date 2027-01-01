@@ -1,4 +1,4 @@
-import Yuta.Surface.Search
+import Yuta.Surface_Search
 
 /-! An answer of the search has what was written, apart from the holes. -/
 namespace Tests.Kept

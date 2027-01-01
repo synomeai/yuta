@@ -1,6 +1,6 @@
 import Tests.Host.Fast
-import Yuta.Surface.Closed
-import Yuta.Surface.Choose
+import Yuta.Surface_Closed
+import Yuta.Surface_Choose
 
 /-! **The outside is a part too, and its interface is one Spec.** A loop has the
 text of `Tool` and of the types in it, and nobody else gives them. A tool is what
@@ -143,7 +143,7 @@ def constructors {all : List Spec} (c : Closed build all) (own : List Spec) :
     let f := Yuta.Term.Expr.intro key j ((List.range args.length).reverse.map .var)
     return ((key,j),← c.load (args.foldr (.lam .many (.reuse)) f) (args.foldr (.pi .many (.reuse)) (.fam key [])))).flatten
 
-/-- The machine of `yuta run`, where each application is proved (`Fed.apply`). -/
+/-- The machine of `yuta FILE -- FUNCTION`, where each application is proved (`Fed.apply`). -/
 def proved {all : List Spec} (c : Closed build all) (made : List ((String × Nat) × Fed c.world.env.kernel)) : Machines where
   V := Fed c.world.env.kernel
   R := Machine.Value

@@ -1,5 +1,5 @@
 import Tests.Witnesses
-import Yuta.Kernel.Noninterference
+import Yuta.Kernel_Noninterference
 
 namespace Tests.ErasureBoundary
 open Yuta.Term Yuta.Admission Tests.ContextExchange Tests.Witnesses Surface.Machine

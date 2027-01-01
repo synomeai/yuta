@@ -1,6 +1,6 @@
 // A queue with a fixed number of places. How it keeps the pages is not told.
 Spec Bounded {
-  data Page { A; B; C; }
+  use Payload;
   data Count { 0; S(Count) = 1; }
   data Capacity { One; More(Capacity); }
   data Pages { None; First(Page, Pages); }      // the oldest first
@@ -22,6 +22,7 @@ Spec Bounded {
   }
   fn size(xs: Pages): Count { match xs { None => 0; First(x, r) => S(size(r)); } }
   fn cat(xs: Pages, ys: Pages): Pages { match xs { None => ys; First(x, r) => First(x, cat(r, ys)); } }
+  fn plus(a: Count, b: Count): Count { match b { 0 => a; S(k) => S(plus(a, k)); } }
   fn pred(c: Capacity): Count { match c { One => 0; More(k) => S(pred(k)); } }
   fn cap(c: Capacity): Count { S(pred(c)) }
 
@@ -38,4 +39,28 @@ Spec Bounded {
     (t: State, take(s) == Read(t, x), Holds(n, t, xs));
   law misses(n: Count, s: State, h: Holds(n, s, None)):
     (t: State, take(s) == Miss(t), Holds(n, t, None));
+}
+
+// Facts about the model, proved without choosing a queue.
+Spec PageFacts {
+  use Bounded;
+  law plus_zero(a: Count): plus(0, a) == a { match a { 0 => refl; S(k) => rewrite plus_zero(k); refl; } }
+  law plus_suc(a: Count, b: Count): plus(S(a), b) == S(plus(a, b)) {
+    match b { 0 => refl; S(k) => rewrite plus_suc(a, k); refl; }
+  }
+  law less_self(a: Count): less(a, a) == No { match a { 0 => refl; S(k) => less_self(k); } }
+  law less_more(a: Count, k: Count): less(a, S(plus(a, k))) == Yes {
+    match a { 0 => refl; S(m) => rewrite plus_suc(m, k); less_more(m, k); }
+  }
+
+  law cat_none(xs: Pages): cat(xs, None) == xs { match xs { None => refl; First(x, r) => rewrite cat_none(r); refl; } }
+  law cat_cat(xs: Pages, ys: Pages, zs: Pages): cat(cat(xs, ys), zs) == cat(xs, cat(ys, zs)) {
+    match xs { None => refl; First(x, r) => rewrite cat_cat(r, ys, zs); refl; }
+  }
+  law size_cat(xs: Pages, ys: Pages): size(cat(xs, ys)) == plus(size(ys), size(xs)) {
+    match xs { None => refl; First(x, r) => rewrite size_cat(r, ys); refl; }
+  }
+  law size_last(xs: Pages, x: Page): size(cat(xs, First(x, None))) == S(size(xs)) {
+    rewrite size_cat(xs, First(x, None)); rewrite plus_suc(0, size(xs)); rewrite plus_zero(size(xs)); refl
+  }
 }

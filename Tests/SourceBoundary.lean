@@ -1,5 +1,5 @@
 import Lean
-import Yuta.Surface.Main
+import Yuta.Surface_Main
 
 /- The CLI can resolve declarations and run kernel terms without loading
 the independent source interpreter or its simulation proofs. -/
@@ -15,3 +15,8 @@ run_elab do
             `Surface.Meaning.Runs, `Surface.Reread.At, `Surface.Reread.Preserves] do
     if env.contains n then
       throwError "test-only declaration leaked into the CLI through {n}"
+
+-- Compilation and open evaluation must accept precisely the same calls.
+example (d : Surface.Kernel) (t a : Yuta.Term.Expr) :
+    (d.compileCall t a).isSome = true ↔ d.checkedScope t a = some (d.module.scope.at_ (d.entry t)) := by
+  simp only [d.compileCall_iff,d.checkedScope_iff,and_true]

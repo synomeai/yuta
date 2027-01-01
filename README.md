@@ -1,90 +1,73 @@
 # yuta
 
-[研究・開発索引](docs/index.md) · [yuta の原則](docs/principles.md)
+yuta v5 では、利用者が決めた仕様に対して実装と証明を検査し、同じ要求のまま部品を差し替えられます。
 
-yuta は、実装を交換しても、守りたい性質が成り立つかを確かめられるプログラミング言語です。
+## v5 を試す
 
-たとえば「[変換に失敗したら元のデータを返す](Examples/Format/Spec.yuta)」と仕様に書けば、自分が書いた実装も AI が提案した実装も、同じ仕様で検査できます。
-
-| できること | 仕組み |
-|---|---|
-| 空でない列だけを受け取り、空の場合の処理を省ける | [依存型](Examples/Indexed.yuta) |
-| 資源の使い忘れや二重使用に実行前に気づける | [線形型](Examples/Desk.yuta) |
-| 式をその計算結果に置き換えても、周りの計算結果が変わらない | [参照透過性](Yuta/Surface/Transparency/README.md) |
-
-メモリ安全性は現在証明中です。
-
-## 始める
-
-Lean の道具 [elan](https://github.com/leanprover/elan) を入れておくと、[指定の版の Lean](lean-toolchain) は最初のビルドのときに自動で入ります。ほかのライブラリは使いません。
-
-~~~sh
-lake build -q                       # コマンド yuta を作る
+```sh
+lake build yuta
+y=.lake/build/bin/yuta
 d=Examples/Format
-# 仕様、実装、証明を検査する
-.lake/build/bin/yuta $d/Spec.yuta $d/Direct.yuta
-# checked
-# 検査してから実行する
-.lake/build/bin/yuta run $d/Spec.yuta $d/Direct.yuta -- upgrade 'Cons(V1, Cons(Data, Nil))'
+"$y" --closed "$d/Spec.yuta" "$d/Direct.yuta" -- upgrade 'Cons(V1, Cons(Data, Nil))'
 # Ok(Cons(V2, Cons(Data, Nil)))
-# 別の実装に交換する
-.lake/build/bin/yuta run $d/Spec.yuta $d/Rebuild.yuta -- upgrade 'Cons(V1, Cons(Data, Nil))'
-# 書きかけの所に、何が使えて何が要るかを見る
-.lake/build/bin/yuta $d/Spec.yuta $d/Draft.yuta
-~~~
+"$y" fill "$d/Spec.yuta" > .lake/build/Generated.yuta &&
+  "$y" --closed "$d/Spec.yuta" .lake/build/Generated.yuta -- upgrade 'Cons(V1, Nil)'
+# Err(Truncated, Cons(V1, Nil))
+```
 
-Spec、Impl、Proof は同じ言葉で書きます。自分の部品を書くときは、[書き方](docs/language.md)と[例の案内](Examples/README.md)から始めてください。
+基本形は `yuta [--closed] FILE.yuta ... [-- 関数 引数...]` です。ファイルを一度検査し、関数を指定したときはその結果を使って実行します。
 
-## 穴を埋める、比べる、交換する
+- 開発中は `yuta FILE.yuta ...` で、公開仕様を仮定して利用側の証明を検査できます。未実装の宣言と未選択の候補が表示されます。`-- 関数 引数...` を付けると、必要な定義が揃った関数を試せます。
+- 配布前や CI では先頭に `--closed` を付けます。実装が一意に決まり、選択したプログラムの全宣言と法則が揃い、核に仮定が残らないことを要求します。未完了なら関数を実行する前に終了コード 1 で止まります。
+- 本文に書いた `?穴` はどちらの場合も未完了です。
 
-書きかけの所に入る式や証明は、処理系に探させられます。見つかった候補は、人が書いたものと同じ検査を通ったときだけ表示します。[使い方と限界](docs/one-search.md)
+次は [キューの実装を差し替える手順](Examples/Bounded/README.md) で、利用側の要求を固定して手書きの 3 実装と自動生成した実装を比べられます。
 
-~~~sh
-d=Examples/Queue
-# 仕様から実装と証明を作る
-.lake/build/bin/yuta fill Examples/Format/Spec.yuta
-# 二つの仕様のどちらが強いかを調べる
-.lake/build/bin/yuta compare OLD.yuta -- NEW.yuta
-# 動いている部品の状態を、新しい部品に移して続ける
-.lake/build/bin/yuta exchange $d/Spec.yuta $d/Chain.yuta -- $d/Spec.yuta $d/Tagged.yuta \
-  -- $d/Move.yuta -- live A B C
-# Held(Held(Held(End, A), B), C)
-~~~
+## v5 の完成条件
 
-Spec・Impl・Proof はすべて AI に書かせられます。守りたい法則と、その意味を決める依存先は利用側が別に持ち、提案された実装をその仕様で検査します。仕様の側を変えられると結果が逆転する例は [B4.0](docs/design/b40.md) にあります。
+目標は、作者以外が `.yuta` だけで部品を作り、交換して検査できることです。以前の判定基準は `git show 6f8b7fb4:docs/v5-completion.md` で読めます。
 
-以前の構文と、そのコマンド `yuta-old`、`yuta-gen` は 2026-12-25 に外しました。タグ `archive/yuta-old` で読めます。[外したものと代わり](docs/history/removed-commands.md)
+| 対象 | 確かめられること | 残る確認 |
+|---|---|---|
+| 公開仕様と交換 | [キューの 5 法則](Examples/Bounded/Spec.yuta) から [任意の操作列への応答](Examples/Bounded/History.yuta) を導出。[実装の誤りも検出](Tests/spec_parts.py) | 実際の固定領域上で、境界外アクセスや再確保がなく、操作ごとのアクセス数が上限内であること |
+| 増分検査 | [再接続](Yuta/Surface_Derivation.lean) の結果は検査履歴に依存しない。入力全体を一度に検査した場合は、ソースとの照合結果も再利用する。`reconnect_independent`、`checked_eq`、`resume_checked` を参照 | コマンド間で履歴を保持したときの再利用範囲と、実際の部品交換での検査量。現在の [CLI](Yuta/Surface_Main.lean) は毎回空の履歴から開始 |
+| 独立した利用 | [配布用フォルダだけの試験](Tests/verify.py) で利用側の要素型と証明を固定し、実装を交換 | 別の開発者が独自の型と利用側を書いて、手順書だけで完走した記録 |
 
-## 何がどこにあるか
+`--closed` は与えられた仕様への適合を判定します。必要な法則を仕様に書き忘れていないかは別に確認します。
 
-| 場所 | 内容 |
-|---|---|
-| [Yuta/Surface](Yuta/Surface) | 処理系。構文解析、検査、実行、探索と、それについての証明 |
-| [Yuta/Kernel](Yuta/Kernel/README.md) | 核。型と使用量の規則、検査器、その正しさの証明 |
-| [Examples](Examples/README.md) | `.yuta` で書いた例 |
-| [Tests](Tests) | 試験。`python3 Tests/run.py` で走らせる |
-| [docs](docs/index.md) | 文書。書き方、理論、設計、経緯 |
-| [research](research/README.md) | 模型、以前の核、実験の記録。`yuta` は使わない |
+## 実行時のメモリ
 
-| 知りたいこと | 読むもの |
-|---|---|
-| 書き方と制限 | [一つの言葉での書き方](docs/language.md) |
-| 核の規則、主定理、証明の状態 | [理論の地図](docs/theory.md) |
-| 何を試し、何が成り立たなかったか | [仮説と検証結果の一覧](docs/hypotheses.md) |
-| 部品の配り方、互換性の言い方 | [yuta の原則](docs/principles.md) |
-| 完成条件 | [完成条件と実装順序](docs/v5-completion.md) |
+核が受理した具体的な呼び出しで、モジュールの全宣言に定義がある場合、[Surface.Kernel.memory](Yuta/Ownership_AutoRegion_CertifiedMinimum.lean) は、実行結果の意味、所有権の遷移、必要な名前と権利の最小性、実行用ヒープの最大セル数を同じ呼び出しについて保証します。
 
-## 証明と試験を確かめる
+[runClosed](Yuta/Ownership_JointInitial.lean) を一度呼ぶと、`r.value` が結果のポインタと配列、`r.peak` が空のヒープから必要な宣言を読み込み、結果を返すまでの最大配列長です。再帰呼び出し中の確保も含みます。領域を返す前に長さを取得し、上書きでは長さが変わりません。[Measured.fits](Yuta/Ownership_ClosureEntry.lean) は、容量がピーク以上であることと、全観測点でその容量に収まることの同値性を示します。履歴は証明だけで使い、実行時に保存しません。
 
-~~~sh
-lake build Yuta        # 核と処理系の証明を全部検査する
-sh Tests/Transparency/run.sh  # 参照透過性の証明、公理依存、実行例を検査する
-lake build Tests source-meaning one-link one-parser round-trip host qualified
-python3 Tests/run.py   # 言語の試験
-~~~
+[テスト](Tests/AutoRegion_JointInitialTests.lean) では、1 セルを返す呼び出しが、一時的に 2 セルを使います。ペアの入れ替えで上書きできる場合のピークは 3 セル、借用の場合は 4 セルです。
 
-`lake build Research` は、文書が根拠にしている模型と以前の核を検査します。
+宣言のない式を単独で調べる [IssuedRun.checkRun](Yuta/Ownership_IssuedRun.lean) も、同じワーカーと領域を返す処理を使います。外部から与えた値に関数を何度も適用する [Fed.apply](Yuta/Surface_Feed.lean) は値を保持するため、命令列を使う経路が残っています。
 
-## ライセンス
+比較用の[スタック機械](Yuta/Ownership_Memory_Acceptance.lean)では、`referenceMemory` が停止、解放後の読み取り・二重解放・境界外アクセスなどの不在と、終了時の生存オブジェクトの到達可能性を保証します。[referenceAgreement と referencePeak](Yuta/Ownership_MemoryReuse_Complete.lean) は、実行器と観測できる値が一致すること、参照機械のヒープの各尺度に最大値があることを示します。配列の配置やピークの一致は仮定していません。CLI はこの機械を起動しません。
 
-[Apache License 2.0](LICENSE)
+`Budget` は変数の使用回数を扱います。`--closed` だけでは呼び出しを実行しません。入力によらない固定容量、配列の予約容量やバイト数、プロセスの最大メモリ、メモリ不足の回避は保証の範囲外です。
+
+## 検査結果の再利用
+
+[宣言ごとの検査](Yuta/Surface_Derivation.lean)では、同じバッチ内でも入力が完全に一致すれば既に採用した判定を再利用します。履歴によって判定が変わらないことを `reconnect_independent` で示しています。CLI の別の起動には履歴を引き継ぎません。
+
+- 1 件で全体を検査できた場合はソースの照合結果も再利用します。別々に検査した部品を結合した場合は、結合後の全体を照合します。
+- 他の関数の本体を隠した検査が通らなければ、本体を含めて検査し、必要な定義だけに絞れるか試します。試行中に捨てた判定は履歴に残りません。
+- 未実装の宣言について[矛盾を探す](Yuta/Surface_Conflict.lean)ときは、探索の深さや使う法則を変えても同じ仮のプログラムを再利用します。補題を追加したときは作り直し、見つかった証明は最終的なソースで検査します。
+- 拒否された場合、[CLI](Yuta/Surface_Main.lean) が穴の位置や失敗の理由を表示するために、同じ入力を再度調べることがあります。
+
+## v5 の検証
+
+```sh
+lake build yuta Yuta Tests source-meaning one-link one-parser round-trip host qualified
+lake env lean --run Tests/Independent.lean
+python3 Tests/run.py
+```
+
+## 論理核の研究
+
+[核の設計](Yuta/Kernel6/architecture.md) · [数学的基盤](Yuta/Kernel6/foundations.md) · [構築計画](Yuta/Kernel6/roadmap.md) · [定理索引](Yuta/Ownership_KernelFoundations.lean)
+
+整理前の文書と実験はコミット `6f8b7fb4` に保存されています。

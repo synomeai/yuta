@@ -14,7 +14,7 @@ BYTES = WORD + ["Examples/Word/Bytes.yuta"]
 
 
 def check(src, fn, args, want, imports=()):
-    got = subprocess.run([YUTA, "run", *imports, src, "--", fn, *map(str, args)],
+    got = subprocess.run([YUTA, *imports, src, "--", fn, *map(str, args)],
                          cwd=ROOT, check=True, capture_output=True, text=True, timeout=60)
     assert got.stdout.strip() == want, (fn, args, want, got.stdout)
 

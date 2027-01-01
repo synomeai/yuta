@@ -1,4 +1,4 @@
-import Yuta.Surface.Reread
+import Yuta.Surface_Reread
 
 /-! Linking compares the types of what fills the holes, and does not check the
 declarations again (`Yuta.Admission.linkAll`). This checks the outcome the long
@@ -14,7 +14,7 @@ def programs : List (String × List String) := [
   ("Policy",["Spec","Low"]),("Policy",["Spec","High"]),("Policy",["Spec","Recent"]),
   ("Format",["Spec","Direct"]),("Format",["Spec","Rebuild"]),
   ("Sort",["Spec","Direct","Order"]),("Machine",["Spec","Counter"]),
-  ("Bounded",["Spec","Rotation","Proof","History"]),("Box",["Spec","Twice","Client"])]
+  ("Bounded",["Payload","Spec","Rotation","Proof","History"]),("Box",["Spec","Twice","Client"])]
 
 /-- How many entries the kernel accepts again. -/
 def again (w : World) : IO Nat := do

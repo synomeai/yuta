@@ -1,5 +1,5 @@
-import Yuta.Surface.Emission
-import Yuta.Surface.ShortCircuit
+import Yuta.Surface_Emission
+import Yuta.Surface_ShortCircuit
 
 namespace Surface.Machine.Native
 open Yuta.Term

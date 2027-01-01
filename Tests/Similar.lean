@@ -1,4 +1,4 @@
-import Yuta.Kernel.Similar
+import Yuta.Kernel_Similar
 
 namespace Tests.Similar
 open Yuta.Term Yuta.Metatheory.Names

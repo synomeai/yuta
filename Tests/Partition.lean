@@ -1,7 +1,11 @@
-import Yuta.Surface.Derivation
+import Yuta.Surface_Derivation
 
 namespace Tests.Partition
 open Surface Surface.Recheck
+
+-- Discarding the editor history preserves errors as well as the runnable world.
+example (ms : List Spec) : checked ms = (resume [] ms).map Session.checked := by
+  rw [checked_eq,resume_checked]
 
 private def provider := "Spec S { data B { L; H; } fn f:B; } Spec I -> S { fn f { L } } "
 private def client := "Spec C { use S; fn x:B { f } }"
@@ -46,7 +50,7 @@ private def observe (r : Err World) : Bool × String :=
   for text in [source,changed,bad,changed.replace "fn y:B { x }" "fn y:B { unknown }"] do
     let ms ← IO.ofExcept (parse "p" text)
     let expected := observe (accept ms)
-    let normal := observe ((ordinary ms).map Session.restore)
+    let normal := observe ((resume [] ms).map Session.restore)
     let saved := fun (js : List Job) => if js.length == 1 then old.2.history else []
     for widths in cuts do
       let a := observe (acceptBy (.cut widths) ms)
@@ -60,7 +64,8 @@ private def observe (r : Err World) : Bool × String :=
 #print axioms Surface.Env.partition_eq
 #print axioms Surface.splitting_independent
 #print axioms Surface.accept_independent
-#print axioms verify_checked
+#print axioms checked_eq
+#print axioms resume_checked
 #print axioms modular_independent
 #print axioms modular_accept
 end Tests.Partition

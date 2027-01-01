@@ -1,5 +1,5 @@
-import Yuta.Kernel.Relation
-import Yuta.Kernel.ComputeEnds
+import Yuta.Kernel_Relation
+import Yuta.Kernel_ComputeEnds
 
 namespace Tests.Interpretation
 open Yuta.Term Yuta.Metatheory Yuta.Admission.Many

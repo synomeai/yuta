@@ -7,8 +7,8 @@ from pathlib import Path
 import re
 
 root = Path(__file__).resolve().parents[1]
-ir = root / ".lake/build/ir/Yuta/Kernel"
-source = "\n".join((ir / name).read_text() for name in (
+ir = root / ".lake/build/ir/Yuta"
+source = "\n".join((ir / ("Kernel_" + name)).read_text() for name in (
     "Walk.c", "Tables.c", "CodeTransport.c", "Decide.c",
     "Descent.c", "Checking.c", "ColumnCheck.c", "Realization.c", "ContextStrengthening.c", "Dependencies.c"))
 functions = dict(re.findall(
@@ -49,7 +49,7 @@ assert "WalkWith_descend___redArg(" not in column
 # Observation proofs must erase even in suspended demands. Inspect the
 # emitted clients as well as the type-only entry point.
 for name in ("ColumnCheck.c", "Audit.c", "Walk.c"):
-    client = (ir / name).read_text()
+    client = (ir / ("Kernel_" + name)).read_text()
     for marker in ("Yuta_Typing_Accounting_", "Yuta_Typing_Column_account(",
                    "Yuta_Typing_Column_plans(", "Decision_Total_Via_recast(",
                    "WalkWith_descend_check", "WalkWith_descend_realize"):
@@ -69,10 +69,13 @@ assert any("WalkWith_descend___at" in body for body in steps)
 
 check = reachable("Yuta_Admission_walk")
 cached = reachable("Yuta_Admission_DAG_cached")
+cached_emit = reachable("Yuta_Admission_DAG_cachedBoth")
 emit = reachable("Yuta_Admission_WalkWith_walkBoth")
+check_entry = reachable("Yuta_Admission_sharedWalk")
+emit_entry = reachable("Yuta_Admission_sharedWalkBoth")
 # The common syntax dispatch and the choice of immediate substitution
-# must inline in all four projections, including the cached traversal.
-for path in (column, check, cached, emit):
+# must inline in both cached and uncached traversals.
+for path in (column, check, cached, emit, cached_emit):
     for marker in ("WalkWith_premises", "WalkWith_substituteAt",
                    "Answer_underBinder", "WalkFor_binder", "AnswerFor_sort"):
         assert marker not in path, marker
@@ -88,12 +91,14 @@ for path in (column, check, cached, emit):
                    for body in workers), role
 
 for part in ("WalkWith_descend", "WalkWith_rule"):
-    assert all(part in path for path in (check, cached, emit)), part
+    assert all(part in path for path in (check, cached, emit, cached_emit)), part
 for marker in ("WalkWith_writePair", "WalkWith_writeRedex", "Surface_Machine_Direct_",
                "WalkWith_writeLam", "WalkWith_writeSplit", "WalkWith_writeElim"):
     assert marker in emit, f"update generated C marker {marker}"
     assert marker not in check, f"emission remains reachable from walk: {marker}"
     assert marker not in cached, f"emission remains reachable from cached: {marker}"
+    assert marker not in check_entry, f"emission in check-only entry: {marker}"
+    assert marker in cached_emit and marker in emit_entry, f"missing cached emission: {marker}"
 
 # Formation suspends one demand. Application and packing also suspend
 # emission. No child needs a continuation or a conversion to logical Uses.
@@ -145,7 +150,7 @@ for path in (check, cached, emit):
                    "WalkWith_inferStep", "Yuta_Admission_IsLambda",
                    "Yuta_Admission_Demand_", "Yuta_Admission_Walk_derived",
                    "Yuta_Typing_headR", "Yuta_Typing_normalR", "Yuta_Typing_applyWith", "Yuta_Typing_packAt",
-                   "Via_withWitness", "Good_issueWith", "DAG_inject", "Walk_annotation", "Walk_request", "Yuta_Admission_Judgment"):
+                   "Via_withWitness", "Good_issueWith", "DAG_inject", "Walk_annotation", "Checked_withType", "Yuta_Admission_Judgment"):
         assert marker not in path, marker
 
 # Check each projection against the other as a positive control.
@@ -171,7 +176,7 @@ assert "Yuta_Admission_Linked_resume" in install
 assert "Yuta_Admission_step" in install
 assert "Yuta_Admission_Linked_fill" in link and "Yuta_Admission_Linked_retain" in link
 assert "Yuta_Admission_Saved_rename" in resume
-kernel = (ir.parent / "Surface/Kernel.c").read_text()
+kernel = (ir / "Surface_Kernel.c").read_text()
 assert re.search(r" = \w*_Yuta_Admission_linkStored(?:___redArg)?\(", kernel)
 for marker in ("Yuta_Admission_Saved_rename", "Yuta_Admission_Item_rename", "Yuta_Admission_Sparse_reindex",
                "Machine_Code_relocate", "Machine_Code_rename", "Yuta_Admission_EntryCode_fragment"):
@@ -192,12 +197,12 @@ for marker in ("Yuta_Admission_itemR", "Yuta_Admission_termR", "WalkWith_descend
     assert marker not in recheck, f"recheck traverses the expression: {marker}"
 
 # Instruction witnesses must be erased, including in the emitting projection.
-slot = (ir / "SlotCode.c").read_text()
+slot = (ir / "Kernel_SlotCode.c").read_text()
 for marker in ("_Generates_", "_GeneratesFields_", "_Emits_", "_EmitFields_"):
     assert marker not in slot + source, marker
 
 # No second traversal to recover typing or reconstruct the scope in the loader.
-loader = (ir.parent / "Surface/Direct.c").read_text()
+loader = (ir / "Surface_Direct.c").read_text()
 assert "WalkWith_walkBoth" in loader
 for marker in ("Yuta_Admission_scope", "Yuta_Admission_termR"):
     assert not re.search(r" = \w*_" + marker + r"(?:___redArg)?\(", loader), marker
@@ -208,14 +213,14 @@ assert gate.count("lean_apply_1(v_use_") == 1
 assert "Yuta_Admission_budgetR" in gate
 assert "lean_thunk_get" not in gate
 assert "WalkWith_Visit_issue" not in check + cached
-# The production gate is inlined into Direct.issue. A single Sparse.den
+# The unannotated gate is inlined into Direct.issue. A single Sparse.den
 # closure feeds budgetR. There is no intermediate (cost, builder) pair.
 issued = re.search(r"^LEAN_EXPORT [^\n]*Direct_issue___redArg\([^\n]*\)\{\n"
                    r"(.*?)(?=^LEAN_EXPORT |^static )", loader, re.M | re.S).group(1)
 assert issued.count("lean_apply_1(v_use_") == issued.count("Yuta_Admission_budgetR(") == 1
 assert issued.count("lean_alloc_closure(") == 1 and "Yuta_Admission_Sparse_den" in issued
 for marker in ("lean_thunk_get", "lean_alloc_ctor(0, 2,", "WalkWith_Visit_issue", "Good_issueWith", "WalkWith_Checked_resolve"):
-    assert marker not in issued, f"unexpected {marker} in production gate"
+    assert marker not in issued, f"unexpected {marker} in unannotated gate"
 # Ordinary execution does not request the optional ownership projection.
 for marker in ("Yuta_Admission_Scope_consume", "Yuta_Admission_Issued_remaining"):
     assert marker not in gate + loader + check + cached, marker

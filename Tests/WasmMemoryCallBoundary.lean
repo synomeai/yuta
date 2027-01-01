@@ -1,6 +1,6 @@
-import Yuta.Surface.WasmMemory.Branches
+import Yuta.Surface_WasmMemory_Branches
 import Tests.WasmMemoryTable
-import Yuta.Surface.IRCheck
+import Yuta.Surface_IRCheck
 open Surface.Wasm Memory Memory.Path Pool
 namespace CallBoundary
 

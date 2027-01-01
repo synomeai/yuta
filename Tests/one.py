@@ -11,8 +11,8 @@ EXCHANGEABLE = "exchangeable\nThe same remaining work gives the same answers if 
 
 
 def call(files, *run, timeout=120):
-    words = ["run", *map(str, files), "--", *run] if run else map(str, files)
-    p = subprocess.run([BIN, *words], capture_output=True, text=True, timeout=timeout)
+    args = ["--", *run] if run else []
+    p = subprocess.run([BIN, *files, *args], capture_output=True, text=True, timeout=timeout)
     return p.returncode, (p.stdout + p.stderr).strip()
 
 
@@ -150,7 +150,9 @@ accepts([spec], says="checked, open: Frame.frame, Frame.layout")
 for part in ("Direct", "Routed"):
     accepts([spec, FRAME / f"{part}.yuta"], says="checked")
     accepts([spec, FRAME / f"{part}.yuta"], "frame", "Then(Then(None, Child), Erased)", says="Dead(Live(Dead(Outer)))")
-accepts([spec, FRAME / "Direct.yuta", FRAME / "Routed.yuta"], says="checked, open: Frame.frame, Frame.layout")
+accepts([spec, FRAME / "Direct.yuta", FRAME / "Routed.yuta"],
+        says="checked, open: Frame.frame, Frame.layout\n"
+             "Frame can be (Direct, ByDirect) or (Routed, ByRouted); choose one in the Spec header")
 # A proof can refer to its other laws, independently of file order.
 with tempfile.TemporaryDirectory() as d:
     put = lambda name, text: (pathlib.Path(d, name).write_text(text), pathlib.Path(d, name))[1]
@@ -663,20 +665,21 @@ with tempfile.TemporaryDirectory() as d:
     path.write_text(L % "fn f: (x: B, y: B, x == y) { (0, 0, refl) } fn g(h: (x: B, B) -> B): B { h(0, 0) }")
     accepts([path], says="checked")
 
-# The first word selects what is done. A flag is refused, and the new form is shown.
+# The same file list checks and runs. Only a leading --closed changes the requirement.
 with tempfile.TemporaryDirectory() as d:
-    path = pathlib.Path(d) / "run"
-    path.write_text("Spec L { data B { L; H; } fn f(b: B): B { b } }")
-    for words, code, says in (
-            (["./run"], 0, "checked"), (["run", "run", "--", "f", "H"], 0, "H"), (["run", "run"], 2, "usage: yuta"), ([], 2, "usage: yuta"),
-            (["run", "run", "--run", "f", "H"], 2, "write: yuta run FILE.yuta ... -- FUNCTION INPUT ..."),
-            (["run", "--fill"], 2, "write: yuta fill FILE.yuta ... [-- N]"), (["./run", "--", "f", "H"], 2, "usage: yuta"),
-            (["fill", "run", "--", "x"], 2, "usage: yuta"), (["compare", "run"], 2, "usage: yuta"),
-            (["--compare", "run", "--", "run"], 2, "write: yuta compare SPEC.yuta ... -- SPEC.yuta ..."),
-            (["--exchange", "run", "--", "run"], 2, "write: yuta exchange OLD.yuta ... -- NEW.yuta ...")):
+    for filename in ("run", "verify"):
+        path = pathlib.Path(d) / filename
+        path.write_text("Spec L { data B { L; H; } fn f(b: B): B { b } }")
+        for flags in ([], ["--closed"]):
+            for call_args, expected in (([], "checked"), (["--", "f", "H"], "H")):
+                p = subprocess.run([BIN, *flags, filename, *call_args], cwd=d, capture_output=True, text=True, timeout=60)
+                assert (p.returncode, p.stdout.strip(), p.stderr) == (0, expected, ""), p
+    for words in ([], ["--"], ["--closed"], ["--", "f"], ["run", "--"], ["run", "--", "f", "--", "H"],
+                  ["--unknown", "run"], ["run", "--closed"], ["--closed", "--closed", "run"],
+                  ["--closed", "fill", "run"], ["fill", "run", "--", "x"], ["compare", "run"],
+                  ["exchange", "run", "--", "run", "--"], ["fill", "--", "1"]):
         p = subprocess.run([BIN, *words], cwd=d, capture_output=True, text=True, timeout=60)
-        out = p.stdout + p.stderr
-        assert p.returncode == code and out.startswith(says), (words, p.returncode, out)
+        assert p.returncode == 2 and not p.stdout and p.stderr.startswith("usage: yuta"), p
 
 # Unfinished programs. A hole shows what it may use and what it must give.
 DRAFT = """Spec Draft {
@@ -742,7 +745,7 @@ draft({**one, **some, **cells, "  law suc": "  fn at_zero(f: Nat -> Nat): Nat { 
       "checked", code=0)
 
 # An implementation can run while all five proof obligations remain open.
-bounded = [HERE / "Bounded" / f"{n}.yuta" for n in ("Spec", "Rotation")]
+bounded = [HERE / "Bounded" / f"{n}.yuta" for n in ("Payload", "Spec", "Rotation")]
 accepts(bounded, says="checked, open: Bounded.starts, Bounded.saves, Bounded.refuses, Bounded.reads, Bounded.misses")
 accepts(bounded, "init", "One", says="<State>")
 rejects(bounded, "starts is a law, not a function", "starts", "One")

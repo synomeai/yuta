@@ -1,8 +1,8 @@
 import Tests.WasmMemoryBorrow
 import Tests.WasmMemoryWorkers
 import Tests.WasmMemorySharedCall
-import Yuta.Surface.WasmMemory.BorrowReturn
-import Yuta.Surface.WasmMemory.BorrowProgress
+import Yuta.Surface_WasmMemory_BorrowReturn
+import Yuta.Surface_WasmMemory_BorrowProgress
 
 open Surface.Wasm Memory Memory.Path LinearIR LinearIR.Rows.Multi
 namespace MemoryStage8

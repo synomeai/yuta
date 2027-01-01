@@ -9,7 +9,7 @@ files, and gives the reply back.
     --from FILE  --to FILE   the input and the output. A file is replaced when the
                              tool says `Commit`, and nobody sees a part of it
     --chunk N                how much is read at once
-    --proved                 the machine of `yuta run`, which is slower
+    --proved                 the machine of `yuta FILE -- FUNCTION`, which is slower
     --model                  do the same to the files of `World.act`, compare
     --fault KIND STEP        fail, half, lost-done or lost-not at this step, or stuck: it
                              fails, and our own file cannot be removed after it

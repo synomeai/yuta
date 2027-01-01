@@ -1,4 +1,4 @@
-import Yuta.Surface.Declarations
+import Yuta.Surface_Declarations
 import Tests.SourceProof.Inputs
 
 namespace Surface.Reread

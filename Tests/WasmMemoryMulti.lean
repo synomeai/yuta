@@ -1,5 +1,5 @@
 import Tests.WasmMemoryCoverage
-import Yuta.Surface.WasmMemory.Branches
+import Yuta.Surface_WasmMemory_Branches
 
 open Surface.Wasm Memory Memory.Path Pool LinearIR LinearIR.Rows
 namespace MultipleRows

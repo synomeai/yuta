@@ -1,5 +1,5 @@
 import Tests.SourceProof.Translation
-import Yuta.Surface.Certificate
+import Yuta.Surface_Certificate
 import Tests.SourceProof.Halts
 
 namespace Surface.Reread

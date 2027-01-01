@@ -1,7 +1,7 @@
 import Tests.SourceProof.Meaning
-import Yuta.Kernel.Module
-import Yuta.Kernel.FamilyArguments
-import Yuta.Surface.World
+import Yuta.Kernel_Module
+import Yuta.Kernel_FamilyArguments
+import Yuta.Surface_World
 
 /-! What it means that the translation of a program is right. `Surface.Meaning`
 says what the source means, and the kernel accepts a context with holes. The

@@ -1,4 +1,4 @@
-import Yuta.Surface.Minimal
+import Yuta.Surface_Minimal
 
 namespace Tests.Minimal
 open Surface Surface.Recheck Surface.Recheck.Minimal

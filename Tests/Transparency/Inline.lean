@@ -1,4 +1,4 @@
-import Yuta.Surface.Transparency.Substitution.Inline
+import Yuta.Surface_Transparency_Substitution_Inline
 
 namespace Surface.Reread.Judgement
 section

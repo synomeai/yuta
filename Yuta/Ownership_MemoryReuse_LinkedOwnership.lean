@@ -1,0 +1,216 @@
+import Yuta.Ownership_MemoryReuse_Fundamental
+
+namespace Yuta.Memory.Link
+open Yuta.Term Yuta.Metatheory Yuta.Admission Model Fundamental
+
+variable {D : Fams} {S S' : Scope} {t A : Expr} {u : Uses} {is : List Item}
+
+/-- Intermediate evidence only. A new, unrelated name need not be used.
+    No execution is justified until all holes have been filled. -/
+structure Entry (D : Fams) (S : Scope) (t A : Expr) (u : Uses) : Prop where
+  typed : _root_.Yuta.Typing.Types D.sig S.ctx (S.at_ t) (S.at_ A)
+  admit : Admit D S true t u
+  upper : Usage.Upper S.frame u
+
+theorem start (ok : TermOK D S t A u) : Entry D S t A u :=
+  ⟨ok.typed,ok.admit,ok.budget.upper⟩
+
+theorem Entry.transport {r} (j : Entry D S t A u) (tab : Tabled D)
+    (e : Yuta.Admission.Extends D r S S') :
+    Entry D S' (Yuta.Metatheory.run r.sub t) (Yuta.Metatheory.run r.sub A) (r.pull u) := by
+  obtain ⟨T,f,w⟩ := e
+  have ok := tab.table.2.ready
+  cases f with
+  | mk m =>
+    refine ⟨?_,(j.admit.move ok ⟨_,j.typed⟩ m).rename w,?_⟩
+    · rw [w.at_,w.at_,w.ctx,atMap,atMap]
+      exact _root_.Yuta.Typing.substitution ok.tidy j.typed m.typed
+    · intro i b get
+      cases h : r.back i with
+      | some k => rw [r.pullAt h]; exact j.upper k b (w.frame h get)
+      | none => rw [r.pullNo h]; exact Nat.zero_le _
+
+theorem Entry.finish (tab : Tabled D) (built : Built D is) (full : Whole is)
+    (j : Entry D (scope is) t A u) :
+    AllResults D.sig ((scope is).at_ t) (Closed D ((scope is).at_ t) ((scope is).at_ A)) := by
+  have T := tab.table.2
+  obtain ⟨F,f⟩ := built.bounds T
+  have emptyFrame : _root_.Yuta.Typing.frame D.sig (scope is).ctx = [] := by
+    simp [_root_.Yuta.Typing.frame,_root_.Yuta.Typing.resources,_root_.Yuta.Typing.flat,T.closed,wholeCtx full]
+  have hi : Usage.Upper (_root_.Yuta.Typing.frame D.sig (scope is).ctx) (F u) := by
+    rw [emptyFrame]; intro i b h; simp at h
+  obtain ⟨w,sp,_⟩ := j.admit.pays T.ready rfl ⟨_,j.typed⟩ f.toPays j.upper hi
+  have sh := j.admit.shown T.ready (built.stands T) ⟨_,j.typed⟩
+  have jt := j.typed
+  rw [wholeCtx full] at jt sh sp
+  obtain ⟨tree,paid⟩ := erasePaid (by simp [_root_.Yuta.Typing.flat,T.closed]) sp
+  have sn := T.ready.strong .nil jt
+  let b : Book := ⟨[],Expr.var,Expr.var⟩
+  have ck : Checked D ((scope is).at_ t) := ⟨⟨_,jt⟩,sh⟩
+  have task : Task D ((scope is).at_ t) := (fullEval tab sn).1
+  obtain ⟨c,v,z,_,sound,red,pt,ev⟩ := task
+    (σ := Expr.var) (b := b) (r := []) (by simp [idRun]) paid
+    (by intro i x h; simp at h)
+    ⟨rfl,fun i hit => by rw [paid.scoped i (Nat.zero_le _)] at hit; contradiction⟩
+    (by simp [SoundBook,b]) ck
+  have rel := value tab sound (_root_.Yuta.Typing.multiType T.ready.tidy jt red) (ck.star tab red).shown pt
+  have eval : Eval (shareAt D.sig c.ty) [] [] tree c.objs [] v := ev _ _ (.refl _)
+  exact Closed.ofEval tab paid.tree eval red rel sn
+
+open Surface (Kernel)
+
+def Ticket (p : Kernel) (t A : Expr) (u : Uses) :=
+  Entry p.fams (scope p.module.items) t A u
+
+def Runs (p : Kernel) (t A : Expr) :=
+  AllResults p.fams.sig ((scope p.module.items).at_ t)
+    (Closed p.fams ((scope p.module.items).at_ t) ((scope p.module.items).at_ A))
+
+variable {d p out : Kernel} {fills : List (Option String)} {rename : String → String}
+  {act : Expr → Expr}
+
+theorem checked (ok : p.accepts t A = true) :
+    ∃ u, Ticket p (p.entry t) (p.entry A) u := by
+  obtain ⟨_,term⟩ := p.acceptedTerm ok
+  rw [p.module.eq] at term
+  exact ⟨_,start term⟩
+
+/-- Retain the actual union, hole assignment and renaming computed by link. -/
+def Route (d p out : Kernel) (fills : List (Option String)) (r : Ren) :=
+  ∃ (a : Yuta.Admission.Union p.fams d.fams) (l : Yuta.Admission.Linked a.fams p.module.items),
+    Yuta.Admission.union d.log p.log = some a ∧
+    linkStored a.log.tabled.table.2 (d.module.larger a.right) (p.module.larger a.left)
+      (fills.map fun k => k.bind (d.level.get? ·)) = some l ∧
+    r = l.ren ∧ out.module.items = l.out.items ∧ out.fams = a.fams
+
+theorem route (made : d.link p fills rename act = some out) :
+    ∃ r, Route d p out fills r := by
+  unfold Surface.Kernel.link at made
+  obtain ⟨a,ua,made⟩ := Option.bind_eq_some_iff.mp made
+  obtain ⟨l,la,made⟩ := Option.bind_eq_some_iff.mp made
+  refine ⟨l.ren,a,l,ua,la,rfl,?_⟩
+  cases made
+  apply List.foldlRecOn (motive := fun k : Kernel =>
+    k.module.items = l.out.items ∧ k.fams = a.fams)
+  · exact ⟨rfl,rfl⟩
+  · rintro k h ⟨key,i⟩ _
+    dsimp only
+    by_cases b : k.level.contains (rename key) = true
+    · rw [ite_eq_left b]; exact h
+    · rw [ite_eq_right b]; exact h
+
+theorem Route.carry {r} (path : Route d p out fills r) (j : Ticket p t A u) :
+    Ticket out (Yuta.Metatheory.run r.sub t) (Yuta.Metatheory.run r.sub A) (r.pull u) := by
+  obtain ⟨a,l,_,_,rfl,items,fams⟩ := path
+  unfold Ticket at *
+  rw [items,fams,← l.out.eq]
+  have grown : Entry a.fams (scope p.module.items) t A u :=
+    ⟨typesGrow a.left j.typed,j.admit.grow a.left,j.upper⟩
+  exact grown.transport a.log.tabled l.ext
+
+/-- A single computed renaming works for all independently checked clients.
+    Intermediate stages need not be closed. -/
+theorem linked (made : d.link p fills rename act = some out)
+    (whole : Whole out.module.items) :
+    ∃ r, Route d p out fills r ∧ ∀ t A, p.accepts t A = true →
+      Runs out (Yuta.Metatheory.run r.sub (p.entry t)) (Yuta.Metatheory.run r.sub (p.entry A)) := by
+  obtain ⟨r,path⟩ := route made
+  refine ⟨r,path,?_⟩
+  intro t A ok
+  obtain ⟨_,j⟩ := checked ok
+  exact Entry.finish out.log.tabled out.module.built whole (path.carry j)
+
+#print axioms linked
+end Yuta.Memory.Link
+
+namespace Yuta.Memory.Link
+open Yuta.Term Yuta.Metatheory Yuta.Admission
+open Surface (Kernel)
+
+/-- A consuming import cannot be filled from a linear binding, even once. -/
+theorem noLinearFill {D : Fams} {is} (T : Table D) (l : Yuta.Admission.Linked D is)
+    (i : Item) (a : ItemOK D (scope is) i) (hole : i.body = none) (j : Nat)
+    (uses : i.mode.consumes = true) (lin : l.out.scope.names[j]? = some linear) :
+    l.fill T i a hole j = none := by
+  have bad : ¬ (i.mode.consumes = true → _root_.Yuta.Typing.Reusable l.out.scope.frame (delta j)) := by
+    intro h
+    have get : l.out.scope.frame[j]? = some ⟨linear,.univ 0⟩ := by simp [Scope.frame,lin]
+    have nonzero : ((delta j) j).get 0 ≠ 0 := by simp [delta]
+    have impossible := Yuta.Typing.Reusable.iff_channels.mp (h uses) j _ get 0 nonzero
+    contradiction
+  unfold Yuta.Admission.Linked.fill
+  split
+  · rfl
+  · dsimp only
+    split
+    · rfl
+    · split
+      · rfl
+      · split
+        · rfl
+        · exact False.elim (bad (by assumption))
+#print axioms noLinearFill
+end Yuta.Memory.Link
+
+namespace Yuta.Memory.Link
+open Yuta.Term Yuta.Metatheory Yuta.Admission
+open Surface (Kernel)
+
+/-- Each stage uses the previous output as its client. The destination
+    may itself be an independently assembled module with unresolved holes. -/
+inductive Chain : Kernel → Kernel → (Expr → Expr) → (Uses → Uses) → Prop where
+  | start (p : Kernel) : Chain p p id id
+  | more {p mid out d fills rename act f g r} :
+      Chain p mid f g → Surface.Kernel.link d mid fills rename act = some out →
+      Route d mid out fills r →
+      Chain p out (Yuta.Metatheory.run r.sub ∘ f) (r.pull ∘ g)
+
+theorem Chain.extend {p mid out d : Kernel} {fills rename act f g}
+    (prev : Chain p mid f g) (made : d.link mid fills rename act = some out) :
+    ∃ f' g', Chain p out f' g' := by
+  obtain ⟨r,path⟩ := route made
+  exact ⟨_,_,.more prev made path⟩
+
+theorem Chain.carry {p out : Kernel} {f g t A u}
+    (path : Chain p out f g) (j : Ticket p t A u) :
+    Ticket out (f t) (f A) (g u) := by
+  induction path with
+  | start => exact j
+  | more _ _ step ih => exact step.carry ih
+
+theorem Chain.finish {p out : Kernel} {f g t A}
+    (path : Chain p out f g) (whole : Whole out.module.items) (ok : p.accepts t A = true) :
+    Runs out (f (p.entry t)) (f (p.entry A)) := by
+  obtain ⟨_,j⟩ := checked ok
+  exact Entry.finish out.log.tabled out.module.built whole (path.carry j)
+/-- Any consequence of the memory guarantees holds for every generated
+program, including programs obtained after linking. -/
+def ResultFor (post : Yuta.Typing.Sig → Expr → Program → Prop) (d : Kernel) (t : Expr) :=
+  AllResults d.fams.sig ((scope d.module.items).at_ t)
+    (post d.fams.sig ((scope d.module.items).at_ t))
+
+variable {post : Yuta.Typing.Sig → Expr → Program → Prop}
+  (prove : ∀ {sig t p}, Guarantees sig t p → post sig t p)
+include prove
+
+theorem program {d : Kernel} {t A : Expr} (ok : d.accepts t A = true)
+    (whole : Whole d.module.items) : ResultFor post d (d.entry t) :=
+  (Surface.Kernel.referenceMemory ok whole).map fun _ g => prove g
+
+theorem components {p out : Kernel} {f g t A}
+    (path : Chain p out f g) (whole : Whole out.module.items) (ok : p.accepts t A = true) :
+    ResultFor post out (f (p.entry t)) :=
+  AllResults.map (path.finish whole ok) fun _ closed => prove closed.1
+
+theorem linkedFor {d p out : Kernel} {fills rename act}
+    (made : d.link p fills rename act = some out) (whole : Whole out.module.items) :
+    ∃ r, Route d p out fills r ∧ ∀ t A, p.accepts t A = true →
+      ResultFor post out (Yuta.Metatheory.run r.sub (p.entry t)) := by
+  obtain ⟨r,path,all⟩ := linked made whole
+  exact ⟨r,path,fun t A ok => AllResults.map (all t A ok) fun _ closed => prove closed.1⟩
+
+#print axioms Chain.finish
+#print axioms program
+#print axioms components
+#print axioms linkedFor
+end Yuta.Memory.Link

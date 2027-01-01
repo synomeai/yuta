@@ -118,7 +118,7 @@ def histories(changes, depth=4):
                 r = "Now"
                 for x in h: r = f"Then({r}, {x})"
                 return r
-            p = subprocess.run([bins / "yuta", "run", *(p for p in own if p.name != "Tool.yuta"), copy[0], s, c, "--", "Careful.now", "-"], input="\n".join(map(nest, hs)), capture_output=True, text=True)
+            p = subprocess.run([bins / "yuta", *(p for p in own if p.name != "Tool.yuta"), copy[0], s, c, "--", "Careful.now", "-"], input="\n".join(map(nest, hs)), capture_output=True, text=True)
             assert p.returncode == 0, p.stderr
             for h, out in zip(hs, p.stdout.strip().split("\n")):
                 state, rest = out.removeprefix("Now(").split(", Files(", 1)

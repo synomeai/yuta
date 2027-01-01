@@ -19,6 +19,13 @@ EXCHANGEABLE = "exchangeable\nThe same remaining work gives the same answers if 
 BITS = "LH"
 
 
+def example_spec(path):
+    """Include the sibling Specs named by direct uses of this example."""
+    text = path.read_text()
+    used = [path.with_name(m + ".yuta") for m in re.findall(r"\buse (\w+);", text)]
+    return "\n".join([f.read_text() for f in used if f.exists()] + [text])
+
+
 def yuta(*args, texts=()):
     """Run the command; `$n` stands for a file with the n-th text."""
     with tempfile.TemporaryDirectory() as d:
@@ -278,7 +285,7 @@ def offered_cases():
               "fn a: T; fn f: N { S.0(On, a) } } Impl I : S { data T { A = 0; B = 1; %s } fn a { B } }")
     versions = [digits % "", digits % "C = 2; D = 3;"]
     for source, answer in zip(versions, ["3", "5"]):
-        assert yuta("run", "$0", "--", "f", texts=[source]) == (0, answer)
+        assert yuta("$0", "--", "f", texts=[source]) == (0, answer)
     refused(numbers, "exchange", "$0", "--", "$1", texts=versions)
     # A type added only in the new version can still be matched by its qualified names.
     first = "Spec S { data T; } Impl I : S { data T { X; } }"
@@ -363,7 +370,7 @@ def rule_cases():
         assert exchange(own("0; 1;") + version(see, (one, off)), own(ctors) + version(see, (two, off)), every, "", "law see_same(s, t, h) { refl }") == (0, EXCHANGEABLE + note)
 
     # Move a live editor after erasing B. Undo needs the history as well as the screen.
-    editor = ROOT / "research/OneRule/move"
+    editor = ROOT / "labs/OneRule/move"
     spec = editor / "Spec.yuta"
     way = ["exchange", spec, editor / "Flat.yuta", "--", spec, editor / "Zipper.yuta", "--"]
     live = editor / "Live.yuta"
@@ -474,7 +481,7 @@ def joint_cases():
         texts = [left, impl, right]
         assert yuta("$0", "$1", texts=texts) == (0, "checked")
         for x in "AZ":
-            assert yuta("run", "$0", "$1", "--", "S.f", x, texts=texts) == (0, "A")
+            assert yuta("$0", "$1", "--", "S.f", x, texts=texts) == (0, "A")
         for args, verdict in [(("$0", "$1", "--", "$2"), "weaker"), (("$2", "--", "$0", "$1"), "stronger")]:
             code, out = yuta("compare", *args, texts=texts)
             assert code == 0 and out.startswith(verdict) and "S.l is false at x = Z" in out, out
@@ -597,7 +604,7 @@ def hidden_cases():
     specs = {k: ("Spec S { data Bit { L; H; } fn flip(x: Bit): Bit { match x { L => H; H => L; } } " + s + " }", o) for k, (s, o) in HIDDEN.items()}
     specs["Queue"] = ((HERE / "Queue/Spec.yuta").read_text(), "// decided where tried: Queue.close: close(start) == End, close(put(start, A)) == Held(End, A)")
     # In these a law says what is seen of a state that an operation returns inside another type.
-    specs |= {k: ((HERE / k / "Spec.yuta").read_text(), said) for k, said in
+    specs |= {k: (example_spec(HERE / k / "Spec.yuta"), said) for k, said in
               (("Box", ""), ("Bounded", "=> Saved(State("), ("Loans", "// decided where tried: Loans.holder: holder(open, Novel) == Nobody"))}
     for name, (spec_, said) in specs.items():
         code, out = yuta("fill", "$0", texts=[spec_])
@@ -681,7 +688,7 @@ Proof Valid : Rules(Model) {
     assert "(read(n), refl, same(n))" in out, out
     assert yuta("$0", "$1", texts=[rules, out]) == (0, "checked"), out
 
-    assert yuta("run", "$0", "$1", "--", "certified", "S(Z)", texts=[rules, out]) == (
+    assert yuta("$0", "$1", "--", "certified", "S(Z)", texts=[rules, out]) == (
         0, "(S(Z), (refl, refl))")
 
     # Composition through a public value must consume a linear input once.

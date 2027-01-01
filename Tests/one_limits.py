@@ -1174,7 +1174,7 @@ def call(program, run=()):
     with tempfile.TemporaryDirectory() as d:
         path = pathlib.Path(d) / "Case.yuta"
         path.write_text(text)
-        p = subprocess.run([BIN, *(["run", path, "--", *run] if run else [path])], capture_output=True, text=True, timeout=60)
+        p = subprocess.run([BIN, path, *(["--", *run] if run else [])], capture_output=True, text=True, timeout=60)
     return p.returncode, (p.stdout + p.stderr).replace(f"{path}:", "").strip()
 
 

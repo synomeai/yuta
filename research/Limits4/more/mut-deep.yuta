@@ -1,6 +1,0 @@
-Library M {
-  data N { Z; S(N); }
-  type R { E; }
-  fn f(n:N):R { match n { S(k) => g(k); _ => E; } }
-  fn g(n:N):R { match n { S(S(k)) => f(k); _ => E; } }
-}

@@ -1,4 +1,4 @@
-import Yuta.Surface.Interpolation
+import Yuta.Surface_Interpolation
 
 namespace Tests.Interpolation
 open Yuta.Term Yuta.Metatheory Expr Yuta.Admission Yuta.Admission.Interpolation Surface

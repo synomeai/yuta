@@ -1,6 +1,0 @@
-Spec A : S { data B { L; } fn f: B; }
-Impl A : S { fn f { L } }
-Impl X : S { use T; fn f { L } }
-Spec D : T { data C { R; } fn g: C; }
-Impl D : T { fn g { R } }
-Impl Y : T { use S; fn g { R } }

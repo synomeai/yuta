@@ -1,4 +1,4 @@
-import Yuta.Surface.Derivation
+import Yuta.Surface_Derivation
 
 namespace Tests.Derivation
 open Surface Surface.Recheck
@@ -116,7 +116,7 @@ private def mutualSource := "Spec R { data N { Z; S(N); } " ++
 
 #guard (do
   let ms ← parse "file" mutualSource
-  let cold ← ordinary ms
+  let cold ← resume [] ms
   let warm ← cold.advance [("file",mutualSource ++ src "H")]
   let same ← warm.2.advance [("file",mutualSource ++ src "H")]
   let bad := mutualSource.replace "odd(k)" "missing(k)"
@@ -130,8 +130,8 @@ private def mutualSource := "Spec R { data N { Z; S(N); } " ++
 #guard (do
   let text := "Spec S { fn flip[A](p:(A,A)):(A,A) { let (x,y) = p; (y,x) } }"
   let ms ← parse "p" text
-  let a ← ordinary ms
-  let b ← verify a.history ms
+  let a ← resume [] ms
+  let b ← resume a.history ms
   return a.restore.generics.length == 1 && b.restore.generics.length == 1 &&
     b.reusedLinks == 1 && b.reports.all (·.reused)
   : Err Bool).toOption == some true
@@ -144,7 +144,10 @@ private def mutualSource := "Spec R { data N { Z; S(N); } " ++
   let concrete := check [] j
   let openProof := derive [] j
   let h := [concrete.event,openProof.event]
-  return concrete.reads == ["S.f"] && openProof.reads.isEmpty &&
+  -- The same abstract input occurs twice in one cold batch.
+  let batch := update derive [] [j,j]
+  return batch.map Report.reused == [false,true] && batch.all (·.reads.isEmpty) &&
+    concrete.reads == ["S.f"] && openProof.reads.isEmpty &&
     (derive [concrete.event] j).reads.isEmpty &&
     [h,h.reverse].all fun history =>
       let r := derive history j
@@ -153,8 +156,8 @@ private def mutualSource := "Spec R { data N { Z; S(N); } " ++
 
 #print axioms connect_eq
 #print axioms reconnect_independent
-#print axioms verify_independent
-#print axioms verify_eq
+#print axioms resume_independent
+#print axioms resume_eq
 #print axioms linked_single
 #print axioms Judgment.agree
 #print axioms Connection.agree

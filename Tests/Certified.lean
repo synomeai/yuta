@@ -21,7 +21,7 @@ def loadAll (all : List Spec) (way : Way) : Err Loaded := do
   let (w,placed) ← match way with
     | .parts => placedParts all
     | .whole => (build all).map fun b => (b.core,wholeOf all b.core)
-  -- The theorem is about the program written in full (`Yuta/Surface/Written.lean`).
+  -- The theorem is about the program written in full (`Yuta/Surface_Written.lean`).
   let full ← w.written all
   let placed ← placed.mapM fun p => return {p with mods := ← w.written p.mods all}
   return ⟨full,w.env.kernel,placed,Placing.sources full placed⟩

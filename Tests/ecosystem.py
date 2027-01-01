@@ -9,7 +9,7 @@ YUTA = ROOT / ".lake/build/bin/yuta"
 
 
 def run(files, *args, want=None, failure=None):
-    cmd = [YUTA, *(["run", *files, "--", *args] if args else files)]
+    cmd = [YUTA, *files, *(["--", *args] if args else [])]
     p = subprocess.run(cmd, text=True, capture_output=True, timeout=120)
     out = (p.stdout + p.stderr).strip()
     if failure is None:

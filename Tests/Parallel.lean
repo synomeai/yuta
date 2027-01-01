@@ -1,5 +1,5 @@
-import Yuta.Surface.Derivation
-import Yuta.Kernel.Topological
+import Yuta.Surface_Derivation
+import Yuta.Kernel_Topological
 
 namespace Tests.Parallel
 open Yuta.Admission Dependency
@@ -62,7 +62,7 @@ def main : IO Unit := do
   let changed := bad.replace "x == L" "x == H" |>.replace "b == H" "b == L"
   for text in [source,bad,changed] do
     let ms ← IO.ofExcept (parse "s" text)
-    let expected := observe ((ordinary ms).map Session.restore)
+    let expected := observe ((resume [] ms).map Session.restore)
     if text == bad then
       unless !expected.1 && expected.2.contains "two sides differ" do throw (IO.userError expected.2)
     else

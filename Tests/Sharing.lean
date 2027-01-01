@@ -1,4 +1,4 @@
-import Yuta.Kernel.Sharing
+import Yuta.Kernel_Sharing
 
 namespace Tests.Sharing
 open Yuta.Term Expr

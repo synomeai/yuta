@@ -1,9 +1,7 @@
 Proof ByRotation : Bounded(Rotation) {
+  use PageFacts;
+
   // Counting.
-  law plus_zero(a: Count): plus(0, a) == a { match a { 0 => refl; S(k) => rewrite plus_zero(k); refl; } }
-  law plus_suc(a: Count, b: Count): plus(S(a), b) == S(plus(a, b)) {
-    match b { 0 => refl; S(k) => rewrite plus_suc(a, k); refl; }
-  }
   law plus_swap(a: Count, b: Count, c: Count): plus(plus(a, b), c) == plus(plus(a, c), b) {
     match b { 0 => refl; S(k) => rewrite plus_suc(plus(a, k), c); rewrite plus_swap(a, k, c); refl; }
   }
@@ -16,24 +14,12 @@ Proof ByRotation : Bounded(Rotation) {
   law plus_left(a: Count, b: Count, c: Count): plus(a, plus(b, c)) == plus(b, plus(a, c)) {
     match c { 0 => plus_comm(a, b); S(k) => rewrite plus_left(a, b, k); refl; }
   }
-  law less_self(a: Count): less(a, a) == No { match a { 0 => refl; S(k) => less_self(k); } }
-  law less_more(a: Count, k: Count): less(a, S(plus(a, k))) == Yes {
-    match a { 0 => refl; S(m) => rewrite plus_suc(m, k); less_more(m, k); }
-  }
 
   // Lists of pages.
-  law cat_none(xs: Pages): cat(xs, None) == xs { match xs { None => refl; First(x, r) => rewrite cat_none(r); refl; } }
-  law cat_cat(xs: Pages, ys: Pages, zs: Pages): cat(cat(xs, ys), zs) == cat(xs, cat(ys, zs)) {
-    match xs { None => refl; First(x, r) => rewrite cat_cat(r, ys, zs); refl; }
-  }
-  law size_cat(xs: Pages, ys: Pages): size(cat(xs, ys)) == plus(size(ys), size(xs)) {
-    match xs { None => refl; First(x, r) => rewrite size_cat(r, ys); refl; }
-  }
   law size_items(q: Queue): size(items(q)) == count(q) {
     match q {
       Empty => refl;
-      Snoc(t, x) => rewrite size_cat(items(t), First(x, None)); rewrite size_items(t);
-        rewrite plus_suc(0, count(t)); rewrite plus_zero(count(t)); refl;
+      Snoc(t, x) => rewrite size_last(items(t), x); rewrite size_items(t); refl;
     }
   }
   law count_none(q: Queue, e: count(q) == 0): q == Empty { match q { Empty => refl; Snoc(t, x) => match e { }; } }

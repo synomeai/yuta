@@ -1,1 +1,0 @@
-Spec S { data B { L; } fn f: B; }

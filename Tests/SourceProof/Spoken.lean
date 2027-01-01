@@ -1,4 +1,4 @@
-import Yuta.Surface.Spoken
+import Yuta.Surface_Spoken
 import Tests.SourceProof.Speech
 import Tests.SourceProof.SpokenLambda
 
@@ -284,7 +284,7 @@ theorem speakTuple {p a₀ b want t a} (H : Here s M L θ v c) (w : Wants s (One
     cases q₄
     rw [SigMap.act,SigMap.act]
     refine .pair J₁ ?_
-    rwa [SigMap.actLift (H.closed θ rfl),plugLift]
+    rwa [SigMap.actLift (H.closed θ rfl),Yuta.Typing.dropOne]
 
 include D full h in
 theorem speakRewrite {p back e b want t a} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : term hs (n+1) (.rewrite p back e b) want v c = .ok ((t,a),d))

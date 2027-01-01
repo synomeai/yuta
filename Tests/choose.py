@@ -20,7 +20,7 @@ def call(*args, exe="yuta", code=0, says=None, mentions=()):
 
 
 # A whole batch is parsed and checked for names before printing any answers.
-batch = [BIN / "yuta", "run", ROOT / "Examples/Words.yuta", "--", "join", "-"]
+batch = [BIN / "yuta", ROOT / "Examples/Words.yuta", "--", "join", "-"]
 first = "Cons(Open, Nil)\tNil\n"
 p = subprocess.run(batch, input=first + "Nil\tCons(Close, Nil)\n", capture_output=True, text=True, timeout=30)
 assert (p.returncode, p.stdout) == (0, "Cons(Open, Nil)\nCons(Close, Nil)\n"), p
@@ -49,7 +49,7 @@ Impl X : S { use T; fn f { L } }
 Spec D : T { data C { R; } fn g: C; }
 Impl D : T { fn g { R } }
 Impl Y : T { use S; fn g { R } }"""
-    call("run", put("Ring", ring), "--", "f", says="L")
+    call(put("Ring", ring), "--", "f", says="L")
     call(put("Cycle", ring.replace("Spec D", "Spec Y")), code=1, mentions=["circle"])
     call(put("Broken", ring.replace("use S; fn g { R", "use S; fn g { bad")), code=1, mentions=["bad"])
     # An explicitly imported implementation is still concrete.
@@ -86,10 +86,10 @@ Impl Y : T { use S; fn g { R } }"""
     b = select("(Tagged, ByTagged)")
     for files in ([chain, tagged], [tagged, chain]):
         call(spec, *files, client)
-        call("run", spec, *files, client, "--", "two", "A", "B", code=1,
+        call(spec, *files, client, "--", "two", "A", "B", code=1,
              mentions=["(Chain, ByChain)", "(Tagged, ByTagged)"])
         for picked in [a, b]:
-            call("run", picked, *files, client, "--", "two", "A", "B", says="Held(Held(End, A), B)")
+            call(picked, *files, client, "--", "two", "A", "B", says="Held(Held(End, A), B)")
             call(picked, *files, put("Leak", "Spec Leak { use Queue; fn make: State { Chain(End) } }"),
                  code=1, mentions=["not public"])
     call(select("(Tagged, ByChain)"), chain, tagged, code=1,
@@ -101,25 +101,25 @@ Impl Y : T { use S; fn g { R } }"""
     assert "nothing fills Queue.start\n" in pending, pending
     call(a, client)
     call(a, tagged, client)
-    call("run", a, tagged, client, "--", "two", "A", "B", code=1, mentions=["Chain", "was not given"])
+    call(a, tagged, client, "--", "two", "A", "B", code=1, mentions=["Chain", "was not given"])
     half = put("Half", chain.read_text().split("Proof ByChain")[0])
     call(a, half, client)
     body = put("OnlyProof", "Proof ByChain" + chain.read_text().split("Proof ByChain")[1])
     call(a, body, client)
     call("compare", a, body, "--", spec, code=1, mentions=["ByChain was not checked because Chain was not given"])
     call(a, chain, put("JustTagged", tagged.read_text().split("Proof ByTagged")[0]), says="checked")
-    call("run", a, half, client, "--", "two", "A", "B", code=1, mentions=["ByChain", "was not given"])
+    call(a, half, client, "--", "two", "A", "B", code=1, mentions=["ByChain", "was not given"])
     call(spec, put("Old", "Proof P : Queue for Chain {}"), code=1, mentions=["for"])
     call(spec, put("Override", "Spec L { use Queue = Chain; }"), code=1)
     wrong = put("Wrong", tagged.read_text().replace("Held(under(o, r), x)", "Held(under(x, r), o)"))
-    call("run", a, chain, wrong, "--", "start", code=1, mentions=["Wrong.yuta", "the two sides differ"])
+    call(a, chain, wrong, "--", "start", code=1, mentions=["Wrong.yuta", "the two sides differ"])
     wrong = put("Wrong", tagged.read_text().replace("law starts { refl }", "law starts { bad }"))
     call(a, chain, wrong, code=1, mentions=["bad"])
     # A second proof for the same implementation is another choice.
     other = put("Other", "Proof Again" + chain.read_text().split("Proof ByChain")[1])
     call(a, chain, other, says="checked")
     call(spec, chain, other)
-    call("run", spec, chain, other, "--", "start", code=1, mentions=["(Chain, Again)", "(Chain, ByChain)"])
+    call(spec, chain, other, "--", "start", code=1, mentions=["(Chain, Again)", "(Chain, ByChain)"])
     call("0", a, chain, select("(Chain, ?order)"), exe="round-trip")
     # The very same input files, except for the header term.
     for command, args, code in [("compare", [], 0), ("exchange", [], 1)]:
@@ -136,7 +136,7 @@ Impl J : S { fn f { H } }"""
     s = put("S", source)
     for name, answer in [("I", "L"), ("J", "H")]:
         selected = put("Chosen", source.replace("Spec S", f"Spec {name} : S"))
-        call("run", selected, "--", "f", says=answer)
+        call(selected, "--", "f", says=answer)
         draft = put("Draft", "Spec Draft { use S; law same: f == f { ?it } }")
         call("fill", selected, draft, mentions=["refl"])
     law = put("Law", """Spec P : X { data D { D; } law l: D == D; }
@@ -146,8 +146,8 @@ Proof P : X { law l { refl } } Proof R : X { law l { refl } }""")
     call(s, put("Good", t))
     call(s, put("Bad", t.replace("g { f", "g { bad")), code=1, mentions=["bad"])
     u = put("U", "Spec U { data C { A; } fn g: C; } Impl V : U { fn g { A } }")
-    call("run", s, u, "--", "g", says="A")
-    call("run", s, u, "--", "f", code=1, mentions=["S can be I or J"])
+    call(s, u, "--", "g", says="A")
+    call(s, u, "--", "f", code=1, mentions=["S can be I or J"])
     # Tool is supplied by the host, which must take part in selection.
     tool = """Impl %s : Tool {
   data State { Done; }

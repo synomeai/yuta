@@ -1,4 +1,4 @@
-import Yuta.Surface.Values
+import Yuta.Surface_Values
 import Tests.SourceProof.Meaning
 
 open Yuta (Paired)

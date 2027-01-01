@@ -1,5 +1,0 @@
-Library Q {
- data N { Z; S(N); }
- fn cast(x:N, e:x == x): N { rewrite e; x }
- law same(x:N, e:x == x): cast(x,e) == x { refl }
-}

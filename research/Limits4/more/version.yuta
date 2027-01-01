@@ -1,2 +1,0 @@
-Spec S { data T; data D { Zero(T); } }
-Impl I : S { data T { X; } }

@@ -1,8 +1,8 @@
 import Tests.SourceProof.Extraction
-import Yuta.Surface.Certificate
+import Yuta.Surface_Certificate
 import Tests.SourceProof.Programs
-import Yuta.Surface.Compared
-import Yuta.Surface.LambdaVisit
+import Yuta.Surface_Compared
+import Yuta.Surface_LambdaVisit
 
 /-! Connect the actual certificate to the body proof, independently of
 how its caller obtained the list of candidates for each piece. -/

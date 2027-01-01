@@ -1,4 +1,4 @@
-import Yuta.Surface.Reopen
+import Yuta.Surface_Reopen
 
 namespace Tests.Reopen
 open Surface Yuta.Term Expr

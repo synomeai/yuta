@@ -35,7 +35,6 @@ Impl Rotation : Bounded {
 
   // Either nothing has wrapped yet, or every place after the head is used.
   fn items(q: Queue): Pages { match q { Empty => None; Snoc(t, x) => cat(items(t), First(x, None)); } }
-  fn plus(a: Count, b: Count): Count { match b { 0 => a; S(k) => S(plus(a, k)); } }
   fn count(q: Queue): Count { match q { Empty => 0; Snoc(t, x) => S(count(t)); } }
   data Holds(n: Count, s: State, xs: Pages) {
     Straight(i: Count, j: Count, e: Count, q: Queue, plus(count(q), e) == S(j)):

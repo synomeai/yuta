@@ -1,4 +1,4 @@
-import Yuta.Kernel.Copies
+import Yuta.Kernel_Copies
 
 /-! Search raw terms for failure of preservation under one parallel step.
 Run with `lake env lean --run Tests/OneContext/Copies.lean`. -/

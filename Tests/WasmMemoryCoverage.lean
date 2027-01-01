@@ -1,5 +1,5 @@
-import Yuta.Surface.PoolWorker
-import Yuta.Surface.WasmMemory.Exits
+import Yuta.Surface_PoolWorker
+import Yuta.Surface_WasmMemory_Exits
 open Surface.Wasm Memory Memory.Path Pool LinearIR LinearIR.Rows
 namespace Coverage
 open LinearIR.Rows.Multi

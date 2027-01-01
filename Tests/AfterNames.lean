@@ -1,5 +1,5 @@
-import Yuta.Surface.AfterNames
-import Yuta.Surface.Approval
+import Yuta.Surface_AfterNames
+import Yuta.Surface_Approval
 
 namespace Tests.AfterNames
 open Surface
