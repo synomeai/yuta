@@ -152,10 +152,6 @@ def settlePart (env : Env) (q : Request) (t : Expr) :
     return ⟨x,h⟩
   throw "binder usage"
 
-def solvePart (env : Env) (q : Request) (t : Expr) : E (Solution env q) := do
-  let x ← settlePart env q t
-  return x.val.close x.property
-
 #print axioms dischargeAll
 #print axioms Checked.sound
 #print axioms Segment.exactCheck

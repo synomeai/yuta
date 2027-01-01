@@ -549,10 +549,6 @@ theorem Ground.view {D g hs θ w} {all mod tps law all' mod' tps' law' owner} (G
 
 /-! ### What fills the holes -/
 
-def holesSub : List Expr → Sub
-  | [] => .var
-  | x::xs => Yuta.Metatheory.Sub.put (holesSub xs) x
-
 def addressSub : List Address → Sub
   | [] => .var
   | x::xs => fun i => match i with
@@ -625,19 +621,6 @@ private def valuesAt? (l : Kernel) (sub : {s : Sub // s = l.module.scope.sub}) (
 private def addresses? (l : Kernel) (z : l.module.scope.ctx = []) {D : Sig} (grow : ∀ {t a}, Types D [] t a → Types l.fams.sig [] t a)
     (grow' : ∀ {g t a}, Types D g t a → Types l.fams.sig g t a) :=
   valuesAt? l ⟨l.module.scope.sub,rfl⟩ z grow grow'
-
-theorem addressSub_eq (xs : List Address) :
-    addressSub xs = holesSub (xs.map Address.term) := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih => rw [addressPut,ih]; rfl
-
-def values? (l : Kernel) (z : l.module.scope.ctx = []) {D : Sig} (grow : ∀ {t a}, Types D [] t a → Types l.fams.sig [] t a)
-    (grow' : ∀ {g t a}, Types D g t a → Types l.fams.sig g t a)
-    (g : Ctx) (w : _root_.Yuta.Typing.Formed D g) (ks : List String) :
-    Option {xs : List Expr // _root_.Yuta.Typing.Maps l.fams.sig (holesSub xs) g []} := do
-  let ⟨xs,m⟩ ← addresses? l z grow grow' g w ks
-  return ⟨xs.map Address.term,by rw [← addressSub_eq]; exact m⟩
 
 def found? (L : Sig) (f : Decl) : Sure (L.find f.name = some f) := match e : L.find f.name with
   | none => none
@@ -717,12 +700,6 @@ def fitAddresses? (p : Placing) (v : View) (d l : Kernel) (z : l.module.scope.ct
       · exact (only _ m).2.2.2 f h
       · obtain ⟨m,e⟩ := tableFind h; have := names f m; rw [e] at this; rw [show unknown k = false from this] at u; cases u
     types := fun k b f h => types _ (List.mem_of_lookup h)}⟩
-
-/-- Keep the materialized certificate available to callers that need its values. -/
-def fit? (p : Placing) (v : View) (d l : Kernel) (z : l.module.scope.ctx = []) :
-    Option {xs : List Expr // Fit d.fams.sig l.fams.sig d.module.scope.ctx p.holes p.ground v p.filling (holesSub xs)} := do
-  let ⟨xs,h⟩ ← fitAddresses? p v d l z
-  return ⟨xs.map Address.term,by rw [← addressSub_eq]; exact h⟩
 
 /-! ### What a constructor is called -/
 

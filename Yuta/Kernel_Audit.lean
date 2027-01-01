@@ -511,14 +511,6 @@ def headDec (v : c.Ready) (f : Decl) : Decidable (HeadOK c f) :=
 def familyR (D : Declared c.sig) (v : c.Ready) (f : Decl) : Decidable (FamilyOK c f) :=
   both (headDec v f) fun h => allR (fun r => rowR (h.opened D v) f r.result f.params (h.formed D v) _) f.shape.rows
 
-/-- What is asked of the normal form of a term that is typed. -/
-def onNormal {t : Expr} (sn : SN t) (P : Expr → Prop) (p : ∀ x, Decidable (P x)) :
-    Decidable (∃ a, Star t a ∧ StableForm a ∧ P a) := by
-  obtain ⟨r,s⟩ := reaches sn
-  exact match p (nf t sn) with
-    | .isTrue h => .isTrue ⟨_,r,stableOfSettled s,h⟩
-    | .isFalse bad => .isFalse fun ⟨a,q,n,h⟩ => bad (stableUnique (r.join.symm.trans q.join) (stableOfSettled s) n ▸ h)
-
 def bodyR (v : c.Ready) {m : Grant} {a : Expr} (ty : TypeOf c.sig [] (c.view.act a)) (t : Expr) : Decidable (BodyOK c m a t) :=
   @decidable_of_iff _ _ (by simp only [BodyOK,and_assoc,exists_and_left])
     (satisfies (Column.demand v .nil t ty m.consumes)

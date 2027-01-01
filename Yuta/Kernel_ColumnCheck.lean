@@ -96,11 +96,6 @@ def normalR (ok : Ready d) (w : Formed d g) {a : Expr} (u : TypeOf d g a) : Real
   obtain ⟨r,n⟩ := reaches sn
   exact Normal.one.realize (nf a sn) ⟨w,u,r,stableOfSettled n⟩
 
-def headR (ok : Ready d) (w : Formed d g) {t : Expr} (r : Answer d g t) : Real (Head (Types d) g t) := by
-  refine r.withHead ok w (fun bad => impossible fun _ v => bad ⟨_,v.2.1⟩) ?_
-  intro a j _ n
-  exact (Head.one typeUnique).realize a ⟨w,j,stableOfSettled n⟩
-
 @[inline] def decideSharing {copy : Expr → Prop} (test : DecidablePred copy)
     (ok : Ready d) (w : Formed d g) (b : Binder) (u : TypeOf d g b.ty) :
     Decidable (MayShare (Types d) copy g b) := by

@@ -1508,22 +1508,6 @@ A declaration or a call can continue with the same unforced usage and code. -/
     | .isFalse bad => no fun h => bad (v.eq ▸ h.1)
     | .isTrue j => yes v j
 
-/-- A usage derivation permits checking only conversion, without
-evaluating the demand again. -/
-@[inline] def Walk.typeGiven {t a live u} (w : Walk D S t) (ok : Ready D.sig)
-    (n : Known D S) (ty : TypeOf D.sig S.ctx a) (ad : Admit D S live t u) :
-    Decidable (Judgment D S t (fun ty _ => ty a)) :=
-  w.withType ok n ty (fun bad => .isFalse fun j => bad ⟨j,live,u,ad⟩)
-    fun v j => .isTrue (show Types D.sig S.ctx (S.at_ t) a from v.eq ▸ j)
-
-/-- A type witness permits checking only the sparse usage condition. -/
-@[inline] def Walk.useGiven {t} (w : Walk D S t) (typed : Has D.sig S.ctx (S.at_ t))
-    (live : Bool) {P : Uses → Prop} (p : ∀ s : Sparse, Decidable (P s.den)) :
-    Decidable (Judgment D S t (fun _ use => ∃ u, use live u ∧ P u)) :=
-  match w with
-  | .no bad => .isFalse fun ⟨u,ad,_⟩ => bad ⟨typed,live,u,ad⟩
-  | .yes g => satisfies (g.use live) p
-
 /-- The same annotation rule for declarations, expected types and type
 formation. Only the first two need to retain the placed expression. -/
 @[inline] def Walk.annotation {a} (w : Walk D S a) (ok : Ready D.sig) (n : Known D S)

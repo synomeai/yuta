@@ -1,5 +1,4 @@
 import Yuta.Kernel_Information
-import Yuta.Kernel_EvaluationReplay
 import Yuta.Kernel_IncrementalProject
 import Yuta.Kernel_ProgramCertificate
 import Yuta.Kernel_EnvironmentNormalization

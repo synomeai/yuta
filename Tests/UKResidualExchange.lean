@@ -1,6 +1,4 @@
-import Yuta.Kernel_EvaluationUnification
-import Yuta.Kernel_EnvironmentNormalization
-import Yuta.Kernel_ResourceReduction
+import Tests.UKChecks
 
 namespace Yuta.EvaluationModel.ResidualExchange
 open Yuta.Term Yuta.Term.Expr

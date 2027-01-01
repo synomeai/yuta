@@ -153,10 +153,13 @@ for path in (check, cached, emit):
                    "Via_withWitness", "Good_issueWith", "DAG_inject", "Walk_annotation", "Checked_withType", "Yuta_Admission_Judgment"):
         assert marker not in path, marker
 
-# Check each projection against the other as a positive control.
-typed = reachable("Yuta_Admission_Walk_typeGiven")
-used = reachable("Yuta_Admission_Walk_useGiven")
-assert "Yuta_Typing_against" in typed and "Yuta_Typing_against" not in used
+# The two projections of the same checked term must stay independent.
+# Conversion runs once without forcing the usage, and resolving the demand
+# forces it once without repeating conversion.
+typed = reachable("Yuta_Admission_WalkWith_Checked_withType")
+used = reachable("Yuta_Admission_WalkWith_Checked_resolve")
+assert len(re.findall(r"Yuta_Typing_against(?:___redArg)?\(", typed)) == 1
+assert "Yuta_Typing_against" not in used
 assert "lean_apply_1(v_use_" not in typed and used.count("lean_apply_1(v_use_") == 1
 
 # A variable filling a hole already has a type and a one-slot demand.

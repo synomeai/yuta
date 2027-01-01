@@ -406,8 +406,6 @@ theorem mentionsNone (t : Expr) : Yuta.Metatheory.mentions (fun _ => false) t = 
   induction t using Expr.rec (motive_2 := fun xs => (xs.map (Yuta.Metatheory.mentions (fun _ => false))).any id = false)
     <;> simp_all [Yuta.Metatheory.mentions]
 
-def opened (c : Case) := openedAt (c.facts.filter (·.1 matches .global _))
-
 theorem equalRun {n l r v} {c : Case} :
     equal (n+1) l r v c = match look v.bodies v.w.defs c.facts l r with
     | .ok (yes,_,_) => .ok (yes,c)

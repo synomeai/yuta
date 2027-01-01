@@ -194,11 +194,6 @@ variable (sn : ∀ {a}, TypeOf d g a → SN a)
         cases e with
         | branch eq id j tail => cases eq.symm.trans h; exact ⟨id,j,tail⟩⟩ test
 
-def globalAnswer (schema : Schema d) (k : String) : Answer d g (.global k) := by
-  cases h : d.hole? k with
-  | none => exact .no fun j => by obtain ⟨_,o⟩ := Has.origin j; cases o with | global e => cases h.symm.trans e
-  | some c => exact .fromRule (.global h) (schema.consts g k c h)
-
 /-- The family or row selected by typing is also the one used for charging
 and emission. Consumers never need a second lookup. -/
 @[inline] def familyWith [Conversion] {R : Type} (schema : Schema d)

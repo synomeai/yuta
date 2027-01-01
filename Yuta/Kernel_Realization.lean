@@ -145,20 +145,6 @@ def fail : Real (reject (α := α)) := impossible fun _ => id
 def seq (a : Real p) (b : ∀ x, Real (q x)) : Real (thenR p q) :=
   seqWith a fun x _ => b x
 
-def piR {p' : Rule Expr} (a : Real p') {f : Grant → Rule Uses} (b : ∀ x, Real (f x)) :
-    Real (viaPi p' f) := by
-  unfold viaPi
-  refine seq a ?_
-  intro x
-  cases x <;> first | exact fail | exact b _
-
-def pairR {p' : Rule Expr} (a : Real p') {f : Grant → Grant → Expr → Expr → Rule Uses}
-    (b : ∀ x y s t, Real (f x y s t)) : Real (viaPair p' f) := by
-  unfold viaPair
-  refine seq a ?_
-  intro x
-  cases x <;> first | exact fail | exact b _ _ _ _
-
 end Real
 
 def budgetR (frame : Ctx) (u : Uses) : Decidable (InBudget frame u) := by
