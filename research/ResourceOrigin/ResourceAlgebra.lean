@@ -30,6 +30,22 @@ inductive Built (A : Space S) (allowed : Step S → Prop) : Step S → Prop
 def Preserves {T : Type} (observe : S → T) (f : Step S) :=
   ∀ x y, f x y → observe x = observe y
 
+/-- Under *all* maps conserving observed mass, copying requires an
+idempotent and dropping requires the unit. -/
+def Exact (x y : S) :=
+  ∃ f : Step S, Preserves id f ∧ f x y
+
+theorem exact_iff (x y : S) : Exact x y ↔ x = y := by
+  exact ⟨fun ⟨_,h,p⟩ => h _ _ p,fun e => ⟨Eq,fun _ _ h => h,e⟩⟩
+
+/-- Cancellation rules out a nonempty conservative diagonal. -/
+theorem Space.diagonal (A : Space S) (can : ∀ x, Function.Injective (A.join x)) (x : S) :
+    Exact x (A.join x x) ↔ x = A.empty := by
+  rw [exact_iff]
+  refine ⟨fun h => can x (h.symm.trans ((A.comm x _).trans (A.unit x)).symm),?_⟩
+  rintro rfl
+  exact (A.unit _).symm
+
 /-- Any observation compatible with spatial composition is conserved by
 all programs exactly when it is conserved by each generator. -/
 theorem conservation {T : Type} (A : Space S) (obs : S → T)
@@ -87,6 +103,14 @@ theorem unique : Function.Injective A.stock := by
     · exact (A.fresh _ h).elim
     · exact congrArg Nat.succ (ih (A.cancel h))
 
+/-- Cancellation by a single token extends to every stock. -/
+theorem cancel_join (x : S) : Function.Injective (A.join x) := by
+  obtain ⟨i,rfl⟩ := A.onto x
+  intro y z
+  obtain ⟨j,rfl⟩ := A.onto y
+  obtain ⟨k,rfl⟩ := A.onto z
+  simp [← A.add,A.unique.eq_iff]
+
 /-- Every stock has a unique natural coordinate. No choice of inverse
 or runtime representation is needed. -/
 theorem coordinate (x : S) : ∃ n, A.stock n = x ∧ ∀ m, A.stock m = x → m = n := by
@@ -132,15 +156,13 @@ open Yuta.ResourceBalance
 theorem readExchange (A : Tokens S) (u : Flow) :
     A.readStep (exchange A.toSpace (A.stock u.need) (A.stock u.give)) = u.rel := by
   funext x y; apply propext
+  rw [Flow.frame]
   constructor
   · rintro ⟨z,h,k⟩
     obtain ⟨n,rfl⟩ := A.onto z
-    have p := A.unique (h.trans (A.add u.need n).symm)
-    have q := A.unique (k.trans (A.add u.give n).symm)
-    unfold Flow.rel; omega
-  · intro h
-    unfold Flow.rel at h
-    refine ⟨A.stock (x-u.need),?_,?_⟩ <;> rw [← A.add] <;> congr 1 <;> omega
+    exact ⟨n,A.unique (h.trans (A.add _ _).symm),A.unique (k.trans (A.add _ _).symm)⟩
+  · rintro ⟨n,rfl,rfl⟩
+    exact ⟨A.stock n,A.add _ _,A.add _ _⟩
 
 theorem timeFlow (u v : Flow) : time u.rel v.rel = (u.seq v).rel := by
   funext x y; exact propext (Flow.compose u v x y).symm

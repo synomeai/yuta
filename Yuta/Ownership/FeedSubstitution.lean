@@ -41,28 +41,23 @@ theorem Path.choose {key j vs t child} (before after : List Bool)
   refine Path.forward (before.map erase) (after.map erase) ?_ tag ?_ ?_
   · simpa only [List.map_append,List.map_cons,erase_eq] using route
   · simpa only [List.map_append,List.map_cons,erase_eq] using pick
-  · clear route tag pick
-    induction before generalizing vs with
-    | nil =>
-      cases vs with
-      | nil => contradiction
-      | cons v vs =>
-        simp only [List.length_nil,List.getElem?_cons_zero,Option.some.injEq] at atChild
-        subst v
-        intro w s mem
-        rcases List.mem_cons.mp mem with e | rest
-        · cases e; exact ih
-        · obtain ⟨_,e⟩ := List.of_mem_zip rest
-          obtain ⟨_,_,eq⟩ := List.mem_map.mp e
-          cases eq; exact .skip
-    | cons b bs next =>
-      cases vs with
-      | nil => simp at atChild
-      | cons v vs =>
-        intro w s mem
-        rcases List.mem_cons.mp mem with e | rest
-        · cases e; exact .skip
-        · exact next (vs := vs) (by simpa using atChild) w s rest
+  · intro w s mem
+    obtain ⟨i,hit⟩ := List.mem_iff_getElem?.mp mem
+    obtain ⟨value,row⟩ := List.getElem?_zip_eq_some.mp hit
+    rw [List.getElem?_append,List.length_map,List.getElem?_cons] at row
+    by_cases selected : i = before.length
+    · subst i
+      simp at row
+      cases Option.some.inj (value.symm.trans atChild)
+      exact row ▸ ih
+    have skipped : (s,true) ∈ (before ++ after).map erase := by
+      rw [List.map_append]
+      split at row
+      · exact List.mem_append_left _ (List.mem_of_getElem? row)
+      · rw [ite_eq_right (by omega)] at row
+        exact List.mem_append_right _ (List.mem_of_getElem? row)
+    obtain ⟨_,_,eq⟩ := List.mem_map.mp skipped
+    cases eq; exact .skip
 
 /-- A selected index is a field index. The de Bruijn slot is the number
 of binders to its right. This proof is erased after emission. -/
@@ -191,6 +186,7 @@ theorem pathOrigin {d σ l key motive subject c n y}
       obtain ⟨q,u,step,grow,rep,_,world⟩ :=
         (joint (A := fun _ => True) n).1 env (fun _ _ _ _ => trivial) code v subj
           ⟨fun _ _ => trivial,fun _ _ _ _ _ => trivial⟩
+      change (eval n ps code).run h = .ok (q,u) at step
       obtain ⟨p,s,run,_,_,⟨_,src⟩,_⟩ := path.dispatchSim len arms n (env.keep grow)
         (fun _ _ _ _ => trivial) rep y done world
       have all : (eval (n+1) ps (.elim rs codes code)).run h = .ok (p,s) := by

@@ -17,7 +17,7 @@ theorem exactEdges (d : Sig) (m : Mask) (t : Expr) :
     generalizing m with
   | var i => simp [edges,copies,Clear,released]
   | univ => simp [edges,copies,Clear]
-  | pi k => cases k <;> simp [edges,copies,Clear,released]
+  | pi k => rcases k.eq_once_or_many with rfl | rfl <;> simp [edges,copies,Clear,released]
   | app _ _ ih _ => rw [edges,copies,ih]
   | lam _ _ _ _ _ ih => rw [edges,copies,pop,ih]
   | sigma b c a t x y =>
@@ -25,6 +25,7 @@ theorem exactEdges (d : Sig) (m : Mask) (t : Expr) :
     have act (v : Grant) : Carries v = v.consumes :=
       (carries v).trans (Origin.coeff v).2.symm
     rw [act,act]
+    simp only [CopyMode.skip, CopyMode.extend, CopyMode.next]
     cases b.consumes <;> cases c.consumes <;> simp [pop,x,y,show Clear m [] by simp [Clear]]
   | fam k xs ih =>
     rw [edges,copies]

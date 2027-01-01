@@ -94,7 +94,7 @@ theorem dispatchAgree {d n g k m choices arms} (ih : Sim d n)
     | pair => rfl
     | node name j vs =>
       rw [dispatch.eq_def,inspectTree.eq_def]
-      have pairs := mapM_paired ok
+      have pairs := Paired.mapM_iff.mp ok
       cases a : choices[j]? with
       | none =>
         have b : arms[j]? = none := by

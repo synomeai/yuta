@@ -71,7 +71,7 @@ def resolve? (w : World) (full : List Surface.Spec) (r : Root) :
             have mem : p ∈ pieces w full := by rw [head]; exact .head _
             exact ⟨p,f,v,⟨p,mem,rfl,rfl,mod,List.mem_of_find?_eq_some home,
               eq_of_beq (List.find?_some (p := fun n : Surface.Spec => n.name == r.home) home),_,_,_,rfl⟩,
-              ⟨m,g,r.target,e,decl,lookupMem found,st,nm⟩,key,sig,body,term,ty⟩⟩
+              ⟨m,g,r.target,e,decl,List.mem_of_lookup found,st,nm⟩,key,sig,body,term,ty⟩⟩
         | _ => none
       | _,_ => none
 

@@ -184,8 +184,8 @@ theorem IndexOK.types {level as} (h : IndexOK c level g as) :
 /-- A field over the header. The claim of the family is not used for the mode
 of the binder, only for what the values may hold. -/
 def FieldOK (c : Column) (f : Decl) (i : Nat) (g : Ctx) (b : Binder) :=
-  MayShare (Types c.sig) (Yuta.Typing.copies c.sig (fun _ => false) · = true) g (c.view.binder b) ∧
-  (f.share.isSome = true → b.mode ≠ .index → ∃ n, Normal (Types c.sig) g (c.view.act b.ty) n ∧ copies c.sig (granted f i) n = true)
+  MayShare (Types c.sig) (Yuta.Admission.copies c.sig (fun _ => false) · .normal = true) g (c.view.binder b) ∧
+  (f.share.isSome = true → b.mode ≠ .index → ∃ n, Normal (Types c.sig) g (c.view.act b.ty) n ∧ Yuta.Admission.copies c.sig (granted f i) n .normal = true)
 
 /-- A field does not name the family other than as the type of a child. -/
 def Quiet (θ : SigMap) (k : String) : Field → Prop
@@ -202,7 +202,7 @@ def fieldR (v : c.Ready) (w : Formed c.sig g) (f : Decl) (i : Nat) (b : Binder) 
   both (shareR v.sig w (c.view.binder b) ty) fun _ =>
     if h : f.share.isSome = true ∧ b.mode ≠ .index then
       @decidable_of_iff _ _ ⟨fun e _ _ => e,fun e => e h.1 h.2⟩
-        (satisfies (normalR v.sig w ty) fun n => (inferInstance : Decidable (copies c.sig (granted f i) n = true)))
+        (satisfies (normalR v.sig w ty) fun n => (inferInstance : Decidable (Yuta.Admission.copies c.sig (granted f i) n .normal = true)))
     else .isTrue fun a b => (h ⟨a,b⟩).elim
 
 instance (θ : SigMap) (k : String) : (a : Field) → Decidable (Quiet θ k a)
@@ -239,7 +239,7 @@ def FamilyOK (c : Column) (f : Decl) := HeadOK c f ∧
 that claims so may only be filled by such a term. A visible body answers for
 itself, so its constant claims nothing. -/
 def everywhere (d : Sig) : Nat → Expr → Bool
-  | 0,t => copies d (fun _ => false) t
+  | 0,t => Yuta.Admission.copies d (fun _ => false) t .normal
   | n+1,.lam _ _ _ t => everywhere d n t
   | n,t => claimed d n t
 
@@ -548,7 +548,7 @@ def Column.ctx (c : Column) (g : Ctx) : Ctx := g.map c.view.binder
 def FrameOK (c : Column) : Ctx → Prop
   | [] => True
   | b::g => FrameOK c g ∧ TypeOK c (c.ctx g) b.ty ∧
-      MayShare (Types c.sig) (Yuta.Typing.copies c.sig (fun _ => false) · = true) (c.ctx g) (c.view.binder b)
+      MayShare (Types c.sig) (Yuta.Admission.copies c.sig (fun _ => false) · .normal = true) (c.ctx g) (c.view.binder b)
 
 theorem FrameOK.formed {g} (h : FrameOK c g) : Formed c.sig (c.ctx g) := by
   induction g with

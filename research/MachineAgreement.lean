@@ -493,7 +493,7 @@ theorem good (sc : e.scoped = true) (n : Nat) : Good d e n := by
                   have hb : bs[j]? = some (bs[j]'(by omega)) := List.getElem?_eq_getElem _
                   generalize bits[j]'(by omega) = r at hr
                   generalize bs[j]'(by omega) = b at hb
-                  obtain ⟨arm,ha,made⟩ := (mapM_paired ok).atIndex (zipAt tag (zipAt hr hb))
+                  obtain ⟨arm,ha,made⟩ := (Paired.mapM_iff.mp ok).atIndex (zipAt tag (zipAt hr hb))
                   simp only [bindOK,pureOK] at made
                   obtain ⟨sco,hs,body,hp,code,hc,rfl⟩ := made
                   obtain ⟨l1,l2⟩ := scopeLength hs

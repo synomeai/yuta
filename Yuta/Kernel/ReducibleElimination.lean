@@ -80,15 +80,18 @@ theorem Args.append {I seen bs xs cs ys} (a : Args I seen bs xs)
   | cons p q _ ih => exact .cons p q (ih (by simpa using b))
 
 -- Applying a member of an iterated function type to a good argument list.
-theorem Args.apply {k seen bs xs} (h : Args (Means M) seen bs xs) (a : Expr) {f P}
-    (t : Means M (Yuta.Term.subst seen (tele k bs a)) P) (m : P f) :
-    ∃ Q, Means M (Yuta.Term.subst (xs.reverse ++ seen) a) Q ∧ Q (apps f xs) := by
+omit good in
+theorem Args.apply {F S ok} {k seen bs xs}
+    (unique : ∀ {A P Q}, Interpretation F S ok A P → Interpretation F S ok A Q → P = Q)
+    (h : Args (Interpretation F S ok) seen bs xs) (a : Expr) {f P}
+    (t : Interpretation F S ok (Yuta.Term.subst seen (tele k bs a)) P) (m : P f) :
+    ∃ Q, Interpretation F S ok (Yuta.Term.subst (xs.reverse ++ seen) a) Q ∧ Q (apps f xs) := by
   induction h generalizing f P with
   | nil => exact ⟨P,t,m⟩
   | @cons seen b Q x bs xs p q _ ih =>
     rw [← runPlug,show tele k (b::bs) a = .pi k b.mode b.ty (tele k bs a) from rfl,runPi,runPlug] at t
     obtain ⟨P',R,a',t',r,rfl⟩ := t.ofPi
-    cases Interp.unique good a' p
+    cases unique a' p
     obtain ⟨Q',rq⟩ := t' _ q
     have next := r _ _ rq
     rw [openOne] at next
@@ -117,7 +120,7 @@ theorem motiveAt {N key f m P l} (h : FamilyOK M key f N) (t : Means M (motiveTy
   have a : Args (Means M) [] (f.indices.map Binder.index) ix :=
     (show Args (Small N) [] (f.indices.map Binder.index) ix from h.index ▸ hi).map fun _ _ s => h.means s
   rw [familyMotiveTele] at t
-  obtain ⟨Q,q,n⟩ := a.apply good _ (by rw [runEmpty]; exact t) hm
+  obtain ⟨Q,q,n⟩ := a.apply (fun x y => Interp.unique good x y) _ (by rw [runEmpty]; exact t) hm
   rw [List.append_nil,← runPlug,runPi,runFam,runUniv,runPlug,
     indexVars ix _ (by simpa using a.length)] at q
   obtain ⟨P',R,a',t',r,rfl⟩ := q.ofPi
@@ -214,7 +217,7 @@ theorem eliminate {N key f p m bs P l} (F : FamilyOK M key f N)
   have g := (built scope).1
   have a := (Reached.grow F mot (seen := []) (actual := []) g loc fields' (F.rows row mem) ⟨rfl,rfl,.nil⟩).typed
   rw [List.append_nil,List.reverse_reverse] at a
-  obtain ⟨Q',q',n⟩ := a.apply good (k := .once) (s.goal key j row m) (f := b) (P := B) (by
+  obtain ⟨Q',q',n⟩ := a.apply (fun x y => Interp.unique good x y) (k := .once) (s.goal key j row m) (f := b) (P := B) (by
     rw [runEmpty]
     simpa [expectedTele] using tb) hb'
   rw [List.append_nil,branchResult scope closed p j bs ys fields.length] at q'

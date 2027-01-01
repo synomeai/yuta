@@ -64,22 +64,22 @@ theorem Sim.compose {p : Policy S A O} {q : Policy T B P} {r : Policy U C Q}
   obtain ⟨w,u',step'',e',k'⟩ := y t u k b c j v t' step'
   exact ⟨w,u',step'',⟨v,e,e'⟩,t',h',k'⟩
 
-def Hist (p : Policy S A O) : S → List (A × O) → Prop
-  | _, [] => True
-  | s, (a,o)::h => ∃ t, p s a o t ∧ Hist p t h
+/-- A history may also constrain the final state. Plain observations
+forget that state by taking the constantly true postcondition. -/
+def Hist (p : Policy S A O) (s : S) (h : List (A × O)) (post : S → Prop := fun _ => True) : Prop :=
+  h.foldr (fun e rest s => ∃ t, p s e.1 e.2 t ∧ rest t) post s
 
--- Responses along a history, for any inputs the relation admits.
 theorem Sim.histories {p : Policy S A O} {q : Policy T B P} {In : A → B → Prop}
     {Out : O → P → Prop} {R : S → T → Prop} (sim : Sim p q In Out R)
-    {s t} (r : R s t) {h : List (A × O)} (run : Hist p s h)
-    {bs : List B} (ins : Yuta.Paired (fun e b => In e.1 b) h bs) :
-    ∃ k, Hist q t k ∧ k.map Prod.fst = bs ∧ Yuta.Paired (fun e d => Out e.2 d.2) h k := by
+    {s t} (r : R s t) {h : List (A × O)} {post : S → Prop} (run : Hist p s h post)
+    {bs : List B} (ins : Yuta.Paired (fun e b => In e.1 b) h bs)
+    {goal : T → Prop} (finish : ∀ {u v}, R u v → post u → goal v) :
+    ∃ k, Hist q t k goal ∧ k.map Prod.fst = bs ∧ Yuta.Paired (fun e d => Out e.2 d.2) h k := by
   induction ins generalizing s t with
-  | nil => exact ⟨[],trivial,rfl,.nil⟩
+  | nil => exact ⟨[],finish r run,rfl,.nil⟩
   | @cons entry b _ _ i _ ih =>
-    obtain ⟨a,o⟩ := entry
     obtain ⟨s',step,run⟩ := run
-    obtain ⟨u,t',step',e,r'⟩ := sim s t r a b i o s' step
+    obtain ⟨u,t',step',e,r'⟩ := sim s t r entry.1 b i entry.2 s' step
     obtain ⟨k,run',m,l⟩ := ih r' run
     exact ⟨(b,u)::k,⟨t',step',run'⟩,congrArg (List.cons b) m,.cons e l⟩
 
@@ -103,15 +103,23 @@ def Incl (p : Policy S A O) (s : S) (q : Policy T A O) (t : T) :=
 theorem Incl.trans {p : Policy S A O} {q : Policy T A O} {r : Policy U A O} {s t u}
     (x : Incl p s q t) (y : Incl q t r u) : Incl p s r u := fun h k => y h (x h k)
 
+theorem Sim.matching {p : Policy S A O} {q : Policy T A O} {R : S → T → Prop}
+    (sim : Sim p q Eq Eq R) {s t} (r : R s t) {h} {post : S → Prop} (run : Hist p s h post)
+    {goal : T → Prop} (finish : ∀ {u v}, R u v → post u → goal v) : Hist q t h goal := by
+  obtain ⟨k,ok,inputs,outputs⟩ := sim.histories r run
+    ((Yuta.Paired.refl (E := Eq) (fun _ => rfl) h).mapRight Prod.fst (fun e => congrArg Prod.fst e)) finish
+  have same : h = k := by
+    clear run ok
+    induction outputs with
+    | nil => rfl
+    | cons e _ ih =>
+      obtain ⟨a,b⟩ := List.cons.inj inputs
+      rw [Prod.ext a.symm e, ih b]
+  exact same.symm ▸ ok
+
 theorem Sim.included {p : Policy S A O} {q : Policy T A O} {R : S → T → Prop}
-    (sim : Sim p q Eq Eq R) {s t} (r : R s t) : Incl p s q t := by
-  intro h
-  induction h generalizing s t with
-  | nil => exact fun _ => trivial
-  | cons e h ih =>
-    rintro ⟨s',step,run⟩
-    obtain ⟨_,t',step',rfl,r'⟩ := sim s t r e.1 _ rfl e.2 s' step
-    exact ⟨t',step',ih r' run⟩
+    (sim : Sim p q Eq Eq R) {s t} (r : R s t) : Incl p s q t :=
+  fun _ run => sim.matching r run fun _ _ => trivial
 
 /-! ## Exchange: two implementations below one specification -/
 
@@ -166,7 +174,7 @@ theorem histGraph (f : Machine S A O) (s : S) (h : List (A × O)) :
   induction h generalizing s with
   | nil => simp [Hist,observe]
   | cons e h ih =>
-    simp only [Hist,graph,List.map_cons,observe,List.cons.injEq]
+    simp only [Hist,List.foldr_cons,graph,List.map_cons,observe,List.cons.injEq]
     constructor
     · rintro ⟨t,step,run⟩
       rw [step]; exact ⟨rfl,(ih t).mp run⟩

@@ -21,57 +21,55 @@ theorem marked (i t) : Surface.uses i t = true ↔ run (mark i) t ≠ t := by
     by_cases h : j = i <;> simp [atDepth,mark,h,lift,mapVars]
   simp [Surface.uses,Surface.anyVar,run,e]
 
-def Env (r : Val → Val → Prop) (g h : List Val) (t : Expr) :=
-  ∀ i, run (mark i) t ≠ t → r (look g i) (look h i)
+/-- Agreement on the free variables of a term under `n` binders. -/
+def Env (r : Val → Val → Prop) (n : Nat) (g h : List Val) (t : Expr) :=
+  ∀ i, run (mark (i+n)) t ≠ t → r (look g i) (look h i)
 
 inductive Rel : Val → Val → Prop where
   | free : Rel (.free i) (.free i)
   | level : Rel (.level i) (.level i)
   | global : Rel (.global k) (.global k)
   | univ : Rel (.univ i) (.univ i)
-  | fn : Env Rel g h a → (∀ i, run (mark (i+1)) t ≠ t → Rel (look g i) (look h i)) →
+  | fn : Env Rel 0 g h a → Env Rel 1 g h t →
       Rel (.fn g k b a t) (.fn h k b a t)
-  | pi : Env Rel g h a → (∀ i, run (mark (i+1)) t ≠ t → Rel (look g i) (look h i)) →
+  | pi : Env Rel 0 g h a → Env Rel 1 g h t →
       Rel (.pi g k b a t) (.pi h k b a t)
-  | sigma : Env Rel g h a → (∀ i, run (mark (i+1)) t ≠ t → Rel (look g i) (look h i)) →
+  | sigma : Env Rel 0 g h a → Env Rel 1 g h t →
       Rel (.sigma g k b a t) (.sigma h k b a t)
   | app : Rel f f' → Rel x x' → Rel (.app f x) (.app f' x')
   | pair : Rel s s' → Rel x x' → Rel y y' → Rel (.pair s x y) (.pair s' x' y')
   | fam : Yuta.Paired Rel xs ys → Rel (.fam k xs) (.fam k ys)
   | node : Yuta.Paired Rel xs ys → Rel (.node k j xs) (.node k j ys)
   | split : Rel x y →
-      (∀ i, run (mark (i+1)) m ≠ m → Rel (look g i) (look h i)) →
-      (∀ i, run (mark (i+2)) t ≠ t → Rel (look g i) (look h i)) →
+      Env Rel 1 g h m →
+      Env Rel 2 g h t →
       Rel (.split x g m t) (.split y h m t)
-  | elim : Env Rel g h m → (∀ b ∈ bs, Env Rel g h b) → Rel x y →
+  | elim : Env Rel 0 g h m → (∀ b ∈ bs, Env Rel 0 g h b) → Rel x y →
       Rel (.elim g k p m bs x) (.elim h k p m bs y)
 
 theorem lookCons (g x i) : look (x::g) (i+1) = look g i := by simp [look]
 
-theorem lookSelf {g} (h : Yuta.Paired Rel g g) (i) : Rel (look g i) (look g i) := by
-  induction g generalizing i with
-  | nil => simp [look]; exact .free
-  | cons a g ih =>
-    cases h with
-    | cons p q =>
-      cases i with
-      | zero => exact p
-      | succ i => rw [lookCons]; exact ih q i
+theorem Env.ofPaired {g h n t} (pairs : Yuta.Paired Rel g h) : Env Rel n g h t := by
+  intro i _
+  unfold look
+  cases e : g[i]? with
+  | some x =>
+    obtain ⟨_,hit,r⟩ := pairs.atIndex e
+    rw [hit]; exact r
+  | none =>
+    rw [List.getElem?_eq_none (pairs.size ▸ List.getElem?_eq_none_iff.mp e),← pairs.size]
+    exact .free
 
 theorem relSelf (v) : Rel v v := by
   induction v using Val.rec (motive_2 := fun g => Yuta.Paired Rel g g) with
   | fn _ _ _ _ _ h | pi _ _ _ _ _ h | sigma _ _ _ _ _ h =>
-    constructor <;> exact fun i _ => lookSelf h i
-  | split _ _ _ _ a h => exact .split a (fun i _ => lookSelf h i) (fun i _ => lookSelf h i)
-  | elim _ _ _ _ _ _ h a => exact .elim (fun i _ => lookSelf h i) (fun _ _ i _ => lookSelf h i) a
+    constructor <;> exact .ofPaired h
+  | split _ _ _ _ a h => exact .split a (.ofPaired h) (.ofPaired h)
+  | elim _ _ _ _ _ _ h a => exact .elim (.ofPaired h) (fun _ _ => .ofPaired h) a
   | _ => constructor <;> assumption
 
-abbrev On := Env Rel
-def Below (n : Nat) (g h : List Val) (t : Expr) :=
-  ∀ i, run (mark (i+n)) t ≠ t → Rel (look g i) (look h i)
-
-theorem cons {n g h t x y} (a : Rel x y) (e : Below (n+1) g h t) :
-    Below n (x::g) (y::h) t := by
+theorem cons {n g h t x y} (a : Rel x y) (e : Env Rel (n+1) g h t) :
+    Env Rel n (x::g) (y::h) t := by
   intro i p
   cases i with
   | zero => exact a
@@ -80,8 +78,8 @@ theorem cons {n g h t x y} (a : Rel x y) (e : Below (n+1) g h t) :
     apply e i
     rwa [show i+(n+1) = i.succ+n by omega]
 
-theorem extract {g h t u n} (e : On g h t)
-    (p : ∀ i, run (mark i) t = t → run (mark (i+n)) u = u) : Below n g h u :=
+theorem extract {g h t u n} (e : Env Rel 0 g h t)
+    (p : ∀ i, run (mark i) t = t → run (mark (i+n)) u = u) : Env Rel n g h u :=
   fun i a => e i (fun b => a (p i b))
 
 theorem mapped {xs : List Expr} {f : Expr → Expr} (e : xs.map f = xs) {x} (m : x ∈ xs) :
@@ -98,8 +96,8 @@ theorem Same.bind {α β : Type} {r : α → α → Prop} {s : β → β → Pro
   | err => exact .err
   | ok h => exact q _ _ h
 
-def Ev (n) := ∀ {g h t}, On g h t → Same Rel (eval n g t) (eval n h t)
-def Disp (n) := ∀ {g h m bs x y k p}, On g h m → (∀ b ∈ bs, On g h b) → Rel x y →
+def Ev (n) := ∀ {g h t}, Env Rel 0 g h t → Same Rel (eval n g t) (eval n h t)
+def Disp (n) := ∀ {g h m bs x y k p}, Env Rel 0 g h m → (∀ b ∈ bs, Env Rel 0 g h b) → Rel x y →
   Same Rel (dispatch n g k p m bs x) (dispatch n h k p m bs y)
 
 theorem calls {n f f' x y} (ev : Ev n) (a : Rel f f') (b : Rel x y) :
@@ -107,7 +105,7 @@ theorem calls {n f f' x y} (ev : Ev n) (a : Rel f f') (b : Rel x y) :
   cases a <;> first | exact .ok (.app (by constructor <;> assumption) b)
                     | exact ev (cons (n := 0) b (by assumption))
 
-theorem eachEv {n g h} {xs : List Expr} (ev : Ev n) (e : ∀ t ∈ xs, On g h t) :
+theorem eachEv {n g h} {xs : List Expr} (ev : Ev n) (e : ∀ t ∈ xs, Env Rel 0 g h t) :
     Same (Yuta.Paired Rel) (xs.mapM (eval n g)) (xs.mapM (eval n h)) := by
   induction xs with
   | nil => exact .ok .nil
@@ -162,28 +160,28 @@ theorem evalNext {n} (ev : Ev n) (dis : Disp n) : Ev (n+1) := by
     apply extract (n := 0) e
     intro i r; simp at r; exact mapped r m
   case app f x =>
-    have l : On g h f := extract (n := 0) e (by intro i r; simp at r; exact r.1)
-    have r : On g h x := extract (n := 0) e (by intro i r; simp at r; exact r.2)
+    have l : Env Rel 0 g h f := extract (n := 0) e (by intro i r; simp at r; exact r.1)
+    have r : Env Rel 0 g h x := extract (n := 0) e (by intro i r; simp at r; exact r.2)
     exact (ev l).bind fun _ _ u => (ev r).bind fun _ _ v => calls ev u v
   case pack s x y =>
-    have a : On g h s := extract (n := 0) e (by intro i r; simp at r; exact r.1)
-    have b : On g h x := extract (n := 0) e (by intro i r; simp at r; exact r.2.1)
-    have c : On g h y := extract (n := 0) e (by intro i r; simp at r; exact r.2.2)
+    have a : Env Rel 0 g h s := extract (n := 0) e (by intro i r; simp at r; exact r.1)
+    have b : Env Rel 0 g h x := extract (n := 0) e (by intro i r; simp at r; exact r.2.1)
+    have c : Env Rel 0 g h y := extract (n := 0) e (by intro i r; simp at r; exact r.2.2)
     exact (ev a).bind fun _ _ u => (ev b).bind fun _ _ v =>
       (ev c).bind fun _ _ w => .ok (.pair u v w)
   case split x m t =>
-    have a : On g h x := extract (n := 0) e (by intro i r; simp [upMark] at r; exact r.1)
-    have b : Below 1 g h m := extract e (by intro i r; simp [upMark] at r; exact r.2.1)
-    have c : Below 2 g h t := extract e (by intro i r; simp [upMark] at r; exact r.2.2)
+    have a : Env Rel 0 g h x := extract (n := 0) e (by intro i r; simp [upMark] at r; exact r.1)
+    have b : Env Rel 1 g h m := extract e (by intro i r; simp [upMark] at r; exact r.2.1)
+    have c : Env Rel 2 g h t := extract e (by intro i r; simp [upMark] at r; exact r.2.2)
     refine (ev a).bind ?_
     intro _ _ w
     cases w <;> try exact .ok (.split (by constructor <;> assumption) b c)
     rename_i _ u v
     exact ev (cons (n := 0) v (cons u c))
   case elim k p m bs x =>
-    have a : On g h x := extract (n := 0) e (by intro i r; simp at r; exact r.2.2)
-    have b : On g h m := extract (n := 0) e (by intro i r; simp at r; exact r.1)
-    have c : ∀ t ∈ bs, On g h t := by
+    have a : Env Rel 0 g h x := extract (n := 0) e (by intro i r; simp at r; exact r.2.2)
+    have b : Env Rel 0 g h m := extract (n := 0) e (by intro i r; simp at r; exact r.1)
+    have c : ∀ t ∈ bs, Env Rel 0 g h t := by
       intro t mem
       apply extract (n := 0) e
       intro i r; simp at r; exact mapped r.2.1 mem
@@ -199,7 +197,7 @@ theorem simulation (n) : Ev n ∧ Disp n := by
 
 def Read (n) := ∀ {x y}, Rel x y → ∀ d, readback n d x = readback n d y
 
-theorem shut {n g h t} (r : Read n) (a : On g h t) (d) :
+theorem shut {n g h t} (r : Read n) (a : Env Rel 0 g h t) (d) :
     (eval n g t >>= readback n d) = (eval n h t >>= readback n d) := by
   have hq := (simulation n).1 a
   generalize eval n g t = l, eval n h t = w at *
@@ -213,7 +211,7 @@ theorem listRead {n xs ys} (r : Read n) (a : Yuta.Paired Rel xs ys) (d) :
   | nil => rfl
   | cons v _ ih => rw [List.mapM_cons,List.mapM_cons,r v d,ih]
 
-theorem armsRead {n g h} {bs : List Expr} (r : Read n) (a : ∀ b ∈ bs, On g h b) (d) :
+theorem armsRead {n g h} {bs : List Expr} (r : Read n) (a : ∀ b ∈ bs, Env Rel 0 g h b) (d) :
     bs.mapM (fun b => eval n g b >>= readback n d) =
       bs.mapM (fun b => eval n h b >>= readback n d) := by
   induction bs with
@@ -246,7 +244,7 @@ theorem readEq (n) : Read n := by
 theorem trimmed {n g g' t v} (same : ∀ i, Surface.uses i t = true → look g i = look g' i)
     (h : eval n g t = .ok v) :
     ∃ v', eval n g' t = .ok v' ∧ ∀ m d u, readback m d v = .ok u ↔ readback m d v' = .ok u := by
-  have a : On g g' t := by
+  have a : Env Rel 0 g g' t := by
     intro i p
     rw [same i ((marked i t).mpr p)]
     exact relSelf _

@@ -1,3 +1,4 @@
+import Yuta.Kernel.Lookup
 import Yuta.Surface.WasmMemory.Failure
 
 namespace Surface.Wasm.Memory.Path
@@ -123,8 +124,7 @@ theorem Forest.get {defs u a ns r k} (forest : Forest defs u a ns)
     ∃ xs, Tree defs u.start k (u.val r) xs ∧ xs ⊆ ns ∧
       ∀ x rest, xs = x::rest → x.gen = u.gen r := by
   obtain ⟨_,t,inc,_⟩ := forest
-  obtain ⟨l₁,l₂,e,_⟩ := List.lookup_eq_some_iff.mp m
-  obtain ⟨_,tr,sub,cur⟩ := t.get (r := r) (k := k) (by simp [e])
+  obtain ⟨_,tr,sub,cur⟩ := t.get (List.mem_of_lookup m)
   exact ⟨_,tr,fun _ h => inc (sub h),cur⟩
 
 theorem forest_separate {h : Heap} {a : Facts} {u : View} {defs ns}

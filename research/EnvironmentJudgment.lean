@@ -119,23 +119,10 @@ theorem arguments (ih : Sound d n) {live g seen bs xs u}
 theorem mapM_fold {α β : Type} {f : α → E β} {xs ys} (ok : List.mapM f xs = .ok ys)
     (P : List α → List β → Prop) (nil : P [] [])
     (cons : ∀ {x y xs ys}, f x = .ok y → P xs ys → P (x::xs) (y::ys)) : P xs ys := by
-  induction xs generalizing ys with
-  | nil => cases ok; exact nil
-  | cons x xs rec =>
-    simp only [List.mapM_cons,bindOK,pureOK] at ok
-    obtain ⟨_,one,_,tail,rfl⟩ := ok
-    exact cons one (rec tail)
-
-theorem mapM_paired {α β : Type} {f : α → E β} {xs ys} (ok : List.mapM f xs = .ok ys) :
-    Paired (fun x y => f x = .ok y) xs ys :=
-  mapM_fold ok (Paired (fun x y => f x = .ok y)) .nil fun h t => .cons h t
-
-theorem mapMore {α β : Type} {f g : α → E β} (ih : ∀ {x y}, f x = .ok y → g x = .ok y)
-    {xs ys} (h : List.mapM f xs = .ok ys) : List.mapM g xs = .ok ys := by
-  refine mapM_fold h (fun xs ys => xs.mapM g = .ok ys) rfl ?_
-  intro x y xs ys one tail
-  simp only [List.mapM_cons,bindOK,pureOK]
-  exact ⟨_,ih one,_,tail,rfl⟩
+  rw [Paired.mapM_iff] at ok
+  induction ok with
+  | nil => exact nil
+  | cons one _ ih => exact cons one ih
 
 theorem methods (ih : Sound d n) {live g key m plans} {cs : Cases}
     (ok : (cs.mapM fun x => do

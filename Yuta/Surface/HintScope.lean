@@ -73,15 +73,6 @@ private theorem mappedIn {α L} {xs : List α} {f : α → E Expr} {ys : List Ex
   obtain ⟨x,_,hx⟩ := List.mem_map.mp hit
   exact live x y hx
 
-private theorem lookupMem {α : Type} {k : String} {x : α} :
-    ∀ {xs : List (String × α)}, xs.lookup k = some x → (k,x) ∈ xs
-  | [],h => by cases h
-  | (j,y)::xs,h => by
-    rw [List.lookup_cons] at h
-    split at h
-    · rename_i e; cases h; cases eq_of_beq e; exact .head _
-    · exact .tail _ (lookupMem h)
-
 theorem prepare_live {L v c h t a} (m : Made L v c) (q : prepare v c h = .ok (t,a)) :
     In L 0 t ∧ In L 0 a := by
   unfold prepare at q
@@ -103,7 +94,7 @@ theorem prepare_live {L v c h t a} (m : Made L v c) (q : prepare v c h = .ok (t,
         · split at eq
           · rename_i name u ty lookup
             exact settleIn' (fun k t j => (m.known.defs k t j).2.mono m.plain)
-              m.prepared.scoped eq (m.vars _ (lookupMem lookup)).1
+              m.prepared.scoped eq (m.vars _ (List.mem_of_lookup lookup)).1
           · cases eq
         · cases eq)
     exact ⟨In.subst (by rw [Nat.zero_add,← size]; exact

@@ -18,36 +18,37 @@ theorem copies_iff_shareable {d : Sig} {ds : List String}
     (claims : ∀ k c, d.hole? k = some c → c.share = none)
     (families : ∀ k, (d.find k).bind Decl.share = if k ∈ ds then some [] else none)
     (t : Expr) :
-    copies d (fun _ => false) t = true ↔ Yuta.Decision.Total.Shareable ds t := by
+    Yuta.Admission.copies d (fun _ => false) t .normal = true ↔ Yuta.Decision.Total.Shareable ds t := by
   induction t using Expr.rec (motive_2 := fun _ => True) with
   | nil | cons => trivial
-  | fam k => by_cases h : k ∈ ds <;> simp [copies,families,h,Yuta.Decision.Total.Shareable]
+  | fam k => by_cases h : k ∈ ds <;> simp [Yuta.Admission.copies,families,h,Yuta.Decision.Total.Shareable]
   | sigma b c a e ia ie =>
     have shift : (fun i : Nat => i != 0 && false) = (fun _ => false) := by funext i; simp
-    simp only [copies,shift,Bool.and_eq_true,Bool.or_eq_true,beq_iff_eq,ia,ie,Yuta.Decision.Total.Shareable]
-  | pi k => cases k <;> simp [copies,Yuta.Decision.Total.Shareable,claimed]
-  | _ => simp [copies,Yuta.Decision.Total.Shareable,unclaimed claims]
+    simp only [Yuta.Admission.copies,Yuta.Admission.CopyMode.next,Yuta.Admission.CopyMode.skip,
+      Yuta.Admission.CopyMode.extend,shift,Bool.and_eq_true,Bool.or_eq_true,beq_iff_eq,ia,ie,Yuta.Decision.Total.Shareable]
+  | pi k => rcases k.eq_once_or_many with rfl | rfl <;> simp [Yuta.Admission.copies,Yuta.Decision.Total.Shareable,claimed]
+  | _ => simp [Yuta.Admission.copies,Yuta.Decision.Total.Shareable,unclaimed claims]
 
 /-- At a fixed typing judgment the same conditions also identify the binder tests. -/
 theorem mayShare_iff_shareable {d : Sig} {ds : List String}
     (claims : ∀ k c, d.hole? k = some c → c.share = none)
     (families : ∀ k, (d.find k).bind Decl.share = if k ∈ ds then some [] else none)
     (g : Ctx) (b : Binder) :
-    MayShare (Types d) (Yuta.Typing.copies d (fun _ => false) · = true) g b ↔
+    MayShare (Types d) (Yuta.Admission.copies d (fun _ => false) · .normal = true) g b ↔
       MayShare (Types d) (Yuta.Decision.Total.Shareable ds) g b := by
   simp only [MayShare,copies_iff_shareable claims families]
 
 /-- A required parameter can prevent sharing even when the family name is registered. -/
 example : Yuta.Decision.Total.Shareable ["F"] (.fam "F" [.var 0]) ∧
-    copies {fams := [⟨"F",1,some [0],⟨[.univ 0],[]⟩⟩]} (fun _ => false) (.fam "F" [.var 0]) = false := by
+    Yuta.Admission.copies {fams := [⟨"F",1,some [0],⟨[.univ 0],[]⟩⟩]} (fun _ => false) (.fam "F" [.var 0]) .normal = false := by
   constructor
   · simp [Yuta.Decision.Total.Shareable]
-  · simp [copies,Sig.find,Table.find]
+  · simp [Yuta.Admission.copies,Sig.find,Table.find]
 
 /-- A constant can grant permission that a family registry cannot express. -/
 example : ¬ Yuta.Decision.Total.Shareable [] (.global "X") ∧
-    copies {holes := [⟨"X",.index (.univ 0),some 0⟩]} (fun _ => false) (.global "X") = true := by
-  simp [Yuta.Decision.Total.Shareable,copies,claimed,Sig.hole?]
+    Yuta.Admission.copies {holes := [⟨"X",.index (.univ 0),some 0⟩]} (fun _ => false) (.global "X") .normal = true := by
+  simp [Yuta.Decision.Total.Shareable,Yuta.Admission.copies,claimed,Sig.hole?]
 
 /-! ## The checker's own answer -/
 
@@ -56,7 +57,7 @@ variable {d e : Column} {θ η : SigMap} {abs : String → Bool}
 
 theorem Renames.price (R : Renames d e θ η abs) (v : e.Ready) (distinct : Distinct e) {t}
     (x : Evident (fun b => Yuta.Decision.Total.SharingEvidence
-      (Yuta.Typing.copies d.sig (fun _ => false) · = true) (d.view.binder b)) t) :
+      (Yuta.Admission.copies d.sig (fun _ => false) · .normal = true) (d.view.binder b)) t) :
     ∀ {h a}, Formed e.sig h → Types e.sig h (e.view.act (θ.act t)) a → PricedBy (Allow e h) (Spends e h) (θ.act t) := by
   induction x with
   | var =>

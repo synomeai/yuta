@@ -91,7 +91,7 @@ theorem stableUnique {a b} (j : Join a b) (l : StableForm a) (r : StableForm b) 
 theorem shareShape_iff (ds : List String) (t : Expr) :
     shareShape ds t = true ↔ Shareable ds t := by
   cases t with
-  | pi k => cases k <;> simp [Shareable,shareShape]
+  | pi k => rcases k.eq_once_or_many with rfl | rfl <;> simp [Shareable,shareShape]
   | sigma b c a e => simp [Shareable,shareShape,shareShape_iff ds a,shareShape_iff ds e]
   | _ => simp [Shareable,shareShape]
 termination_by sizeOf t

@@ -29,6 +29,7 @@ theorem branchSources {d σ l c n x} (env : Many h g ps)
         ⟨fun _ _ => trivial,fun _ _ _ _ _ => trivial⟩
       obtain ⟨q,u,step,grow,rep,_,world⟩ :=
         (joint n).1 env (fun _ _ _ _ => trivial) code v subj avail
+      change (eval n ps code).run h = .ok (q,u) at step
       obtain ⟨p,s,run,_,_,⟨_,path⟩,_⟩ := dispatchSources len arms n (env.keep grow)
         (fun _ _ _ _ => trivial) rep x done world
       have all : (eval (n+1) ps (.elim rs cs code)).run h = .ok (p,s) := by

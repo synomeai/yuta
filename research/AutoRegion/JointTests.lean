@@ -888,6 +888,31 @@ namespace AutoRegion.Joint.Counter
 open Yuta.Term Yuta.Admission Surface.Machine
 open _root_.Tests.ContextExchange _root_.Tests.Witnesses
 
+-- Both results point to a valid cell in the final heap. The first pointer
+-- was dangling at the time of return: only the second action allocates it.
+-- Thus even successful whole-list simulation cannot recover Arguments.
+theorem lateAllocation :
+    let w := referenceModel (fun _ => True)
+    let f : Bool → E Value := fun _ => .ok (.node "B" 0 [])
+    let k : Bool → Run Ptr := fun b => if b then save (.node "B" 0 []) else pure (some 0)
+    w.Rel (AllowedAll w.allow) #[] (ManyFor w.valid) ([false,true].mapM f) ([false,true].mapM k) ∧
+      ¬ w.Arguments f k [false,true] #[] [] := by
+  intro w f k
+  have available (s : Store) : w.pre s :=
+    ⟨fun _ _ => trivial,fun _ _ _ _ _ => trivial⟩
+  constructor
+  · intro v hit _
+    cases hit
+    refine ⟨[some 0,some 0],#[.node "B" 0 []],rfl,
+      Grows.push .refl (.node "B" 0 []) (by simp [Below,BoxOf.children]),
+      .cons (.node rfl .nil) (.cons (.node rfl .nil) .nil),fun _ _ _ _ => trivial,available _⟩
+  · intro args
+    obtain ⟨p,s,run,_,⟨⟨rep,_⟩,_⟩,_⟩ := args (.node "B" 0 []) rfl (available _)
+    change Except.ok (some 0, (#[] : Store)) = Except.ok (p,s) at run
+    cases run
+    cases rep with
+    | node read _ => cases read
+
 private def arrow := Expr.pi .once lin B B
 private def consumer := Expr.app (.var 0) (.var 1)
 private def producer := Expr.lam .once lin B
@@ -1115,12 +1140,10 @@ private def operations (swap : Bool) : HeapModel.Act Emission.Closure.Fn Action 
 example : testModel.Rel (AllowedAll testModel.allow) (heap (some 0) (some 2))
     (ManyFor testModel.valid) ([false,true].mapM values) ([false,true].mapM operations) := by
   apply HeapModel.arguments
-  rw [HeapModel.Arguments]
   intro v e _
   cases e
   refine ⟨some 0,heap (some 0) (some 2),testModel.unit _,testModel.refl,
     ⟨⟨.node rfl .nil,?_⟩,Retains.refl⟩,fun _ _ => trivial,trivial⟩
-  rw [HeapModel.Arguments]
   intro v e _
   cases e
   have kept : Retains (· ∈ [some 0]) (heap (some 0) (some 2)) (heap (some 2) (some 0)) :=

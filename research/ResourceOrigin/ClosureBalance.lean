@@ -29,12 +29,17 @@ def Funded (g : Ctx) (u : Uses) (n : Nat) : Prop :=
   ∀ i b, g[i]? = some b → ∀ c,
     required (b.mode.weight.get c) ((u i).get c) n ≤ (account (b.mode.weight.get c)).initial
 
-theorem single {g : Ctx} {u : Uses} (h : Budget g u) : Funded g u 1 := by
+theorem singleOfUpper {g : Ctx} {u : Uses}
+    (upper : ∀ i b, g[i]? = some b → ∀ c, rank ((u i).get c) ≤ rank (b.mode.weight.get c)) :
+    Funded g u 1 := by
   intro i b e c
-  have a := (h i b e c).2
+  have a := upper i b e c
   rw [amount]
   generalize b.mode.weight.get c = q at a ⊢
   cases q <;> simp [account,rank] at a ⊢ <;> omega
+
+theorem single {g : Ctx} {u : Uses} (h : Budget g u) : Funded g u 1 :=
+  singleOfUpper fun i b e c => (h i b e c).2
 
 theorem funded_iff {g : Ctx} {u : Uses} {n : Nat} (hn : 2 ≤ n) :
     Funded g u n ↔ Reusable g u := by
@@ -55,12 +60,18 @@ theorem unlimited {g : Ctx} {u : Uses} :
     · simp [z x,account]; omega
   · exact fun h => (funded_iff (n := 2) (by decide)).mp (h 2)
 
-theorem exactOnce {g : Ctx} {u : Uses} (h : Budget g u) (bad : ¬ Reusable g u) (n : Nat) :
-    Funded g u n ↔ n ≤ 1 := by
+/-- After the first bill has been checked, every additional call
+has the same requirement. Zero calls impose no new obligation. -/
+theorem funded_after {g : Ctx} {u : Uses} (h : Funded g u 1) (n : Nat) :
+    Funded g u n ↔ n ≤ 1 ∨ Reusable g u := by
   match n with
   | 0 => simp [Funded,amount]
-  | 1 => exact iff_of_true (single h) (by decide)
-  | n+2 => rw [funded_iff (by omega)]; simp [bad]
+  | 1 => exact iff_of_true h (.inl (Nat.le_refl _))
+  | n+2 => rw [funded_iff (by omega),or_iff_right (by omega)]
+
+theorem exactOnce {g : Ctx} {u : Uses} (h : Budget g u) (bad : ¬ Reusable g u) (n : Nat) :
+    Funded g u n ↔ n ≤ 1 := by
+  rw [funded_after (single h),or_iff_left bad]
 
 variable {D : Fams} {S : Scope} {b : Grant} {a e t : Expr} {u : Uses}
 
@@ -100,14 +111,6 @@ theorem promote :
   · rintro ⟨⟨ty,h,ok⟩,two⟩
     exact ⟨changeCalls ty,admission.mpr ⟨h,two⟩,ok⟩
 
-theorem piCopy (d : Sig) (mask : Nat → Bool) (k : Calls) :
-    Copyable d mask (.pi k b a t) ↔ k = .many := by
-  constructor
-  · rintro ⟨_,h,c⟩
-    obtain ⟨_,_,rfl,_,_⟩ := h.pi
-    cases k <;> simp_all [Admission.copies]
-  · rintro rfl; exact ⟨_,.refl,by simp [Admission.copies]⟩
-
 /-- Copyability requires a suitable function type, not just a
 replenished environment. This theorem quantifies over reannotation. -/
 theorem copyableChoice
@@ -115,7 +118,7 @@ theorem copyableChoice
     (∃ k, TermOK D S (.lam k b a e) (.pi k b a t) u ∧
       Copyable D.sig (marks S.ctx) (S.at_ (.pi k b a t))) ↔
     ∀ n, Funded S.frame u n := by
-  simp only [atPi,piCopy]
+  simp only [atPi,Copyable.pi_iff]
   rw [← unlimited,← funded_iff (n := 2) (by decide)]
   constructor
   · rintro ⟨_,h,rfl⟩; exact (promote.mp h).2
@@ -379,6 +382,7 @@ namespace Yuta.ClosureBalance
 #print axioms single
 #print axioms funded_iff
 #print axioms unlimited
+#print axioms funded_after
 #print axioms exactOnce
 #print axioms promote
 #print axioms copyableChoice

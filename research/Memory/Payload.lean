@@ -48,9 +48,7 @@ theorem payload {t a} (tab : Tabled D) (w : Yuta.Typing.Formed D.sig g) (j : Yut
     obtain ⟨_,_,v⟩ := j.form
     obtain ⟨_,r,c⟩ := cp.join v.symm
     obtain ⟨_,_,rfl,_⟩ := r.pi
-    cases k with
-    | many => rfl
-    | once => simp [copies] at c
+    exact copies_pi.mp c
   case pack S x y =>
     obtain ⟨_,_,_,_,_,_,v⟩ := j.form
     cases sh with

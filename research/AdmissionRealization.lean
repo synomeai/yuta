@@ -26,16 +26,6 @@ theorem armsZero (k m live rs p xs) (go : ChildRules xs) :
       · rw [Yuta.Typing.Ordered.scopeZero.mp (fromSome e)]; rfl
     simp only [Yuta.Typing.arms,arms,same,ih]
 
-private theorem armsTyped {p : Routes} {bs : List Expr} {rs : List (Row × Nat)} {k m}
-    (a : Methods d g k m (rs.zip (p.zip bs))) (l : p.length = rs.length) (n : bs.length = rs.length) :
-    ∀ x ∈ bs, Has (asSig d) g x Listed := by
-  intro x mem
-  obtain ⟨i,h⟩ := List.mem_iff_getElem?.mp mem
-  have hi := List.getElem?_eq_some_iff.mp h |>.choose
-  have hr : i < rs.length := n ▸ hi
-  have hp : i < p.length := l.symm ▸ hr
-  exact Yuta.Typing.armsHave a (rs[i],p[i],x) (List.mem_of_getElem? (zipAt (i := i) (by simp [hr]) (zipAt (by simp [hp]) h)))
-
 private theorem globalEq (d : Env) (g : Ctx) (k : String) (live : Bool) :
     Column.admit (MayShare (TypesWith Listed (asSig d)) (Shareable d.data)) (flat (asSig d)) g live (.global k) =
       Allow d g live (.global k) := by
@@ -198,7 +188,9 @@ theorem allowEq (b : Basis d) (sc : Schema d) {g : Ctx} (w : Formed d g)
     obtain ⟨f,ix,_,e,l,n,j,z,a,_⟩ := h.choose_spec.shape
     have eq : (fun x (_ : x ∈ bs) l => inColumn g l x) =
         (fun x _ l => Allow d g l x) := by
-      funext x mem l; exact allowEq b sc w x (armsTyped a (by simpa) (by simpa) x mem) l
+      funext y mem live
+      obtain ⟨c,hc,rfl⟩ := caseOfArm l n mem
+      exact allowEq b sc w _ (Yuta.Typing.armsHave a c hc) live
     simp only [← eq,← allowEq b sc w m ⟨_,j⟩,← allowEq b sc w x ⟨_,z⟩,e,Except.toOption,thenSome,← armsZero]
     have key := Yuta.Typing.Ordered.found e
     obtain ⟨_,hd⟩ := familyHead b sc w z

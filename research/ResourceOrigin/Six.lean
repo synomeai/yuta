@@ -70,11 +70,6 @@ theorem countOnly (b c : Grant) :
 
 def oneLive (w : Paths) := w.count true = 1
 
-def clip : Nat → Q
-  | 0 => .none
-  | 1 => .once
-  | _ => .many
-
 /-- Both coordinates count paths, saturating at two. -/
 theorem measure_counts (w : Paths) :
     (measure w).get 0 = clip (w.count false + w.count true) ∧
@@ -94,9 +89,6 @@ theorem measure_zero (w : Paths) : measure w = 0 ↔ w = [] := by
   refine ⟨fun h => (reflect .absent w).mpr ?_, by rintro rfl; rfl⟩
   change shape w = .empty
   rw [← projects,h]; rfl
-
-theorem clip_one (n : Nat) : clip n = 1 ↔ n = 1 := by
-  match n with | 0 | 1 | _+2 => simp [clip] <;> decide
 
 theorem live_iff (w : Paths) : oneLive w ↔ (measure w).get 1 = 1 := by
   rw [(measure_counts w).2,clip_one]; rfl

@@ -45,7 +45,7 @@ theorem targetModel {table} (m : model table table = true) (t) :
   unfold target
   cases p : List.lookup t table with
   | none => rfl
-  | some y => exact (eq_of_beq (List.all_eq_true.mp m (t,y) (lookupEdge p))).symm
+  | some y => exact (eq_of_beq (List.all_eq_true.mp m (t,y) (List.mem_of_lookup p))).symm
 
 /-- States are stable, including a state that names a cyclic class. -/
 theorem idempotent {fs table} (q : solve fs = .ok table) (t) :

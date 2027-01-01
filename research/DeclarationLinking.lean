@@ -371,8 +371,8 @@ theorem Renames.overRow (r : Row) : e.view.row (θ.row r) = η.row (d.view.row r
 
 theorem Renames.shareOK {g} {b : Binder} (w : Formed e.sig (g.map η.binder)) (ok : avoids abs b.ty = true)
     (ty : TypeOf d.sig g (d.view.act b.ty))
-    (h : MayShare (Types d.sig) (Yuta.Typing.copies d.sig (fun _ => false) · = true) g (d.view.binder b)) :
-    MayShare (Types e.sig) (Yuta.Typing.copies e.sig (fun _ => false) · = true) (g.map η.binder) (e.view.binder (θ.binder b)) := by
+    (h : MayShare (Types d.sig) (Yuta.Admission.copies d.sig (fun _ => false) · .normal = true) g (d.view.binder b)) :
+    MayShare (Types e.sig) (Yuta.Admission.copies e.sig (fun _ => false) · .normal = true) (g.map η.binder) (e.view.binder (θ.binder b)) := by
   obtain ⟨l,j⟩ := ty
   exact R.share E.ready w ⟨l,by simpa only [SigMap.act] using R.moved E ok j⟩ (MayShare.evidence h)
 end

@@ -68,6 +68,32 @@ def map (f : ∀ x, P x → Q x) : {xs : List α} → Each P xs → Each Q xs
   | _,.nil => .nil
   | _,.cons p ps => .cons (f _ p) (ps.map f)
 
+/-- Read cached outputs without applying the original transformation again. -/
+@[specialize] def outputs (out : ∀ {x}, P x → β) : {xs : List α} → Each P xs → List β
+  | _, .nil => []
+  | _, .cons p ps => out p :: ps.outputs out
+
+theorem outputs_eq (out : ∀ {x}, P x → β) {f : α → β}
+    (eq : ∀ {x} (p : P x), out p = f x) {xs} (ps : Each P xs) :
+    ps.outputs out = xs.map f := by
+  induction ps with
+  | nil => rfl
+  | cons p _ ih => rw [outputs,eq p,ih,List.map_cons]
+
+/-- Construct the output indices and their certificates together. Each.cons
+stores its tail indices, so recomputing them at each step would be quadratic. -/
+@[inline] def reindex {R : β → Type} (out : ∀ {x}, P x → β)
+    (cert : ∀ {x} (p : P x), R (out p)) {xs} (ps : Each P xs) : Each R (ps.outputs out) :=
+  let ⟨ys,cs⟩ := go ps
+  ys.property ▸ cs
+where
+  @[specialize] go : {xs : List α} → (ps : Each P xs) →
+      Σ ys : {ys // ys = ps.outputs out}, Each R ys.val
+    | _, .nil => ⟨⟨[],rfl⟩,.nil⟩
+    | _, .cons p ps =>
+      let ⟨ys,cs⟩ := go ps
+      ⟨⟨out p :: ys.val,congrArg (out p :: ·) ys.property⟩,.cons (cert p) cs⟩
+
 /-- The results for arms, next to their rows and routes. -/
 def arms : (rs : List β) → (p : List γ) → {xs : List α} → Each P xs →
     Each (fun z : β × γ × α => P z.2.2) (rs.zip (p.zip xs))

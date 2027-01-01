@@ -10,6 +10,19 @@ def d : Sig := { fams := [
   ⟨"F",2,some [1],⟨[.univ 0,.univ 0],[]⟩⟩,
   ⟨"G",2,some [0,1],⟨[],[]⟩⟩,⟨"H",0,some [],⟨[],[]⟩⟩] }
 
+-- Admission propagates marks through applications and copied binders.
+-- Normal forms consult the arity of an opaque constant instead.
+#guard Id.run do
+  let sig := { d with holes := [⟨"X",.index (.univ 0),some 1⟩] }
+  let check := fun t mode => copies sig (fun _ => false) t mode
+  let pair := sigma .copied .linear (univ 0) (var 0)
+  let opaqueApp := app (global "X") (univ 0)
+  let nested := fam "F" [var 0,univ 0]
+  return check pair .admission && !check pair .normal &&
+    !check opaqueApp .admission && check opaqueApp .normal &&
+    !check (global "X") .normal && !check nested (.bounded 1) &&
+    check nested (.bounded 2) && !check (fam "F" [univ 0]) .normal
+
 /-- Negative control. Marking the lambda parameter lets β replace a marked
 variable by an arbitrary argument. -/
 def broken (d : Sig) (free : Nat → Bool) : Expr → Bool

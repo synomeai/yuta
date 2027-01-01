@@ -37,7 +37,7 @@ def Allow (d : Env) (g : Ctx) (live : Bool) : Expr → Rule Uses
   | .lam k b a t =>
     require (MayShare (TypesWith Listed (asSig d)) (Shareable d.data) g ⟨b,a⟩) <|
     Allow d g false a >>>= fun _ => Allow d (⟨b,a⟩::g) live t >>>= fun u =>
-    require (Yuta.Typing.LambdaOK (resources d g) live k b u) (yields (tail u))
+    require (Yuta.Admission.Demand.closure live (Capture (resources d g)) k b u) (yields (tail u))
   | .app f x =>
     viaPi (Head (TypesWith Listed (asSig d)) g f) fun b =>
     Allow d g live f >>>= fun u => Allow d g (live && b.consumes) x >>>= fun v =>

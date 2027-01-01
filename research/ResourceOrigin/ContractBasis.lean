@@ -159,6 +159,11 @@ theorem representable (s : Stock) : Basic s ↔ ∃ b, encode b = s := by
 
 def paid (a : Flow) (n : Nat) := (uses a.give n).rel a.need a.give
 
+theorem paid_drain (m n : Nat) : paid (drain m) n ↔ n = m := by
+  change (uses (account .once).final n).rel m 0 ↔ _
+  rw [uses_eq,ite_eq_right (by decide)]
+  exact (drains n m).2.2.trans eq_comm
+
 theorem support (l r : Q) :
     Legal ⟨flow l,flow r,0⟩ ↔
       ∀ n, paid (flow r) n → ∃ k, paid (flow l) (k+n) := by
@@ -266,9 +271,8 @@ arbitrary predicate on clipped counts: 2 and 3 already collide. -/
 theorem lost :
     ¬ ∃ P : Q → Prop, ∀ n, P (clip n) ↔ paid (drain 2) n := by
   rintro ⟨P,h⟩
-  have x := (h 2).mpr (by simp [paid,Flow.rel,uses,Flow.seq,drain])
-  have y := (h 3).mp x
-  exact (by simp [paid,Flow.rel,uses,Flow.seq,drain] : ¬ paid (drain 2) 3) y
+  have x := (h 2).mpr ((paid_drain ..).mpr rfl)
+  exact absurd ((paid_drain ..).mp ((h 3).mp x)) (by decide)
 
 #print axioms closed
 #print axioms trivialStock

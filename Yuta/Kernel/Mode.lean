@@ -4,10 +4,24 @@ import Yuta.Kernel.Grades
 types are mentioned, so every kernel can share these definitions. -/
 namespace YutaUsage
 
-/-- Calls permitted on the function itself, independent of its parameter. -/
-inductive Calls where
-  | once | many
-  deriving DecidableEq, Repr
+/-- A function contract has a positive usage grade. A zero-use
+observation is still admitted by an unrestricted contract. -/
+abbrev Calls := {q : Q // q ≠ 0}
+
+@[match_pattern] abbrev Calls.once : Calls := ⟨1, by decide⟩
+@[match_pattern] abbrev Calls.many : Calls := ⟨.many, by decide⟩
+
+/-- Check the grade directly, without a generic subtype comparison. -/
+@[inline] def Calls.decMany (k : Calls) : Decidable (k = .many) :=
+  match k with
+  | .many => isTrue rfl
+  | .once => isFalse (by decide)
+
+theorem Calls.eq_once_or_many (k : Calls) : k = .once ∨ k = .many := by
+  rcases k with ⟨_ | _ | _,h⟩
+  · exact (h rfl).elim
+  · exact .inl rfl
+  · exact .inr rfl
 
 /-- A compact ordered grade and the independent type-index copy fact.
 The two invariants are proofs, erased by the compiler. -/

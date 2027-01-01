@@ -1,3 +1,4 @@
+import Yuta.Kernel.Lookup
 import Std
 
 /-! Finite trees of parameterized instances, independent of the surface linker.
@@ -132,9 +133,7 @@ theorem substReady {env : List (String × Ref)} (fin : Children us env) (r : Ref
     rw [Ref.at_]
     cases h : env.lookup a with
     | none => exact .param a
-    | some v =>
-      obtain ⟨l,t,rfl,_⟩ := List.lookup_eq_some_iff.mp h
-      exact fin (a,v) (by simp)
+    | some v => exact fin (a,v) (List.mem_of_lookup h)
   | inst u ys ih =>
     simp only [Ref.units,All,List.forall_mem_cons,Ref.at_]
     exact fun h => h.1 _ (ih h.2)

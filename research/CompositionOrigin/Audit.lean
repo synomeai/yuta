@@ -39,11 +39,14 @@ import research.CompositionOrigin.Vector
 #print axioms CompositionOrigin.Terminal.notForced
 #print axioms CompositionOrigin.Terminal.notSingle
 #print axioms CompositionOrigin.Distribution.noBound
-#print axioms CompositionOrigin.Distribution.unify
+#print axioms Yuta.CopyDrop.generated_iff
 #print axioms CompositionOrigin.Distribution.openCriterion
 #print axioms CompositionOrigin.Distribution.fixed
+#print axioms CompositionOrigin.Distribution.fixed_account
+#print axioms CompositionOrigin.Distribution.fixed_budget
 #print axioms CompositionOrigin.Distribution.gap
 #print axioms CompositionOrigin.Distribution.idle
+#print axioms CompositionOrigin.Distribution.Time.schedule_iff
 #print axioms CompositionOrigin.Distribution.Time.draining
 #print axioms CompositionOrigin.Distribution.Time.allCalls
 #print axioms CompositionOrigin.Distribution.Time.balanced

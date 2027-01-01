@@ -27,17 +27,14 @@ def Below (ps : List Ptr) (n : Nat) := ∀ p ∈ ps, limit p ≤ n
 
 -- The reference accepts any body. Direct execution requires evidence that
 -- each captured body was generated. Repeated pointers confer no write rights.
-mutual
 inductive RepFor (valid : B → Prop) (h : Array (BoxOf B)) : WithBody B → Ptr → Prop where
   | absent : RepFor valid h .absent none
-  | fn : h[i]? = some (.fn ps body) → valid body → ManyFor valid h g ps → RepFor valid h (.fn g body) (some i)
+  | fn : h[i]? = some (.fn ps body) → valid body → Yuta.Paired (RepFor valid h) g ps → RepFor valid h (.fn g body) (some i)
   | pair : h[i]? = some (.pair l r p q) → RepFor valid h x p → RepFor valid h y q →
       RepFor valid h (.pair l r x y) (some i)
-  | node : h[i]? = some (.node k j ps) → ManyFor valid h xs ps → RepFor valid h (.node k j xs) (some i)
-inductive ManyFor (valid : B → Prop) (h : Array (BoxOf B)) : List (WithBody B) → List Ptr → Prop where
-  | nil : ManyFor valid h [] []
-  | cons : RepFor valid h x p → ManyFor valid h xs ps → ManyFor valid h (x::xs) (p::ps)
-end
+  | node : h[i]? = some (.node k j ps) → Yuta.Paired (RepFor valid h) xs ps → RepFor valid h (.node k j xs) (some i)
+
+abbrev ManyFor (valid : B → Prop) (h : Array (BoxOf B)) := Yuta.Paired (RepFor valid h)
 
 section
 variable {valid : B → Prop} {h s : Array (BoxOf B)} {v : WithBody B} {p : Ptr}
@@ -87,12 +84,13 @@ theorem Preserves.identity (a : Preserves h s live) : Relocates id h s live := b
   have eq : b.rename id = b := by cases b <;> simp [BoxOf.rename]
   rw [eq]; exact a read root
 
-theorem RepFor.move (r : RepFor valid h v p) (a : Preserves h s live) (d : live p) : RepFor valid s v p := by
-  simpa using r.rename (σ := id) (live := live) a.identity d
-
 theorem ManyFor.move (r : ManyFor valid h g ps) (a : Preserves h s live)
     (d : ∀ p ∈ ps, live p) : ManyFor valid s g ps := by
   simpa using r.rename (σ := id) (live := live) a.identity d
+
+theorem RepFor.move (r : RepFor valid h v p) (a : Preserves h s live) (d : live p) :
+    RepFor valid s v p :=
+  (Yuta.Paired.cons_iff.mp (ManyFor.move (.cons r .nil) a (by simpa using d))).1
 
 /-- A continuation protects its roots and their reachable cells. Different
 steps may use different closed supersets of those roots. -/
@@ -119,15 +117,14 @@ theorem Retains.restrict {more : Ptr → Prop} (a : Retains more h s)
   obtain ⟨frame,inside,keep⟩ := a
   exact ⟨frame,fun p d => inside _ (sub p d),keep⟩
 
-theorem Retains.one (a : Retains roots h s) (d : roots p) (x : RepFor valid h v p) :
-    RepFor valid s v p := by
-  obtain ⟨_,inside,keep⟩ := a
-  exact x.move keep (inside _ d)
-
 theorem Retains.many (a : Retains roots h s) (d : ∀ p ∈ ps, roots p)
     (x : ManyFor valid h g ps) : ManyFor valid s g ps := by
   obtain ⟨_,inside,keep⟩ := a
   exact x.move keep fun p m => inside _ (d p m)
+
+theorem Retains.one (a : Retains roots h s) (d : roots p) (x : RepFor valid h v p) :
+    RepFor valid s v p :=
+  (Yuta.Paired.cons_iff.mp (a.many (ps := [p]) (by simpa using d) (.cons x .nil))).1
 
 theorem RepFor.bound (r : RepFor valid h v p) : limit p ≤ h.size := by
   cases r with
@@ -242,11 +239,11 @@ theorem Grows.read (a : Grows h s) {i : Nat} {b : Box} (e : h[i]? = some b) : s[
 theorem Grows.preserves (a : Grows h s) : Preserves h s (fun _ => True) :=
   fun e _ => ⟨a.read e,fun _ _ => trivial⟩
 
-theorem RepFor.keep (r : Rep h v p) (a : Grows h s) : Rep s v p :=
-  r.move (live := fun _ => True) a.preserves trivial
-
 theorem ManyFor.keep (r : Many h g ps) (a : Grows h s) : Many s g ps :=
   r.move (live := fun _ => True) a.preserves fun _ _ => trivial
+
+theorem RepFor.keep (r : Rep h v p) (a : Grows h s) : Rep s v p :=
+  (Yuta.Paired.cons_iff.mp (ManyFor.keep (.cons r .nil) a)).1
 
 variable {α β γ δ : Type} {R : Store → α → β → Prop} {Q : Store → γ → δ → Prop}
 
@@ -354,11 +351,20 @@ theorem Rel.bind {x : E α} {y : Act T M β} {f : α → E γ} {k : β → Act T
   rw [w.seq]
   exact Simulates.bind a w.trans fun grow r => ⟨r.2.2,b grow r.1 r.2.1⟩
 
-theorem Rel.weaken {x y} {D : β → Prop} (r : w.Rel B h R x y) (le : ∀ p, B p → D p) :
-    w.Rel D h R x y := by
+/-- Change the postcondition using the actual transition. The returned
+pointer, final heap and heap invariant remain the same. -/
+theorem Rel.mono {x y} {D : β → Prop} {U : Array (BoxOf T) → α → β → Prop}
+    (r : w.Rel B h R x y)
+    (le : ∀ {s v p}, w.step h s → R s v p → B p → U s v p ∧ D p) :
+    w.Rel D h U x y := by
   intro v e start
   obtain ⟨p,s,done,grow,rep,safe,final⟩ := r v e start
-  exact ⟨p,s,done,grow,rep,le p safe,final⟩
+  obtain ⟨u,d⟩ := le grow rep safe
+  exact ⟨p,s,done,grow,u,d,final⟩
+
+theorem Rel.weaken {x y} {D : β → Prop} (r : w.Rel B h R x y) (le : ∀ p, B p → D p) :
+    w.Rel D h R x y :=
+  r.mono fun _ rep d => ⟨rep,le _ d⟩
 
 /-- A subcomputation preserves the roots requested by its caller,
 including all cells reached through captures. -/
@@ -368,63 +374,47 @@ def Framed (h : Array (BoxOf T)) (qs : List Ptr)
 
 theorem Rel.frame {x y} (r : w.Rel B h R x y) {qs : List Ptr}
     (save : ∀ {s}, w.step h s → Retains (· ∈ qs) h s) :
-    w.Rel B h (Framed h qs R) x y := by
-  intro v e start
-  obtain ⟨p,s,done,a,rep,safe,final⟩ := r v e start
-  exact ⟨p,s,done,a,⟨rep,save a⟩,safe,final⟩
+    w.Rel B h (Framed h qs R) x y :=
+  r.mono fun a rep d => ⟨⟨rep,save a⟩,d⟩
 
 theorem allRoots {qs : List Ptr} (a : Preserves h s (fun _ => True)) :
     Retains (· ∈ qs) h s := ⟨_,fun _ _ => trivial,a⟩
 
 /-- The next obligation is indexed by the actual pointer returned by
 the previous argument. There is no quantification over unrelated slots. -/
-def Arguments (w : HeapModel T M) (f : ι → E (WithBody T)) (k : ι → Act T M Ptr) :
-    List ι → Array (BoxOf T) → List Ptr → Prop
-  | [],_,_ => True
-  | x::xs,h,qs => w.Rel (Allowed w.allow) h (Framed h qs fun s v p =>
-      RepFor w.valid s v p ∧ Arguments w f k xs s (p::qs)) (f x) (k x)
+def Arguments (w : HeapModel T M) (f : ι → E (WithBody T)) (k : ι → Act T M Ptr)
+    (xs : List ι) : Array (BoxOf T) → List Ptr → Prop :=
+  xs.foldr (fun x rest h qs => w.Rel (Allowed w.allow) h (Framed h qs fun s v p =>
+    RepFor w.valid s v p ∧ rest s (p::qs)) (f x) (k x)) (fun _ _ => True)
 
 -- Ordinary workers preserve all older cells, independently of demand.
 theorem Arguments.ofPreserves {f : ι → E (WithBody T)} {k : ι → Act T M Ptr} {xs : List ι}
     (save : ∀ {h s}, w.step h s → Preserves h s (fun _ => True))
     (ev : ∀ {s}, w.step h s → ∀ c ∈ xs, w.Rel (Allowed w.allow) s (RepFor w.valid) (f c) (k c))
     (qs : List Ptr) : w.Arguments f k xs h qs := by
-  induction xs generalizing h qs with
-  | nil => trivial
-  | cons x xs ih =>
-    intro v e start
-    obtain ⟨p,s,ok,a,r,d,post⟩ := ev w.refl x (by simp) v e start
-    exact ⟨p,s,ok,a,⟨⟨r,ih (fun b c m => ev (w.trans a b) c (List.mem_cons_of_mem _ m)) _⟩,
-      allRoots (save a)⟩,d,post⟩
+  unfold Arguments
+  refine List.foldrRecOn (motive := fun (rest : Array (BoxOf T) → List Ptr → Prop) =>
+    ∀ {s}, w.step h s → ∀ ps, rest s ps)
+    xs _ (fun _ _ => trivial) ?_ w.refl qs
+  intro rest ih x mem s reached ps
+  exact (ev reached x mem).mono fun a r d =>
+    ⟨⟨⟨r,ih (w.trans reached a) _⟩,allRoots (save a)⟩,d⟩
 
 theorem arguments {f : ι → E (WithBody T)} {k : ι → Act T M Ptr} {xs : List ι}
     (ev : w.Arguments f k xs h []) :
     w.Rel (AllowedAll w.allow) h (ManyFor w.valid) (xs.mapM f) (xs.mapM k) := by
-  suffices loop : ∀ (vs : List (WithBody T)) (qs : List Ptr), w.Arguments f k xs h qs →
-      ManyFor w.valid h vs.reverse qs.reverse → AllowedAll w.allow qs.reverse →
-      w.Rel (AllowedAll w.allow) h (ManyFor w.valid) (List.mapM.loop f xs vs) (List.mapM.loop k xs qs) from
-    loop [] [] ev .nil (by simp [AllowedAll])
-  clear ev
-  induction xs generalizing h with
-  | nil => exact fun _ _ _ acc ds => .ret acc ds
-  | cons x xs ih =>
-    intro vs qs ev acc ds
-    rw [List.mapM.loop,List.mapM.loop]
-    rw [Arguments] at ev
-    refine ev.bind fun {s v p} _ result d => ?_
-    obtain ⟨⟨r,next⟩,kept⟩ := result
-    apply ih _ _ next
-    · rw [List.reverse_cons,List.reverse_cons]
-      have snoc {as bs} (e : ManyFor w.valid s as bs) :
-          ManyFor w.valid s (as ++ [v]) (bs ++ [p]) := by
-        induction e using ManyFor.rec (motive_1 := fun _ _ _ => True) with
-        | nil => exact .cons r .nil
-        | cons x _ _ rest => exact .cons x rest
-        | _ => trivial
-      exact snoc (kept.many (fun _ m => List.mem_reverse.mp m) acc)
-    · intro q m
-      simp only [List.reverse_cons,List.mem_append,List.mem_singleton] at m
-      exact m.elim (ds q) (fun e => e.symm ▸ d)
+  refine Yuta.Paired.mapM (f := f) (g := k) (Yuta.Paired.refl (E := Eq) (fun _ => rfl) xs)
+    (fun rest _ vs qs a b => ∀ {s}, w.Arguments f k rest s qs →
+      ManyFor w.valid s vs qs → AllowedAll w.allow qs →
+      w.Rel (AllowedAll w.allow) s (ManyFor w.valid) a b)
+    ?_ ?_ ev .nil (by simp [AllowedAll])
+  · intro vs qs s _ acc ds
+    exact .ret acc.reverse (fun _ m => ds _ (List.mem_reverse.mp m))
+  · rintro x _ rest _ vs qs l r rfl ih s ready acc ds
+    simp only [Arguments,List.foldr_cons] at ready
+    refine ready.bind fun {t v p} _ result d => ?_
+    obtain ⟨⟨rep,next⟩,kept⟩ := result
+    exact ih v p next (.cons rep (kept.many (fun _ m => m) acc)) (AllowedAll.cons d ds)
 
 theorem argumentsOfPreserves {f : ι → E (WithBody T)} {k : ι → Act T M Ptr} {xs : List ι}
     (save : ∀ {h s}, w.step h s → Preserves h s (fun _ => True))
@@ -485,9 +475,9 @@ theorem growFrame {A : Nat → Prop} {h s : Store} {qs : List Ptr}
     (a : (referenceModel A).step h s) : Retains (· ∈ qs) h s :=
   HeapModel.allRoots (Grows.preserves a)
 
-def Sim (A : Nat → Prop) (B : β → Prop) (h : Store)
+abbrev Sim (A : Nat → Prop) (B : β → Prop) (h : Store)
     (R : Store → α → β → Prop) (x : E α) (y : Run β) :=
-  Simulates (Available A) Grows h (fun s v p => R s v p ∧ B p ∧ Available A s) x (y.run h)
+  (referenceModel A).Rel B h R x y
 
 -- Old results must come from the projected slot. Fresh allocations
 -- require no information about earlier slots. The comparison is erased.
@@ -521,10 +511,6 @@ theorem Tracks.put {q : Ptr} {x e : Root} (grow : Grows h s)
 def Produced (A : Nat → Prop) (h : Store) (ps : List Ptr) (c : Code) (p : Ptr) :=
   Allowed A p ∧ ∀ {d σ live t}, c = .absent ∨ Emits d σ live t c → Tracks h ps (Root.of t) p
 
-theorem Sim.weaken {x y} {T : β → Prop} (r : Sim A B h R x y) (le : ∀ p, B p → T p) :
-    Sim A T h R x y := by
-  exact HeapModel.Rel.weaken (w := referenceModel A) r le
-
 theorem Sim.unknown {x y} {c : Code} (ne : c ≠ .absent)
     (opaqueRoot : ∀ {d σ live t}, Emits d σ live t c → Root.of t = .unknown)
     (r : Sim A (Allowed A) h Rep x y) : Sim A (Produced A h ps c) h Rep x y := by
@@ -534,15 +520,6 @@ theorem Sim.unknown {x y} {c : Code} (ne : c ≠ .absent)
   rintro _ _ _ _ (abs|e)
   · contradiction
   · rw [opaqueRoot e]; exact fun _ _ _ => trivial
-
-theorem Sim.ret {x y} (r : R h x y) (a : B y) : Sim A B h R (pure x) (pure y) := by
-  exact HeapModel.Rel.ret (w := referenceModel A) r a
-
-theorem Sim.bind {x : E α} {y : Run β} {f : α → E γ} {k : β → Run δ}
-    (a : Sim A B h R x y)
-    (b : ∀ {s v p}, Grows h s → R s v p → B p → Sim A C s Q (f v) (k p)) :
-    Sim A C h Q (x >>= f) (y >>= k) := by
-  exact HeapModel.Rel.bind (w := referenceModel A) a b
 
 -- Constructor premises refer only to values already available. Use the
 -- same proof whether the destination is fresh or a consumed address.
@@ -815,9 +792,9 @@ theorem Ready.any (app : w.FramedCalls call invoke) (k) (needs) (r : RepFor w.va
   | zero => exact ⟨r,fun _ _ _ => trivial⟩
   | succ k ih =>
     refine ⟨⟨r,fun _ _ _ _ => trivial,trivial⟩,?_⟩
-    intro s x q a hold arg d y e startOk
-    obtain ⟨_,_,step,more,rep,ds,world⟩ := app (hold.one (by simp) r) arg d (needs.headD []) y e startOk
-    exact ⟨_,_,step,more,⟨ih _ rep.1,rep.2⟩,ds,world⟩
+    intro s x q a hold arg d
+    exact (app (hold.one (by simp) r) arg d (needs.headD [])).mono
+      fun _ rep ds => ⟨⟨ih _ rep.1,rep.2⟩,ds⟩
 
 private theorem feedStack {again rec} {env : List Ptr}
     {guard : Array (BoxOf T) → Ptr → List Ptr → Prop} (rows : List (Root × Bool))
@@ -952,14 +929,14 @@ theorem joint (n : Nat) :
       rw [evalAt,evalWith.eq_def,eval.eq_def]
       cases c with
       | slot i =>
-        refine Sim.ret (r.slot i) ⟨ds.slot i,?_⟩
+        refine HeapModel.Rel.ret (r.slot i) ⟨ds.slot i,?_⟩
         rintro d σ live _ (bad|e)
         · contradiction
         generalize eq : Code.slot i = c at e
         cases e <;> try contradiction
         split at eq <;> cases eq
         exact fun _ hit _ => hit
-      | absent => exact Sim.ret RepFor.absent ⟨(fun _ => nofun),fun _ _ => nofun⟩
+      | absent => exact HeapModel.Rel.ret RepFor.absent ⟨(fun _ => nofun),fun _ _ => nofun⟩
       | fn b => exact Sim.saved .refl (.fn trivial r) ds
       | node k j xs =>
         refine (HeapModel.argumentsOfPreserves (w := referenceModel A) (f := evalAt n g) (k := eval n ps)
@@ -1009,8 +986,8 @@ theorem joint (n : Nat) :
           cases e <;> first | contradiction | rfl | split at eq <;> contradiction
         refine (go r ds x).bind fun a u _ => ?_
         cases u with
-        | absent => exact Sim.ret RepFor.absent (fun _ => nofun)
-        | fn e _ _ | node e _ => exact Sim.loaded e fun _ => (Sim.ret RepFor.absent (fun _ => nofun))
+        | absent => exact HeapModel.Rel.ret RepFor.absent (fun _ => nofun)
+        | fn e _ _ | node e _ => exact Sim.loaded e fun _ => (HeapModel.Rel.ret RepFor.absent (fun _ => nofun))
         | pair e u v =>
           refine Sim.loaded e fun edges => ?_
           exact go (.cons v (.cons u (r.keep a))) (AllowedAll.cons (edges _ (by simp [BoxOf.children]))
@@ -1018,22 +995,22 @@ theorem joint (n : Nat) :
     · intro h g ps r ds rs bs v p val
       rw [dispatchAt,dispatchWith.eq_def,dispatch.eq_def]
       cases val with
-      | absent => exact Sim.ret RepFor.absent (fun _ => nofun)
-      | fn e _ _ | pair e _ _ => exact Sim.loaded e fun _ => (Sim.ret RepFor.absent (fun _ => nofun))
+      | absent => exact HeapModel.Rel.ret RepFor.absent (fun _ => nofun)
+      | fn e _ _ | pair e _ _ => exact Sim.loaded e fun _ => (HeapModel.Rel.ret RepFor.absent (fun _ => nofun))
       | @node i xs qs k j e m =>
         refine Sim.loaded e fun edges => ?_
         simp only [withArm,Eval.select]
         cases rs[j]? with
-        | none => exact Sim.ret RepFor.absent (fun _ => nofun)
+        | none => exact HeapModel.Rel.ret RepFor.absent (fun _ => nofun)
         | some bits =>
           cases bs[j]? with
-          | none => exact Sim.ret RepFor.absent (fun _ => nofun)
+          | none => exact HeapModel.Rel.ret RepFor.absent (fun _ => nofun)
           | some arm =>
             exact (go r ds arm).bind fun a f df =>
               HeapModel.feedSim (w := referenceModel A)
                 (fun f x d _ => HeapModel.Rel.frame (w := referenceModel A) (app f x d) growFrame)
                 (fun b x _ => HeapModel.Rel.frame (w := referenceModel A)
-                  (ih.2 (r.keep (a.trans b)) ds rs bs x) growFrame) (m.keep a) edges bits f df
+                  (ih.2 (r.keep (a.trans b)) ds rs bs x) growFrame) (ManyFor.keep m a) edges bits f df
 
 section
 variable {B : Ptr → Prop} {n : Nat}
@@ -1043,9 +1020,8 @@ private theorem readyEval {d σ l t c} {start : Nat → Prop} (before : ∀ i, s
     Sim A (Allowed A) h (HeapModel.Ready (referenceModel A) start (enter (evalAt n)) (applyFn (eval n)) (fun _ _ _ => True) (Root.under k t) k ps needs) (evalAt n g c) (eval n ps c) := by
   induction k generalizing h g ps σ l t c needs with
   | zero =>
-    intro v e w
-    obtain ⟨_,_,step,more,rep,safe,world⟩ := (joint n).1 m ds c v e w
-    exact ⟨_,_,step,more,⟨rep,fun i eq lt => safe.2 (.inr em) i eq (before i lt)⟩,safe.1,world⟩
+    exact ((joint n).1 m ds c).mono fun _ rep safe =>
+      ⟨⟨rep,fun i eq lt => safe.2 (.inr em) i eq (before i lt)⟩,safe.1⟩
   | succ k ih =>
     by_cases lam : ∃ a b u e, t = .lam a b u e
     · obtain ⟨a,b,u,e,rfl⟩ := lam
@@ -1071,12 +1047,12 @@ private theorem readyEval {d σ l t c} {start : Nat → Prop} (before : ∀ i, s
     · have unknown : Root.under (k+1) t = .unknown := by
         cases t <;> first | rfl | exact (lam ⟨_,_,_,_,rfl⟩).elim
       rw [unknown]
-      intro v e w
-      obtain ⟨_,_,step,more,rep,safe,world⟩ := (joint n).1 m ds c v e w
       have app : Calls A (enter (evalAt n)) (applyFn (eval n)) :=
         calls fun m d c => ((joint n).1 m d c).weaken fun _ a => a.1
-      exact ⟨_,_,step,more,HeapModel.Ready.any (w := referenceModel A) (fun f x d _ => HeapModel.Rel.frame (w := referenceModel A) (app f x d) growFrame) (k+1) needs rep,safe.1,world⟩
-
+      exact ((joint n).1 m ds c).mono fun _ rep safe =>
+        ⟨HeapModel.Ready.any (w := referenceModel A)
+          (fun f x d _ => HeapModel.Rel.frame (w := referenceModel A) (app f x d) growFrame)
+          (k+1) needs rep,safe.1⟩
 
 theorem armSupplied {d σ l arm c} {vs : List Value} {qs : List Ptr}
     {start : Nat → Prop} {again rec} (before : ∀ i, start i → i < h.size)
@@ -1156,7 +1132,7 @@ theorem dispatchSources {d σ l} {bs : List Expr} {cs : List Code} {rs : List (L
     rw [dispatchAt,dispatchWith.eq_def,dispatch.eq_def]
     have idle : ∀ {w}, Sim A (fun q => Allowed A q ∧ Earlier h ps rs bs w q) h Rep
         (pure .absent) (pure none) :=
-      fun {_} => Sim.ret RepFor.absent ⟨fun _ => nofun,fun _ => nofun⟩
+      fun {_} => HeapModel.Rel.ret RepFor.absent ⟨fun _ => nofun,fun _ => nofun⟩
     cases val with
     | absent => exact idle
     | fn e _ _ | pair e _ _ => exact Sim.loaded e fun _ => idle

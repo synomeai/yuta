@@ -192,11 +192,8 @@ can settle at its initial stock only on an empty history. -/
 theorem nonbasic :
     ∃ s, agrees A d .index s ∧ s ≠ encode .index := by
   have refund (n : Nat) : uses 2 (n+1) = ⟨1,n+2⟩ := by
-    induction n with
-    | zero => rfl
-    | succ n ih =>
-      rw [uses,ih]
-      simp [Flow.seq]
+    rw [uses,Flow.iter_cost]
+    simp [Nat.add_comm]
   have eq (n : Nat) : paid ⟨2,2⟩ n ↔ paid ⟨0,0⟩ n := by
     change _ ↔ settles (account 0) n
     rw [accountLaw]

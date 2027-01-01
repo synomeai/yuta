@@ -75,8 +75,7 @@ theorem takeRoot {P S : Scope} {ps : List Ptr} {v : Uses} {gen : Nat} {d : YutaU
   · rintro (_|j) q u atJ
     · change some (ref z) = some q at atJ
       cases atJ
-      have lt : z < s.size := rep.bound
-      exact ⟨payload z s[z],by simp [Cells.graph,lt]⟩
+      exact Cells.present.mpr rep.bound
     · exact fit.live j q u atJ
   · rintro (_|j) q l u atJ (_|k) p w atK eq
     · rfl
@@ -90,13 +89,9 @@ theorem takeRoot {P S : Scope} {ps : List Ptr} {v : Uses} {gen : Nat} {d : YutaU
   · rintro p n load q mem ⟨(_|j),r,l,u,atJ,eq⟩
     · change some (ref z) = some r at atJ
       cases atJ
-      unfold Cells.graph at load
-      split at load <;> try contradiction
-      obtain ⟨box,read,rfl⟩ := Option.map_eq_some_iff.mp load
-      obtain ⟨(_|i),child,e⟩ := List.mem_filterMap.mp mem
-      · contradiction
-      · cases e
-        exact noEdge read _ child (congrArg some eq.symm)
+      obtain ⟨box,read,rfl⟩ := Cells.read load
+      obtain ⟨i,child,rfl⟩ := Cells.child.mp mem
+      exact noEdge read _ child (congrArg some eq.symm)
     · exact fit.fields _ _ load _ mem ⟨j,r,by simpa [names] using l,u,atJ,eq⟩
 end
 
@@ -167,7 +162,7 @@ theorem Layout.available (fit : Layout P ps u h m a f) (back : Backed h m) :
       rw [back,ite_eq_right (Nat.not_lt.mpr beyond)] at present
       contradiction
   · rintro i box load _ child j rfl
-    exact Cells.fieldShared fit load (p := ref j) (List.mem_filterMap.mpr ⟨_,child,rfl⟩)
+    exact Cells.fieldShared fit load (p := ref j) (Cells.child.mpr ⟨_,child,rfl⟩)
 end
 
 section
@@ -182,8 +177,7 @@ variable {P T : Scope} {ps : List Ptr} {g : List Value} {v : Uses}
 private theorem representedRoot (rep : Rep s x p) {q : Ref}
     (atSlot : p.map ref = some q) : Present (graph s) q := by
   obtain ⟨j,rfl,rfl⟩ := Option.map_eq_some_iff.mp atSlot
-  have lt : j < s.size := rep.bound
-  exact ⟨payload j s[j],by simp [graph,Cells.graph,Array.getElem?_eq_getElem lt]⟩
+  exact Cells.present.mpr rep.bound
 
 theorem restoreLayout (fit : Layout P ps v h m c f₀)
     (ok : Valid m' c f') (closed : Closed s) (bk : Backed s m')
@@ -193,19 +187,14 @@ theorem restoreLayout (fit : Layout P ps v h m c f₀)
     Layout P ps v s m' c f' := by
   refine ⟨ok, fit.assigned, closed.graphOK, ?_, ?_, fit.privateRoot, ?_⟩
   · intro q n read
-    unfold Cells.graph at read
-    split at read <;> try contradiction
-    obtain ⟨b,load,rfl⟩ := Option.map_eq_some_iff.mp read
+    obtain ⟨b,load,rfl⟩ := Cells.read read
     rw [bk,ite_eq_left (Array.getElem?_eq_some_iff.mp load).choose]
     rfl
   · intro i q paid hit
     exact representedRoot (env i paid) hit
   · intro q n read r mem held
-    unfold Cells.graph at read
-    split at read <;> try contradiction
-    obtain ⟨b,load,rfl⟩ := Option.map_eq_some_iff.mp read
-    obtain ⟨p,child,hit⟩ := List.mem_filterMap.mp mem
-    obtain ⟨j,rfl,rfl⟩ := Option.map_eq_some_iff.mp hit
+    obtain ⟨b,load,rfl⟩ := Cells.read read
+    obtain ⟨j,child,rfl⟩ := Cells.child.mp mem
     obtain ⟨_,owns⟩ := (fit.assigned _).mpr held
     cases (edges load _ child j rfl).symm.trans owns
 

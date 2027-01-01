@@ -20,7 +20,7 @@ variable {d : Column}
 
 theorem evidentOf {g l t u} (p : Allow d g l t u) :
     Evident (fun b => Yuta.Decision.Total.SharingEvidence
-      (Yuta.Typing.copies d.sig (fun _ => false) · = true) (d.view.binder b)) t := by
+      (Yuta.Admission.copies d.sig (fun _ => false) · .normal = true) (d.view.binder b)) t := by
   cases p with
   | useUniv => exact .univ
   | useVar => exact .var
@@ -76,69 +76,58 @@ theorem unclaimed {d : Sig} (h : ∀ k c, d.hole? k = some c → c.share = none)
 theorem starVar {i t} (h : Star (.var i) t) : t = .var i := (Compute.starSettled h (by rw [Compute.settled])).symm
 theorem starUniv {i t} (h : Star (.univ i) t) : t = .univ i := (Compute.starSettled h (by rw [Compute.settled])).symm
 
-theorem meetAt {xs ys : List Expr} (h : Meet xs ys) : ∀ {i : Nat} {x : Expr}, xs[i]? = some x → ∃ y, ys[i]? = some y ∧ Join x y := by
-  induction h with
-  | nil => intro i x e; simp at e
-  | cons a _ ih =>
-    intro i x e
-    cases i with
-    | zero => simp at e; subst e; exact ⟨_,rfl,a⟩
-    | succ i => simpa using ih (by simpa using e)
-
-theorem Renames.copies {d e θ η abs} (R : Renames d e θ η abs) : ∀ {t free m}, copies d.sig free t = true →
-    Join (η.act t) m → Compute.settled m = true → Yuta.Typing.copies e.sig free m = true := by
-  suffices ∀ n t free m, sizeOf t ≤ n → Yuta.Typing.copies d.sig free t = true → Join (η.act t) m → Compute.settled m = true →
-    Yuta.Typing.copies e.sig free m = true from fun {t free m} => this _ t free m (Nat.le_refl _)
-  intro n
-  induction n with
-  | zero => intro t _ _ le; cases t <;> simp at le
-  | succ n ih =>
-    intro t free m le h p st
-    have p := starOf p st
-    cases t with
-    | univ => rw [SigMap.act] at p; rw [starUniv p,Yuta.Typing.copies]
-    | var i => rw [SigMap.act] at p; rw [starVar p]; rw [Yuta.Typing.copies] at h ⊢; exact h
-    | pi k b a t =>
-      cases k with
-      | many => rw [SigMap.act] at p; obtain ⟨_,_,rfl,_,_⟩ := p.pi; rw [Yuta.Typing.copies]
-      | once => rw [Yuta.Typing.copies] at h <;> first | (simp [claimed] at h; done) | (intros; rename_i q; cases q)
-    | sigma b c a t =>
-      rw [SigMap.act] at p
-      obtain ⟨_,_,rfl,x,y⟩ := p.sigma
-      simp only [Expr.sigma.sizeOf_spec] at le
-      simp only [Compute.settled,Bool.and_eq_true] at st
-      rw [Yuta.Typing.copies] at h ⊢
-      simp only [Bool.and_eq_true,Bool.or_eq_true] at h ⊢
-      exact ⟨h.1.imp_right fun h => ih a _ _ (by omega) h x.join st.1,h.2.imp_right fun h => ih t _ _ (by omega) h y.join st.2⟩
-    | fam k xs =>
-      rw [SigMap.act] at p
-      obtain ⟨ys,rfl,meet⟩ := starFam p
-      rw [Yuta.Typing.copies] at h ⊢
-      cases f : d.sig.find k with
-      | none => rw [f] at h; simp at h
-      | some f0 =>
-        cases s : f0.share with
-        | none => rw [f] at h; simp [s] at h
-        | some S =>
-          obtain ⟨f',S',found,mark,sub⟩ := R.marks k f0 S f s
-          rw [f] at h
-          simp only [Option.bind_some,s,List.all_eq_true] at h
-          rw [← R.fam,found]
-          simp only [Option.bind_some,mark,List.all_eq_true]
-          intro i mem
-          have z := h i (sub i mem)
-          split at z
-          · rename_i l
-            obtain ⟨y,at_,j⟩ := meetAt meet (i := i) (x := η.act xs[i]) (by simp [l])
-            obtain ⟨l',rfl⟩ := List.getElem?_eq_some_iff.mp at_
-            rw [show (if h : i < ys.length then Yuta.Typing.copies e.sig free ys[i] else false) = Yuta.Typing.copies e.sig free ys[i] by simp [l']]
-            refine ih xs[i] _ _ ?_ z j ?_
-            · have := List.sizeOf_lt_of_mem (List.getElem_mem l)
-              simp only [Expr.fam.sizeOf_spec] at le; omega
-            · simp only [Compute.settled,List.all_eq_true,List.mem_map,id_eq,forall_exists_index,and_imp,forall_apply_eq_imp_iff₂] at st
-              exact st _ (List.getElem_mem l')
-          · contradiction
-    | _ => rw [Yuta.Typing.copies] at h <;> first | (simp [unclaimed R.claims] at h) | (intros; contradiction)
+theorem Renames.copies {d e θ η abs} (R : Renames d e θ η abs) : ∀ {t free m}, Yuta.Admission.copies d.sig free t .normal = true →
+    Join (η.act t) m → Compute.settled m = true → Yuta.Admission.copies e.sig free m .normal = true := by
+  intro t free m h p st
+  induction t using Expr.rec (motive_2 := fun xs => ∀ x ∈ xs, ∀ {free m},
+      Yuta.Admission.copies d.sig free x .normal = true → Join (η.act x) m →
+      Compute.settled m = true → Yuta.Admission.copies e.sig free m .normal = true) generalizing free m with
+  | univ => have p := starOf p st; rw [SigMap.act] at p; rw [starUniv p,Yuta.Admission.copies]
+  | var i => have p := starOf p st; rw [SigMap.act] at p; rw [starVar p]; rw [Yuta.Admission.copies] at h ⊢; exact h
+  | pi k b a t =>
+    rcases k.eq_once_or_many with rfl | rfl
+    · rw [Yuta.Admission.copies] at h <;> first | (simp [claimed] at h; done) | (intros; rename_i q; cases q)
+    · have p := starOf p st; rw [SigMap.act] at p; obtain ⟨_,_,rfl,_,_⟩ := p.pi; rw [Yuta.Admission.copies]
+  | sigma b c a t left right =>
+    have p := starOf p st; rw [SigMap.act] at p
+    obtain ⟨_,_,rfl,x,y⟩ := p.sigma
+    simp only [Compute.settled,Bool.and_eq_true] at st
+    rw [Yuta.Admission.copies] at h ⊢
+    simp only [Bool.and_eq_true,Bool.or_eq_true] at h ⊢
+    exact ⟨h.1.imp_right fun h => left h x.join st.1,h.2.imp_right fun h => right h y.join st.2⟩
+  | fam k xs ih =>
+    have p := starOf p st; rw [SigMap.act] at p
+    obtain ⟨ys,rfl,meet⟩ := starFam p
+    rw [Yuta.Admission.copies] at h ⊢
+    cases f : d.sig.find k with
+    | none => rw [f] at h; simp at h
+    | some f0 =>
+      cases s : f0.share with
+      | none => rw [f] at h; simp [s] at h
+      | some S =>
+        obtain ⟨f',S',found,mark,sub⟩ := R.marks k f0 S f s
+        rw [f] at h
+        simp only [Option.bind_some,s,List.all_eq_true] at h
+        rw [← R.fam,found]
+        simp only [Option.bind_some,mark,List.all_eq_true]
+        intro i mem
+        have z := h i (sub i mem)
+        split at z
+        · rename_i l
+          obtain ⟨y,at_,j⟩ := meet.atIndex (i := i) (a := η.act xs[i]) (by simp [l])
+          obtain ⟨l',rfl⟩ := List.getElem?_eq_some_iff.mp at_
+          simp only [dite_eq_left l']
+          apply ih _ (List.getElem_mem l) z j
+          simp only [Compute.settled,List.all_eq_true,List.mem_map,id_eq,forall_exists_index,and_imp,forall_apply_eq_imp_iff₂] at st
+          exact st _ (List.getElem_mem l')
+        · contradiction
+  | nil => rename_i _ mem _ _ _ _ _; cases mem
+  | cons _ _ a b =>
+    rename_i x mem _ _ h j st
+    rcases List.mem_cons.mp mem with rfl | rest
+    · exact a h j st
+    · exact b x rest h j st
+  | _ => rw [Yuta.Admission.copies] at h <;> first | (simp [unclaimed R.claims] at h) | (intros; contradiction)
 
 /-! ## The checker's own answer -/
 
@@ -284,8 +273,8 @@ variable {d e : Column} {θ η : SigMap} {abs : String → Bool}
 
 theorem Renames.share (R : Renames d e θ η abs) (v : e.Ready) {h a b} (w : Formed e.sig h)
     (u : TypeOf e.sig h (e.view.act (θ.act a)))
-    (s : Yuta.Decision.Total.SharingEvidence (Yuta.Typing.copies d.sig (fun _ => false) · = true)
-      ⟨b,d.view.act a⟩) : MayShare (Types e.sig) (Yuta.Typing.copies e.sig (fun _ => false) · = true) h ⟨b,e.view.act (θ.act a)⟩ := by
+    (s : Yuta.Decision.Total.SharingEvidence (Yuta.Admission.copies d.sig (fun _ => false) · .normal = true)
+      ⟨b,d.view.act a⟩) : MayShare (Types e.sig) (Yuta.Admission.copies e.sig (fun _ => false) · .normal = true) h ⟨b,e.view.act (θ.act a)⟩ := by
   unfold MayShare
   split
   · rename_i on

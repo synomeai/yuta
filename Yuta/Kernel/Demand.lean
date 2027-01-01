@@ -10,21 +10,6 @@ open Yuta.Term Yuta.Metatheory Expr
 open YutaUsage (Grant Fits Calls)
 open Yuta.Decision.Total (Rule yields reject found StableForm ChildRules actual)
 
-/-- May values of this normal type be copied? `free i` says so for a type
-variable. A family answers for its parameters, a constant for itself. -/
-def copies (d : Sig) (free : Nat → Bool) : Expr → Bool
-  | .univ _ | .pi .many .. => true
-  | .var i => free i
-  | .fam k xs => match (d.find k).bind Decl.share with
-    | some ps => ps.all fun i => if h : i < xs.length then copies d free xs[i] else false
-    | none => false
-  | .sigma b c a e => (b == .index || copies d free a) &&
-      (c == .index || copies d (fun i => i != 0 && free (i-1)) e)
-  | t => claimed d 0 t
-termination_by t => sizeOf t
-decreasing_by
-  all_goals first | decreasing_tactic | (have := List.sizeOf_lt_of_mem (List.getElem_mem h); simp_wf; omega)
-
 /-- A type reduces to its stable form. The judgment determines which names are in scope. -/
 def Normal (J : Ctx → Expr → Expr → Prop) (g : Ctx) (a : Expr) : Rule Expr := fun n =>
   FormedFor J g ∧ HasSort (J g) a ∧ Star a n ∧ StableForm n
@@ -62,9 +47,6 @@ def Column.view (c : Column) : SigMap := {glob := fun k => ((c.slot? k).bind Slo
 /-- The constants stand below the local variables. -/
 def resources (d : Column) (g : Ctx) : Ctx := g ++ d.slots.map (·.binding)
 
-def LambdaOK (frame : Ctx) (live : Bool) (k : Calls) (b : Grant) (u : Uses) :=
-  live = true → Fits b (u 0) ∧ (k = .many → Capture frame (tail u))
-
 def arms (n : Nat) (k : String) (ps : List Expr) (m : Expr) (live : Bool) :
     List (Row × Nat) → Routes → (xs : List Expr) → ChildRules xs → Rule BranchPlans
   | [],[],[],_ => yields []
@@ -98,7 +80,7 @@ def Column.account (share : Ctx → Binder → Prop) (d : Column) : Named where
   act := d.view.act
   lookup g k i := ∃ z, found (d.slots.zipIdx.find? (fun z => z.1.name == k)) z ∧ g.length + z.2 = i
   share := share
-  closure := fun g => LambdaOK (resources d g)
+  resources := resources d
   stable g a := Formed d.sig g ∧ StableForm a
   normal := Normal (Types d.sig)
   family g x := ∃ k ix, Head (Types d.sig) g x (.fam k ix)
@@ -220,7 +202,7 @@ end
 abbrev Column.admit (share : Ctx → Binder → Prop) (d : Column) (g : Ctx) (live : Bool) (t : Expr) : Rule Uses :=
   fun u => Derivation Selected (.use (.named (Column.account share d)) {ctx := g} live t u)
 
-abbrev Allow (d : Column) := Column.admit (MayShare (Types d.sig) (Yuta.Typing.copies d.sig (fun _ => false) · = true)) d
+abbrev Allow (d : Column) := Column.admit (MayShare (Types d.sig) (Yuta.Admission.copies d.sig (fun _ => false) · .normal = true)) d
 
 section
 variable {share : Ctx → Binder → Prop} {d : Column} {g : Ctx} {live : Bool}

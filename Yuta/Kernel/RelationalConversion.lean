@@ -38,10 +38,8 @@ class Conv.Free [Conv] : Prop where
   neutral : Conv.eq (apps (.var n) xs) b → Canonical.head b = some h → False
 
 theorem Conv.refl [Conv] (a : Expr) : Conv.eq a a := Conv.of (.refl _)
-theorem Conv.apps [Conv] {t u xs ys} (h : Conv.eq t u) (k : Paired Conv.eq xs ys) : Conv.eq (apps t xs) (apps u ys) := by
-  induction k generalizing t u with
-  | nil => exact h
-  | cons a _ ih => exact ih (Conv.app h a)
+theorem Conv.apps [Conv] {t u xs ys} (h : Conv.eq t u) (k : Paired Conv.eq xs ys) : Conv.eq (apps t xs) (apps u ys) :=
+  relateApps Conv.app h k
 @[elab_as_elim]
 theorem fromEnd {α} {p : List α → Prop} (nil : p []) (snoc : ∀ xs x, p xs → p (xs ++ [x])) (xs : List α) : p xs := by
   rw [← List.reverse_reverse xs]
@@ -86,9 +84,6 @@ theorem meetIntro {k l i j xs ys} (h : Join (.intro k i xs) (.intro l j ys)) : k
   cases e
   exact ⟨rfl,rfl,Meet.trans (p.mono StepsOf.join) (Meet.symm (q.mono StepsOf.join))⟩
 
-theorem meetAt {xs ys : List Expr} (h : Meet xs ys) : ∀ {i : Nat} {x y : Expr}, xs[i]? = some x → ys[i]? = some y → Join x y :=
-  h.get
-
 theorem Join.vars {n k xs ys} (h : Join (apps (.var n) xs) (apps (.var k) ys)) : n = k ∧ Meet xs ys := by
   obtain ⟨_,a,b⟩ := h
   obtain ⟨us,rfl,p⟩ := starVars a
@@ -97,7 +92,7 @@ theorem Join.vars {n k xs ys} (h : Join (apps (.var n) xs) (apps (.var k) ys)) :
   exact ⟨rfl,p.trans q.symm⟩
 
 theorem joinOpen {a b x y} (h : Join a b) (k : Join x y) : Join (Yuta.Term.subst [x] a) (Yuta.Term.subst [y] b) :=
-  (h.map (fun t => Yuta.Term.subst [x] t) fun q => q.inst (.same _)).trans ((show Meet [x] [y] from .cons k .nil).inst b)
+  (h.plugBoth [x]).trans ((show Meet [x] [y] from .cons k .nil).inst b)
 
 /-- Equal by computation. -/
 instance byComputing : Conv where

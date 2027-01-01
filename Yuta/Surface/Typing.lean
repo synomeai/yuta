@@ -471,14 +471,6 @@ theorem readApply {p f a xs} (m : Made L v c) (j : Is s (Now s P L v c) L f a) :
       exact h.apply _ _ _ _ m' ((arg.conv (kd.live.mono g.sub) same).sub Now.closes ((j.conv ka.live eq).on g))
     · exact .wrong
 
-theorem lookupMem {α : Type} {k : String} {x : α} : ∀ {xs : List (String × α)}, xs.lookup k = some x → (k,x) ∈ xs
-  | [],h => by cases h
-  | (j,y)::xs,h => by
-    rw [List.lookup_cons] at h
-    split at h
-    · rename_i e; cases h; cases eq_of_beq e; exact .head _
-    · exact .tail _ (lookupMem h)
-
 theorem Says.cut {α β : Type} {x : R α} {f : α → R β} {A' : (String → Prop) → β → Prop} {B' : SigMap → β → Prop} (h : Says s P L v c x (fun _ _ => False) fun _ _ => False) :
     Says s P L v c (x >>= f) A' B' := h.bind fun _ _ _ _ _ h => h.elim
 
@@ -515,7 +507,7 @@ theorem readArms {p same x a split want arms} (m : Made L v c)
 theorem doneIn {v : View} {key : String} {f : FnInfo} (q : doneOf v key = some f) : ∃ k e, k = key ∧ (k,e) ∈ v.w.fns ∧ e.state = .done f := by
   unfold doneOf at q
   split at q
-  · rename_i hl; cases q; exact ⟨_,_,rfl,lookupMem hl,rfl⟩
+  · rename_i hl; cases q; exact ⟨_,_,rfl,List.mem_of_lookup hl,rfl⟩
   · cases q
 
 include h in

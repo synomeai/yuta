@@ -152,17 +152,17 @@ theorem feedSync (ev : TermsAt n) (ar : ArmsAt n) {as bs} (le : Smaller g h)
     · exact ih _
     · exact (ar le arms rs x).bind fun r => (enterSync ev u r).bind ih
 
+-- The frames are indices of SimLayer and change under binders.
+-- For one traversal they are fixed, so the arguments form a Paired list.
+private theorem paired {as bs} (e : SimList g h as bs) :
+    Yuta.Paired (fun a b : Fn => SimLayer g h (a.apply g) (b.apply h)) as bs := by
+  induction as generalizing bs with
+  | nil => cases e; exact .nil
+  | cons a as ih => cases e with | cons x xs => exact .cons x (ih xs)
+
 theorem argsSync (ev : TermsAt n) {as bs} (le : Smaller g h) (e : SimList g h as bs) :
-    Sync n (as.mapM (term g)) (bs.mapM (term h)) := by
-  unfold List.mapM
-  generalize ([] : List Ptr) = ys
-  induction as generalizing bs ys with
-  | nil => cases e; exact .pure _
-  | cons a as ih =>
-    cases e with
-    | cons head tail =>
-      simp only [List.mapM.loop]
-      exact (ev le head).bind fun _ => ih tail _
+    Sync n (as.mapM (term g)) (bs.mapM (term h)) :=
+  Yuta.Paired.mapM_same (paired e) Sync.pure (fun head k => (ev le head).bind k)
 
 theorem layerSync (ev : TermsAt n) (ar : ArmsAt n) {a b : Fn}
     (le : Smaller g h) (e : SimLayer g h (a.apply g) (b.apply h)) :
@@ -191,20 +191,15 @@ theorem selectSync (ev : TermsAt n) (ar : ArmsAt n) {as bs} (le : Smaller g h)
       term g b >>= fun f => feed Driver.enter (arm g rs as) f (xs.zip bits))
       (Eval.select rs bs j (fun _ => pure none) fun bits b =>
       term h b >>= fun f => feed Driver.enter (arm h rs bs) f (xs.zip bits)) := by
-  have atJ : (as[j]? = none ∧ bs[j]? = none) ∨
-      ∃ a b, as[j]? = some a ∧ bs[j]? = some b ∧ SimLayer g h (a.apply g) (b.apply h) := by
-    induction as generalizing j bs with
-    | nil => cases e; simp
-    | cons a as ih =>
-      cases e with
-      | cons head tail =>
-        cases j with
-        | zero => exact .inr ⟨_,_,rfl,rfl,head⟩
-        | succ j => exact ih tail j
   unfold Eval.select
-  rcases atJ with ⟨l,r⟩ | ⟨a,b,l,r,sim⟩
-  · rw [l,r]; cases rs[j]? <;> exact .pure _
-  · rw [l,r]; cases rs[j]? with
+  cases l : as[j]? with
+  | none =>
+    have r : bs[j]? = none := List.getElem?_eq_none (by
+      rw [← (paired e).size]; exact List.getElem?_eq_none_iff.mp l)
+    rw [r]; cases rs[j]? <;> exact .pure _
+  | some a =>
+    obtain ⟨b,r,sim⟩ := (paired e).atIndex l
+    rw [r]; cases rs[j]? with
     | none => exact .pure _
     | some _ => exact (ev le sim).bind fun f => feedSync ev ar le e rs f _
 

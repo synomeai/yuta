@@ -3,11 +3,11 @@ import Init
 namespace Yuta
 
 /-- Heterogeneous lists in positional correspondence. -/
-inductive Paired {α β : Type} (R : α → β → Prop) : List α → List β → Prop where
+inductive Paired {α : Type u} {β : Type v} (R : α → β → Prop) : List α → List β → Prop where
   | nil : Paired R [] []
   | cons {a b as bs} (head : R a b) (rest : Paired R as bs) : Paired R (a::as) (b::bs)
 
-variable {α β : Type} {R : α → β → Prop} {xs : List α} {ys : List β}
+variable {α : Type u} {β : Type v} {R : α → β → Prop} {xs : List α} {ys : List β}
 
 theorem Paired.size (h : Paired R xs ys) : xs.length = ys.length := by
   induction h with
@@ -69,6 +69,54 @@ variable {E : α → β → Prop} {us : List α} {vs : List β}
 theorem Paired.mono {F : α → β → Prop} (h : Paired E xs ys) (w : ∀ {x y}, E x y → F x y) : Paired F xs ys := by
   induction h with | nil => exact .nil | cons a _ ih => exact .cons (w a) ih
 
+/-- The motive sees the unprocessed inputs, the two reversed prefixes
+and the remaining computations. It can quantify over the current heap.
+Only the continuation chooses which pairs of results must be related. -/
+theorem Paired.mapM {M N : Type → Type} [Monad M] [Monad N] {γ δ : Type}
+    {f : α → M γ} {g : β → N δ} (pairs : Paired R xs ys)
+    (P : List α → List β → List γ → List δ → M (List γ) → N (List δ) → Prop)
+    (done : ∀ vs ps, P [] [] vs ps (pure vs.reverse) (pure ps.reverse))
+    (step : ∀ {x y xs ys vs ps} {l : γ → M (List γ)} {r : δ → N (List δ)},
+      R x y → (∀ v p, P xs ys (v::vs) (p::ps) (l v) (r p)) →
+      P (x::xs) (y::ys) vs ps (f x >>= l) (g y >>= r)) :
+    P xs ys [] [] (xs.mapM f) (ys.mapM g) := by
+  suffices ∀ vs ps, P xs ys vs ps (List.mapM.loop f xs vs) (List.mapM.loop g ys ps) from this [] []
+  induction pairs with
+  | nil => exact done
+  | cons h _ ih =>
+    intro vs ps
+    rw [List.mapM.loop,List.mapM.loop]
+    exact step h fun _ _ => ih _ _
+
+/-- Equal results are the special case where the two prefixes coincide. -/
+theorem Paired.mapM_same {M N : Type → Type} [Monad M] [Monad N] {γ : Type}
+    {f : α → M γ} {g : β → N γ} {L : M (List γ) → N (List γ) → Prop}
+    (pairs : Paired R xs ys)
+    (done : ∀ vs, L (pure vs) (pure vs))
+    (step : ∀ {x y} {l : γ → M (List γ)} {r : γ → N (List γ)},
+      R x y → (∀ a, L (l a) (r a)) → L (f x >>= l) (g y >>= r)) :
+    L (xs.mapM f) (ys.mapM g) := by
+  refine pairs.mapM (f := f) (g := g) (fun _ _ vs ps a b => vs = ps → L a b) ?_ ?_ rfl
+  · rintro vs _ rfl
+    exact done _
+  · rintro x y xs ys vs _ l r h ih rfl
+    exact step h fun v => ih v v rfl
+
+/-- A successful traversal pairs every input with its result, in order. -/
+theorem Paired.mapM_iff {ε : Type v} {f : α → Except ε β} :
+    xs.mapM f = .ok ys ↔ Paired (fun x y => f x = .ok y) xs ys := by
+  induction xs generalizing ys with
+  | nil => simp [Paired.nil_iff, pure, Except.pure, eq_comm]
+  | cons x xs ih =>
+    rw [List.mapM_cons]
+    cases hx : f x <;> cases ht : xs.mapM f <;> cases ys <;>
+      simp [Paired.cons_iff, Paired.cons_nil, ← ih, hx, ht, bind, Except.bind, pure, Except.pure]
+
+theorem mapMore {ε : Type v} {f g : α → Except ε β}
+    (step : ∀ {x y}, f x = .ok y → g x = .ok y) (h : xs.mapM f = .ok ys) :
+    xs.mapM g = .ok ys :=
+  Paired.mapM_iff.mpr ((Paired.mapM_iff.mp h).mono step)
+
 theorem Paired.append (h : Paired E xs ys) (k : Paired E us vs) : Paired E (xs ++ us) (ys ++ vs) := by
   induction h with
   | nil => exact k
@@ -94,7 +142,7 @@ theorem Paired.get (h : Paired E xs ys) {i : Nat} {x : α} {y : β}
 end
 
 section
-variable {α : Type} {E : α → α → Prop} {xs ys : List α}
+variable {α : Type u} {E : α → α → Prop} {xs ys : List α}
 
 theorem Paired.mapBoth {β : Type} {F : β → β → Prop} (h : Paired E xs ys) (f : α → β)
     (step : ∀ {x y}, E x y → F (f x) (f y)) : Paired F (xs.map f) (ys.map f) := by

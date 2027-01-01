@@ -1,42 +1,9 @@
+import research.ResourceOrigin.Flow
 import research.ResourceOrigin.FrameObservation
 import research.ResourceOrigin.Six
 
-/-! Conservation on natural counts before clipping. A flow borrows its
-input up front and returns its output on completion. The untouched
-remainder passes through. This is a summary, not an event counter. -/
 namespace Yuta.ResourceBalance
 open Research.Ownership Research.Ownership.Observation
-
-structure Flow where
-  need : Nat
-  give : Nat
-  deriving DecidableEq
-
-def Flow.rel (u : Flow) (x y : Nat) := u.need ≤ x ∧ x + u.give = y + u.need
-def Flow.seq (u v : Flow) : Flow :=
-  ⟨u.need + (v.need - u.give), v.give + (u.give - v.need)⟩
-
-theorem Flow.compose (u v : Flow) (x z : Nat) :
-    (u.seq v).rel x z ↔ ∃ y, u.rel x y ∧ v.rel y z := by
-  simp only [seq,rel]
-  constructor
-  · intro h; exact ⟨x + u.give - u.need,by omega⟩
-  · rintro ⟨y,h⟩; omega
-
-theorem Flow.faithful (u v : Flow) (h : ∀ x y, u.rel x y ↔ v.rel x y) : u = v := by
-  have a := (h u.need u.give).mp (by unfold rel; omega)
-  have b := (h v.need v.give).mpr (by unfold rel; omega)
-  cases u; cases v; simp only [rel] at a b; congr <;> omega
-
-theorem Flow.assoc (u v w : Flow) : (u.seq v).seq w = u.seq (v.seq w) := by
-  apply Flow.faithful; intro x z
-  simp only [Flow.compose]
-  constructor
-  · rintro ⟨b,⟨a,i,j⟩,k⟩; exact ⟨a,i,b,j,k⟩
-  · rintro ⟨a,i,b,j,k⟩; exact ⟨b,⟨a,i,j⟩,k⟩
-
-theorem Flow.repeatable (u : Flow) : u.seq u = u ↔ u.need = u.give := by
-  cases u; simp only [seq,Flow.mk.injEq]; omega
 
 /-! Vacancies and local titles are separate resources. A title in the
 external frame contributes neither. A swap needs both titles at once,
@@ -190,17 +157,19 @@ structure Account where
   bounded : initial ≤ 1
   noMint : final ≤ initial
 
-def uses (refund : Nat) : Nat → Flow
-  | 0 => ⟨0,0⟩
-  | n+1 => Flow.seq ⟨1,refund⟩ (uses refund n)
+def uses (refund : Nat) := Flow.iter ⟨1,refund⟩
 
 def settles (a : Account) (n : Nat) := (uses a.final n).rel a.initial a.final
 
 theorem uses_eq (a : Account) (n : Nat) :
     uses a.final n = if a.final = 1 then ⟨min 1 n,min 1 n⟩ else ⟨n,0⟩ := by
   have h := Nat.le_trans a.noMint a.bounded
-  rcases (show a.final = 0 ∨ a.final = 1 by omega) with e|e <;>
-    rw [e] <;> induction n <;> simp_all [uses,Flow.seq,Flow.mk.injEq] <;> omega
+  cases n with
+  | zero => simp [uses,Flow.iter,Flow.empty]
+  | succ n =>
+    rw [uses,Flow.iter_cost]
+    rcases (show a.final = 0 ∨ a.final = 1 by omega) with e|e <;>
+      simp [e,Nat.add_comm]
 
 theorem accountLaw (a : Account) (n : Nat) :
     settles a n ↔ a.final = 1 ∨ n = a.initial := by
@@ -262,7 +231,7 @@ theorem performCost (a : Account) (p n : Nat) :
       · have j : a.final = 0 := by omega
         simp [cost,unitAt,j]
     unfold perform at *
-    rw [List.replicate_succ,summary,ih,e,uses]
+    rw [List.replicate_succ,summary,ih,e]; rfl
 
 /-- The only possible up-front cost of this program is the ticket at p. -/
 theorem perform_safe (v : Valid s.h s.a f) (a : Account) (p n : Nat) :

@@ -195,7 +195,7 @@ theorem Tabled.fields {D : Fams} (h : Tabled D) {g : Ctx} (_w : Formed D.sig g) 
       have z := cn _ a
       split at z
       · rename_i ly
-        obtain ⟨y,ey,jy⟩ := Yuta.Typing.meetAt front (i := q-1-v) (by rw [List.getElem?_take_of_lt lp]; exact get)
+        obtain ⟨y,ey,jy⟩ := front.atIndex (i := q-1-v) (by rw [List.getElem?_take_of_lt lp]; exact get)
         rw [List.getElem?_take_of_lt lp,List.getElem?_eq_getElem ly] at ey; cases ey
         exact Copyable.join ⟨_,.refl,z⟩ jy.symm
       · contradiction

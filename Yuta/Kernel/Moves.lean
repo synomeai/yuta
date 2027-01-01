@@ -644,7 +644,7 @@ theorem Shows.back (h : Declared s) (shut : s.holes = []) {v u} (k : Shows s.fam
       rw [List.getElem?_drop] at b
       obtain ⟨_,ty⟩ := Yuta.Typing.instHas args x (List.mem_of_getElem? b)
       have lt := (List.getElem?_eq_some_iff.mp a).1
-      refine ih i v _ a (List.getElem?_eq_getElem (by omega)) ty (Many.meetAt m (i := ps.length+i) ?_ (by rw [List.getElem?_map,b]; rfl))
+      refine ih i v _ a (List.getElem?_eq_getElem (by omega)) ty (m.get (i := ps.length+i) ?_ (by rw [List.getElem?_map,b]; rfl))
       rw [List.getElem?_append_right (by omega),Nat.add_sub_cancel_left]; exact List.getElem?_eq_getElem _
     | _ => simp only [erase] at q; cases Join.former q rfl rfl
 

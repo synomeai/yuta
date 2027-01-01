@@ -1,3 +1,4 @@
+import Yuta.Kernel.Lookup
 import Yuta.Kernel.Spine
 namespace Yuta.Metatheory
 open Yuta.Term Expr
@@ -33,17 +34,15 @@ theorem fieldsLocal {key fs n} (h : scopedTel n (fs.map (Field.binding key)) = t
     simp only [List.map_cons,scopedTel,Bool.and_eq_true] at h
     exact ⟨scopedAt h.1,ih h.2⟩
 
+theorem familyMem {d key f} (found : family d key = .ok f) :
+    ∃ b, (key,b,f) ∈ d.families := by
+  obtain ⟨b,h⟩ := Yuta.Typing.Ordered.family_iff.mp found
+  exact ⟨b,List.mem_of_lookup h⟩
+
 theorem familyLocal {d key f} (ok : Env.scoped d = true) (found : family d key = .ok f) :
     familyScoped key f = true := by
-  unfold family at found
-  split at found
-  · rename_i pair
-    cases found
-    obtain ⟨xs,ys,eq,_⟩ := List.lookup_eq_some_iff.mp pair
-    have h := (Bool.and_eq_true _ _).mp ok |>.2
-    rw [eq] at h
-    exact List.all_eq_true.mp h _ (List.mem_append_right _ (List.mem_cons_self ..))
-  · contradiction
+  obtain ⟨_,mem⟩ := familyMem found
+  exact List.all_eq_true.mp ((Bool.and_eq_true _ _).mp ok).2 _ mem
 
 theorem rowScopes {d} (h : Env.scoped d = true) : RowScopes d := by
   intro key f found row mem

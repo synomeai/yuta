@@ -40,6 +40,15 @@ instance : Rig Q where
   ma := by intro a b c; cases a <;> cases b <;> cases c <;> rfl
   dist := by intro a b c; cases a <;> cases b <;> cases c <;> rfl
 
+/-- The usage semiring distinguishes zero, one, and two or more uses. -/
+def clip : Nat → Q
+  | 0 => .none
+  | 1 => .once
+  | _ => .many
+
+theorem clip_one (n : Nat) : clip n = 1 ↔ n = 1 := by
+  match n with | 0 | 1 | _+2 => simp [clip] <;> decide
+
 def rank : Q → Nat | .none => 0 | .once => 1 | .many => 2
 
 theorem rank_add (a b : Q) : rank (a+b) = min 2 (rank a + rank b) := by

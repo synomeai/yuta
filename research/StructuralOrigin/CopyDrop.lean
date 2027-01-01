@@ -170,14 +170,6 @@ theorem bitJoin (m : Mask) (x y : List Atom) :
     blocked m (x ++ y) = (blocked m x || blocked m y) := by
   simp [blocked]
 
-/-- Under *all* maps conserving observed mass, copying requires an
-idempotent and dropping requires the unit. -/
-def Exact (x y : S) :=
-  ∃ f : ResourceAlgebra.Step S, ResourceAlgebra.Preserves id f ∧ f x y
-
-theorem exact_iff (x y : S) : Exact x y ↔ x = y := by
-  exact ⟨fun ⟨_,h,p⟩ => h _ _ p,fun e => ⟨Eq,fun _ _ h => h,e⟩⟩
-
 theorem criterion :
     (∀ x, Exact x (A.join x x) ↔ Exact x A.empty) ↔
     (∀ x, Dup A x → x = A.empty) := by
@@ -185,21 +177,6 @@ theorem criterion :
   constructor
   · exact fun h x e => (h x).mp e.symm
   · exact fun h x => ⟨fun e => h x e.symm,by rintro rfl; exact (A.unit _).symm⟩
-
-theorem cancellation (can : ∀ x, Function.Injective (A.join x)) :
-    ∀ x, Exact x (A.join x x) ↔ Exact x A.empty := by
-  apply (criterion A).mpr
-  intro x h
-  apply can x
-  exact h.trans ((A.comm x _).trans (A.unit x)).symm
-
-theorem tokenCriterion (B : Tokens S) (x : S) :
-    Exact x (B.join x x) ↔ Exact x B.empty := by
-  rw [exact_iff,exact_iff]
-  obtain ⟨n,rfl⟩ := B.onto x
-  change _ ↔ B.stock n = B.stock 0
-  rw [← B.add,B.unique.eq_iff,B.unique.eq_iff]
-  omega
 
 /-- Conservative permissions need not coincide in a space with
 nontrivial idempotents. Presence is an example. -/
@@ -362,6 +339,22 @@ theorem exactGenerated (c d : Prop) (n : Nat) :
         | succ i ih => exact .seq (.copy k) (.par ih (.ident 1))
       exact (show n-1+1=n by omega) ▸ pos (n-1)
 
+/-- One permission governs all nonidentity arities exactly when
+copy and drop realize it and together generate all admitted arities. -/
+theorem generated_iff (P : Nat → Prop) (R : Prop) :
+    (∀ n, P n ↔ n = 1 ∨ R) ↔
+      (P 0 ↔ R) ∧ (P 2 ↔ R) ∧ ∀ n, P n ↔ Generated (P 2) (P 0) 1 n := by
+  have same (n : Nat) : Generated R R 1 n ↔ n = 1 ∨ R := by
+    rw [exactGenerated]
+    by_cases r : R <;> simp [r] <;> omega
+  constructor
+  · intro h
+    have d : P 0 ↔ R := by simp [h]
+    have c : P 2 ↔ R := by simp [h]
+    exact ⟨d,c,fun n => by rw [c,d,same,h]⟩
+  · rintro ⟨d,c,h⟩ n
+    rw [h,c,d,same]
+
 open Yuta.Structural Yuta.Admission
 theorem current (d m t) :
     (Supports d m t 0 ↔ Copyable d m t) ∧
@@ -371,9 +364,7 @@ theorem current (d m t) :
 
 theorem presentation (d m t n) :
     Supports d m t n ↔ Generated (Supports d m t 2) (Supports d m t 0) 1 n := by
-  rw [exactGenerated]
-  simp only [supports_iff]
-  by_cases h : Copyable d m t <;> simp [h] <;> omega
+  exact ((generated_iff _ _).mp (supports_iff d m t)).2.2 n
 
 /-! A common nonconstant conserved quantity for all four policies.
 The first coordinate is owned stock, the second counts handles. No

@@ -57,19 +57,11 @@ theorem plugOne {x} (ty : TypesWith Listed (asSig d) g x b.ty)
 theorem retypeUse (sig : Signature d) (w : Yuta.Typing.Retypes g h)
     (len : h.length = g.length) {t} (use : Spends d g t u) : Spends d h t u := by
   have a : Assignment d Expr.var g h id := by
-    refine ⟨w.listedMaps,w.policy len _ _,?_⟩
+    refine ⟨w.images,w.policy len _ _,?_⟩
     intro i b e
     obtain ⟨_,x,_⟩ := w i b e
     exact .var x
   simpa only [idRun,id_eq] using spendSub sig use a
-
-theorem changeType (sig : Signature d) {m A B t} (eq : Join A B)
-    (use : Spends d (⟨m,A⟩::g) t u) : Spends d (⟨m,B⟩::g) t u :=
-  retypeUse sig (.cons .refl eq) rfl use
-
-theorem changeTwo (sig : Signature d) {m n A B C E t} (eq : Join A B) (eq' : Join C E)
-    (use : Spends d (⟨n,C⟩::⟨m,A⟩::g) t u) : Spends d (⟨n,E⟩::⟨m,B⟩::g) t u :=
-  retypeUse sig (.cons (.cons .refl eq) eq') rfl use
 
 def Reduced (d : Env) (g : Ctx) (t : Expr) (u : Uses) :=
   ∃ v, Spends d g t v ∧ Within v u

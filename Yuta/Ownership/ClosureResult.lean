@@ -212,7 +212,7 @@ private theorem choose (ev : Terms n) (ar : Arms n) {rs bs}
     split <;> try exact Rel.ret RepFor.absent
     rename_i bits b eq hb
     exact (ev env (.inl (good b (List.mem_of_getElem? hb)))).bind fun e u _ =>
-      feedAt ev ar (env.extend e) good u (xs.extend e)
+      feedAt ev ar (env.extend e) good u (ManyFor.extend xs e)
 
 private theorem query {a : E V} {b : Driver.Action Fn Ptr} {q}
     (eq : Driver.bounded layer (n+1) q = Driver.foldPlan (Driver.bounded layer n) (b h)) (r : Rel n h a b) :

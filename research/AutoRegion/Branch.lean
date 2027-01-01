@@ -83,24 +83,15 @@ theorem chainMap {p q r : K} {xs ys zs : List Value}
     (ih : ∀ x ∈ xs, Composes p q r x)
     (a : xs.mapM p = .ok ys) (b : ys.mapM q = .ok zs) :
     xs.mapM r = .ok zs ∧ xs.length = ys.length ∧ ys.length = zs.length := by
-  induction xs generalizing ys zs with
-  | nil => simp [pureOK] at a; subst ys; simp [pureOK] at b; subst zs; exact ⟨rfl,rfl,rfl⟩
-  | cons x xs recu =>
-    simp only [List.mapM_cons,bindOK,pureOK] at a
-    obtain ⟨y,hy,ys,ey,rfl⟩ := a
-    simp only [List.mapM_cons,bindOK,pureOK] at b
-    obtain ⟨z,hz,zs,ez,rfl⟩ := b
-    obtain ⟨t,l,u⟩ := recu (fun v m => ih v (by simp [m])) ey ez
-    simp only [List.mapM_cons,bindOK,pureOK,List.length_cons,l,u]
-    exact ⟨⟨z,ih x (by simp) _ (bindOK.mpr ⟨_,hy,hz⟩),_,t,rfl⟩,trivial,trivial⟩
-
-theorem mapLen {p : K} {xs ys : List Value} (a : xs.mapM p = .ok ys) : xs.length = ys.length := by
-  induction xs generalizing ys with
-  | nil => simp [pureOK] at a; subst ys; rfl
-  | cons x xs ih =>
-    simp only [List.mapM_cons,bindOK,pureOK] at a
-    obtain ⟨_,_,_,e,rfl⟩ := a
-    exact congrArg Nat.succ (ih e)
+  rw [Yuta.Paired.mapM_iff] at a b ⊢
+  refine ⟨?_,a.size,b.size⟩
+  induction a generalizing zs with
+  | nil => cases b; exact .nil
+  | @cons x y xs ys hy _ recu =>
+    cases b with
+    | cons hz tail =>
+      exact .cons (ih x (by simp) _ (bindOK.mpr ⟨_,hy,hz⟩))
+        (recu (fun v m => ih v (by simp [m])) tail)
 
 theorem forkLaw {j k f b d n ρ h u} (g) (fit : Fits ρ h u)
     (ren : move (under n ρ) d b = some f) :
@@ -115,7 +106,7 @@ theorem forkLaw {j k f b d n ρ h u} (g) (fit : Fits ρ h u)
     rw [recursiveRow] at ev
     obtain ⟨y,hy,res⟩ := bindOK.mp ev
     obtain ⟨ys,ey,build⟩ := bindOK.mp hy
-    have len := mapLen ey
+    have len := (Yuta.Paired.mapM_iff.mp ey).size
     simp only [evalAt,evalWith.eq_def strict (m+1),bindOK,pureOK] at build
     obtain ⟨vs,e,rfl⟩ := build
     have eq := Keeps.mapM (fun c => (evalNext m).1 (stack xs ys g) c) _ _ e

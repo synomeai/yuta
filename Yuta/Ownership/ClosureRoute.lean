@@ -291,6 +291,7 @@ private theorem resume_ok {c : Code} (env : Many h g ps)
   obtain ⟨q,s,hit,more,rep,_,_⟩ :=
     (joint (A := fun _ => True) n).1 env (fun _ _ _ _ => trivial) c subject disc
       ⟨fun _ _ => trivial,fun _ _ _ _ _ => trivial⟩
+  change (eval n ps c).run h = .ok (q,s) at hit
   obtain ⟨p,out,r,done,_,_,path,cont⟩ := routed (bs := bs) (env.keep more) len .refl rep down
   have all : Joint.run (n+1) ps (.elim rs cs c) h = .ok (p,trim h p out) := by
     unfold Joint.run

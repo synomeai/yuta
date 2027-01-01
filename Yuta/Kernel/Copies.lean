@@ -74,9 +74,7 @@ theorem copiesFixed {d free free' t s} (h : copies d free t = true) (w : Fixes s
     obtain ⟨j,e,g⟩ := w i h
     rw [runVar,e,copies]; exact g
   | univ => rw [runUniv,copies]
-  | pi k => cases k with
-    | many => rw [runPi,copies]
-    | once => rw [copies] at h <;> first | contradiction | (intros; rename_i q; cases q)
+  | pi => rw [runPi,copies_pi]; exact copies_pi.mp h
   | lam _ _ _ _ _ ih => rw [copies] at h; rw [runLam,copies]; exact ih h (w.up _)
   | app _ _ ih _ => rw [copies] at h; rw [runApp,copies]; exact ih h w
   | sigma _ _ _ _ x y =>
@@ -98,9 +96,7 @@ theorem copiesPar {d free t u} (h : copies d free t = true) (p : Par t u) : copi
   induction p using Par.rec (motive_2 := fun xs ys _ => ∀ (i : Nat) x y, xs[i]? = some x → ys[i]? = some y →
       ∀ {free}, copies d free x = true → copies d free y = true) generalizing free with
   | univ | var => exact h
-  | @pi _ _ _ _ k => cases k with
-    | many => rw [copies]
-    | once => rw [copies] at h <;> first | contradiction | (intros; rename_i q; cases q)
+  | pi => exact copies_pi.mpr (copies_pi.mp h)
   | lam _ _ _ ih | app _ _ ih _ => rw [copies] at h ⊢; exact ih h
   | sigma _ _ x y =>
     rw [copies] at h ⊢
@@ -164,7 +160,7 @@ theorem copiesRun {t} (w : Images d s free free') :
   | univ => exact ⟨_,.refl,by rw [runUniv,copies,copies]; exact id⟩
   | pi k =>
     refine ⟨_,.refl,?_⟩
-    rw [runPi]; cases k <;> simp [copies]
+    simp only [runPi,copies_pi,imp_self]
   | lam k b a t _ ih =>
     obtain ⟨m,p,c⟩ := ih (w.up .index)
     rw [runLam]
@@ -221,9 +217,7 @@ theorem copiesMore {d d' : Sig} (w : ∀ k s, (d.find k).bind Decl.share = some 
       copies d free x = true → copies d' free' x = true) with
   | univ => intro _ _ _ _; rw [copies]
   | var i => intro _ _ m h; rw [copies] at h ⊢; exact m i h
-  | pi k => intro _ _ _ h; cases k with
-    | many => rw [copies]
-    | once => rw [copies] at h <;> first | contradiction | (intros; rename_i q; cases q)
+  | pi => intro _ _ _ h; exact copies_pi.mpr (copies_pi.mp h)
   | lam _ _ _ _ _ ih => intro _ _ m h; rw [copies] at h ⊢; exact ih (up m) h
   | app _ _ ih _ => intro _ _ m h; rw [copies] at h ⊢; exact ih m h
   | sigma b c a e x y =>

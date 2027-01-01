@@ -1258,12 +1258,9 @@ theorem Sim.bind {a b : E α} {f g : α → E β} (h : Sim p a b)
   · rw [eq]; exact .inr ⟨np,m,rfl⟩
 
 theorem Sim.mapM {f g : α → E β} (h : ∀ x, Sim p (f x) (g x)) (xs : List α) :
-    Sim p (xs.mapM f) (xs.mapM g) := by
-  induction xs with
-  | nil => exact .refl
-  | cons x xs ih =>
-    simp only [List.mapM_cons]
-    exact (h x).bind fun _ => ih.bind fun _ => .refl
+    Sim p (xs.mapM f) (xs.mapM g) :=
+  Yuta.Paired.mapM_same (R := fun x y => Sim p (f x) (g y))
+    (Yuta.Paired.refl h xs) (fun _ => .refl) (fun e k => e.bind k)
 
 /-- It suffices to simulate the *use* of a recursive result. The result
 itself can be absent when the arm provably ignores it. -/

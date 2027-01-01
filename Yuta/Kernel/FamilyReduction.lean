@@ -113,8 +113,8 @@ theorem Reduced.weaken {t} (p : Reduced d g t u) (h : Within u v) : Reduced d g 
 
 /-! ## What `elim` pays on a constructor -/
 
-theorem appendActual {d : Column} {ms xs v ns ys w} (a : Actuals d g ms xs v) (b : Actuals d g ns ys w) :
-    Actuals d g (ms ++ ns) (xs ++ ys) (plus v w) := by
+theorem appendActual {d : Column} {act budget J} {ms xs v ns ys w} (a : ActualsFor d act budget J g ms xs v) (b : ActualsFor d act budget J g ns ys w) :
+    ActualsFor d act budget J g (ms ++ ns) (xs ++ ys) (plus v w) := by
   induction ms generalizing xs v with
   | nil => cases a; rw [zeroPlus]; exact b
   | cons _ _ ih =>
@@ -154,9 +154,14 @@ theorem spendGiven {k} : ∀ {Ps ps : List Expr} {seen past ys f a}, Types d g f
     have done := spendGiven one r (.cons z m) zs call
     exact done
 
-theorem spendList {seen bs xs f u v} (args : Insts d g seen bs xs) (use : Actuals (flat d) g (bs.map Binder.mode) xs v)
-    (a : Expr) (fn : Types d g f (Yuta.Term.subst seen (tele .once bs a))) (paid : Spends (flat d) g f u) :
-    Spends (flat d) g (apps f xs) (plus u v) := by
+/-- Applying a telescope uses the same accounting for either name resolution.
+Only the function's image needs to agree with the term being typed. -/
+theorem spendList {R : Resolution} {c : Column} {act budget} {seen bs xs f u v}
+    (fixed : ∀ t, act t = t) (args : InstsWith R d g seen bs xs)
+    (use : ActualsFor c act budget (TypesWith R d) g (bs.map Binder.mode) xs v)
+    (a : Expr) (fn : TypesWith R d g f (Yuta.Term.subst seen (tele .once bs a)))
+    (paid : SpendsFor c act budget (TypesWith R d) g f u) :
+    SpendsFor c act budget (TypesWith R d) g (apps f xs) (plus u v) := by
   induction bs generalizing seen xs f u v with
   | nil => cases args; cases use; rw [plusZero]; exact paid
   | cons b ms ih =>
@@ -165,7 +170,7 @@ theorem spendList {seen bs xs f u v} (args : Insts d g seen bs xs) (use : Actual
       cases use with
       | @cons _ _ w _ _ _ _ paidX rest =>
         obtain ⟨next,fn⟩ := stepTele head fn
-        have call := SpendsFor.app (d := flat d) (act := (flat d).view.act) (J := Types d) (by rw [flatAct]; exact fn) (.refl _) paid
+        have call := SpendsFor.app (d := c) (act := act) (J := TypesWith R d) (by rw [fixed]; exact fn) (.refl _) paid
           (ActualsFor.cons (x := x) (u := w) (b := b.mode) paidX .nil)
         rw [plusZero] at call
         rw [← plusAssoc]
@@ -174,12 +179,14 @@ theorem spendList {seen bs xs f u v} (args : Insts d g seen bs xs) (use : Actual
 section
 variable {key : String} {p : Routes} {m : Expr} {bs : List Expr} {f : Decl} {ps : List Expr}
 
-theorem growCosts (E : Elimination d g key p m bs f ps) {qs} {k : Uses}
-    (arms : Alternatives (flat d) g f.params key (f.shape.rows.zipIdx.zip (p.zip bs)) qs) (bill : Bill qs k)
+/-- The branch calculation uses only the spending rule for a recursive call. -/
+theorem growCosts {c : Column} {act budget J} {k : Uses}
+    (recur : ∀ {x w}, SpendsFor c act budget J g x w →
+      SpendsFor c act budget J g (.elim key p m bs x) (plus w k))
     {fs bits xs s out u vs v} (scope : Yuta.Term.grow key m s fs bits = .ok out)
-    (src : Actuals (flat d) g ((fs.map (Field.binding key)).map Binder.mode) xs u)
-    (pre : Actuals (flat d) g (s.ctx.reverse.map Binder.mode) vs (plus v (calls k s.recursive))) :
-    Actuals (flat d) g (out.ctx.reverse.map Binder.mode) (vs ++ inputs key p m bs xs bits)
+    (src : ActualsFor c act budget J g ((fs.map (Field.binding key)).map Binder.mode) xs u)
+    (pre : ActualsFor c act budget J g (s.ctx.reverse.map Binder.mode) vs (plus v (calls k s.recursive))) :
+    ActualsFor c act budget J g (out.ctx.reverse.map Binder.mode) (vs ++ inputs key p m bs xs bits)
       (plus (plus v u) (calls k out.recursive)) := by
   induction fs generalizing s bits xs u vs v with
   | nil =>
@@ -210,9 +217,9 @@ theorem growCosts (E : Elimination d g key p m bs f ps) {qs} {k : Uses}
           | child mode ix =>
             rw [Yuta.Term.grow] at scope
             let y := Expr.elim key p m bs x
-            have py : mode.consumes = true → Spends (flat d) g y (plus w k) :=
-              fun h => .elim E.found E.routes E.arms (px h) arms bill
-            have px' : (keep mode).consumes = true → Spends (flat d) g x w := fun h => px (keepConsumes h)
+            have py : mode.consumes = true → SpendsFor c act budget J g y (plus w k) :=
+              fun h => recur (px h)
+            have px' : (keep mode).consumes = true → SpendsFor c act budget J g x w := fun h => px (keepConsumes h)
             have a := appendActual pre (ActualsFor.cons (b := keep mode) (u := w) (x := x)
               px' (ActualsFor.cons (b := mode) py .nil))
             rw [plusZero,scaleAdd,← plusAssoc (times (keep mode).weight w),
@@ -259,7 +266,8 @@ theorem payBranch (sig : Tidy d) (E : Elimination d g key p m bs f ps) {j xs ty 
     have none : a = zero := idleActual l (by
       rw [kept.fields]; simp only [List.map_map,List.mem_map]; rintro _ ⟨_,_,rfl⟩; rfl)
     subst none
-    have use := growCosts E arms bill (v := zero) (vs := []) grow r (by rw [zeroPlus]; exact .nil)
+    have use := growCosts (fun x => .elim E.found E.routes E.arms x arms bill)
+      (v := zero) (vs := []) grow r (by rw [zeroPlus]; exact .nil)
     rw [List.nil_append,zeroPlus] at use
     have typed := reach.typed
     rw [List.reverse_reverse] at typed
@@ -267,7 +275,7 @@ theorem payBranch (sig : Tidy d) (E : Elimination d g key p m bs f ps) {j xs ty 
     have pay' := spendGiven body front .nil near.symm pay
     refine ⟨_,?_,by rw [zeroPlus]; exact withinCharge cap b⟩
     rw [← inputsSkip key p m fn bs le b1]
-    refine spendList typed use (s.goal key j row m) ?_ pay'
+    refine spendList (d := d) (flatAct d) typed use (s.goal key j row m) ?_ pay'
     rw [runEmpty,id_eq]
     simpa [expectedTele] using fn'
 end

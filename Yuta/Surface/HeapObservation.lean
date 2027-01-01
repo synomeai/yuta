@@ -57,17 +57,6 @@ theorem Covers.down {v i ids} (c : Covers ok h v ids) (root : RepFor ok h v (som
     omega
   exact (List.mem_erase_of_ne ne).mpr (c r (by omega))
 
-theorem ManyFor.child {xs ps} (r : ManyFor ok h xs ps) {x} (m : x ∈ xs) :
-    ∃ p, RepFor ok h x p := by
-  induction xs generalizing ps with
-  | nil => contradiction
-  | cons y ys ih =>
-    cases r with
-    | cons a b =>
-      rcases List.mem_cons.mp m with rfl|mem
-      · exact ⟨_,a⟩
-      · exact ih b mem
-
 open Yuta.Observation
 
 theorem node_congr (d : Env) (k : String) (j : Nat) (xs : List Value)
@@ -117,7 +106,8 @@ theorem coveredView (d : Env) (n m : Nat) {v p ids}
           rw [viewAt,viewAt]
           apply node_congr
           intro x mx
-          obtain ⟨q,r⟩ := many.child mx
+          obtain ⟨j,hx⟩ := List.mem_iff_getElem?.mp mx
+          obtain ⟨q,_,r⟩ := many.atIndex hx
           exact sub x (by
             have := List.sizeOf_lt_of_mem mx
             simp only [WithBody.node.sizeOf_spec]
@@ -150,17 +140,6 @@ theorem sized_eq (c : kernel.Call t) (whole : Whole kernel.module.items) {m}
 
 open Yuta.Metatheory
 
-theorem mapSuccess {xs : List Expr} {ys : List View} {f g : Expr → E View}
-    (inc : ∀ x v, f x = .ok v → g x = .ok v)
-    (hit : xs.mapM f = .ok ys) : xs.mapM g = .ok ys := by
-  induction xs generalizing ys with
-  | nil => exact hit
-  | cons x xs ih =>
-    rw [List.mapM_cons,bindOK] at hit ⊢
-    obtain ⟨v,a,b⟩ := hit
-    obtain ⟨vs,p,e⟩ := bindOK.mp b
-    exact ⟨_,inc x v a,bindOK.mpr ⟨_,ih p,e⟩⟩
-
 theorem payloadMono (d : Env) {n m : Nat} (le : n ≤ m) (x : Expr) (v : View)
     (hit : Yuta.Observation.payload d n x = .ok v) : Yuta.Observation.payload d m x = .ok v := by
   induction n generalizing m x v with
@@ -175,7 +154,7 @@ theorem payloadMono (d : Env) {n m : Nat} (le : n ≤ m) (x : Expr) (v : View)
         cases ann <;> try contradiction
         rw [Yuta.Observation.payload,bindOK] at hit ⊢
         obtain ⟨vs,p,e⟩ := hit
-        exact ⟨_,mapSuccess inc p,e⟩
+        exact ⟨_,Yuta.mapMore (fun h => inc _ _ h) p,e⟩
       case intro k j xs =>
         rw [Yuta.Observation.payload,bindOK] at hit ⊢
         obtain ⟨f,h,p⟩ := hit
@@ -187,7 +166,7 @@ theorem payloadMono (d : Env) {n m : Nat} (le : n ≤ m) (x : Expr) (v : View)
           by_cases len : (row.fields.length == xs.length) = true
           · simp only [len,↓reduceIte] at p ⊢
             obtain ⟨vs,got,e⟩ := bindOK.mp p
-            exact bindOK.mpr ⟨_,mapSuccess inc got,e⟩
+            exact bindOK.mpr ⟨_,Yuta.mapMore (fun h => inc _ _ h) got,e⟩
           · simp only [len] at p
             contradiction
 

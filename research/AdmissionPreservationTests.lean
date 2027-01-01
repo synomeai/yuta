@@ -26,7 +26,7 @@ theorem captureGap :
   have y := Joint.var (d := {}) (g := .index (.univ 0)::g) (h := .index (.univ 0)::g)
     (l := true) (i := 1) (b := ⟨reuse,.univ 1⟩) rfl rfl
   simp only [lift,mapVars] at x y
-  have c : Yuta.Typing.LambdaOK (resources {} g) true .many .index (delta 1) := by
+  have c : Yuta.Admission.Demand.closure true (Capture (resources {} g)) .many .index (delta 1) := by
     intro _; refine ⟨by decide,?_⟩
     rintro _ (_|_|i) b found <;> cases found <;> rfl
   have inner := Joint.lam (a := .univ 0) (by exact True.intro) .univ y c

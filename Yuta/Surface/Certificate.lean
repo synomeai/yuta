@@ -39,14 +39,6 @@ def everyDone {P : String → FnInfo → Prop} (xs : List (String × FnEntry))
 
 /-! ### Names of declarations -/
 
-private theorem lookupMem {α : Type} {k : String} {x : α} : ∀ {xs : List (String × α)}, xs.lookup k = some x → (k,x) ∈ xs
-  | [],h => by cases h
-  | (j,y)::xs,h => by
-    rw [List.lookup_cons] at h
-    split at h
-    · rename_i e; cases h; cases eq_of_beq e; exact .head _
-    · exact .tail _ (lookupMem h)
-
 def plainB (k : String) : Bool := k.toList.head? != some '$'
 theorem plainOf {k} (h : plainB k = true) : Plain k := by
   refine ⟨?_,?_⟩ <;> intro n e <;> subst e <;> simp [plainB,freshName,partName,String.toList_append] at h
@@ -151,12 +143,12 @@ def known? (v : View) (b : ∀ k, v.bodies k = none) (fs : Yuta.Typing.Ordered.E
     v.w.fns fun _ _ _ _ _ => sure _
   some ⟨{
     bodies := fun k i t h => by rw [b] at h; cases h
-    defs := fun k t h => have ⟨a,b⟩ := defs _ (lookupMem h); ⟨plainOf a,inOf _ b⟩
-    tables := fun k b f h => have ⟨a,r⟩ := tables _ (lookupMem h); ⟨teleOf a,fun x m => ⟨teleOf (r x m).1,insOf (r x m).2⟩⟩
+    defs := fun k t h => have ⟨a,b⟩ := defs _ (List.mem_of_lookup h); ⟨plainOf a,inOf _ b⟩
+    tables := fun k b f h => have ⟨a,r⟩ := tables _ (List.mem_of_lookup h); ⟨teleOf a,fun x m => ⟨teleOf (r x m).1,insOf (r x m).2⟩⟩
     sorted := e ▸ sortedView sorted
     hidden := hidden
     once := once
-    equal := fun k b f h q => equal _ (lookupMem h) q
+    equal := fun k b f h q => equal _ (List.mem_of_lookup h) q
     insts := fun i m b f h => ⟨insOf (insts i m).1,(insts i m).2 b f h⟩
     fns := fun k e f m h => have ⟨a,b⟩ := fns _ m f h; ⟨plainOf a,inOf _ b⟩}⟩
 
@@ -545,8 +537,8 @@ def ground? (own : Terms) (hs : List Expr) (v : View) (d : Kernel) (nb : ∀ k, 
       · exact (fams _ m).2.2
       · intro h; rw [mark] at h; cases h
     table := fun k f h => table f (tableFind h).1
-    defs := fun k t h => defs _ (lookupMem h)
-    tables := fun k b f h => tables _ (lookupMem h)
+    defs := fun k t h => defs _ (List.mem_of_lookup h)
+    tables := fun k b f h => tables _ (List.mem_of_lookup h)
     insts, fns := fun k e f m h => fns _ m f h
     names := fun x m => plainOf (globals x m).1
     typed := fun x m => (globals x m).2}⟩
@@ -724,7 +716,7 @@ def fitAddresses? (p : Placing) (v : View) (d l : Kernel) (z : l.module.scope.ct
         rw [e] at h ⊢
       · exact (only _ m).2.2.2 f h
       · obtain ⟨m,e⟩ := tableFind h; have := names f m; rw [e] at this; rw [show unknown k = false from this] at u; cases u
-    types := fun k b f h => types _ (lookupMem h)}⟩
+    types := fun k b f h => types _ (List.mem_of_lookup h)}⟩
 
 /-- Keep the materialized certificate available to callers that need its values. -/
 def fit? (p : Placing) (v : View) (d l : Kernel) (z : l.module.scope.ctx = []) :
@@ -754,8 +746,8 @@ def marked? (ps : List Piece) (q : Piece) (m : q ∈ ps) (v : View) (e : v.w = q
     names := fun i n _ _ h => ⟨q,m,i,e ▸ n,rfl,h⟩
     same := fun i m _ _ _ a ⟨r,n,h,n',f,b⟩ => same i m r n h n' f _ a _ b rfl
     once := fun i m _ _ _ a b => once i m _ a _ b rfl
-    eq := fun k p k' h => ⟨⟨q,m,(k,p),e ▸ lookupMem h,k',rfl⟩,
-      fun _ _ ⟨r,mr,i,mi,eq,_⟩ => distinct (k,p) (lookupMem h) k' r mr i mi eq⟩
+    eq := fun k p k' h => ⟨⟨q,m,(k,p),e ▸ List.mem_of_lookup h,k',rfl⟩,
+      fun _ _ ⟨r,mr,i,mi,eq,_⟩ => distinct (k,p) (List.mem_of_lookup h) k' r mr i mi eq⟩
     data := fun i m ⟨r,n,p,n',k,h⟩ => data i m r n p n' k h
     known := fun i m => Option.isSome_iff_exists.mp (known i m)}⟩
 

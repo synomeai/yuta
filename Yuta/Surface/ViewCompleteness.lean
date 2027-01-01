@@ -290,13 +290,6 @@ def Rows (w : World) (keys : String → Prop) : Prop :=
         w.env.families.lookup k = some (flag,decl) ∧ decl.rows[j]? = some fields ∧
         Aligned (Same w keys) k fields.fields (row.fields.map (Field.binding need.name))
 
-private theorem disjoint {l r a b g xs} :
-    ¬ Join (.sigma l r a b) (.fam g xs) := by
-  rintro ⟨_,p,q⟩
-  obtain ⟨_,_,rfl,_⟩ := p.sigma
-  obtain ⟨_,e,_⟩ := q.famIndices
-  contradiction
-
 private def Related (w : World) (keys : String → Prop) : ViewRelation :=
   fun s t => ∃ u, Same w keys s u ∧ Join u t
 
@@ -313,7 +306,7 @@ private theorem simulation (rows : Rows w keys) : Schema w (Related w keys) wher
     rintro s t l r a b ⟨u,h,p⟩ q
     have j := q.trans p.symm
     cases h with
-    | node => exact (disjoint j).elim
+    | node => cases Yuta.Metatheory.Canonical.Join.head j rfl rfl
     | pair left right =>
       obtain ⟨rfl,rfl,hx,hy⟩ := j.sigma
       exact ⟨_,_,rfl,fun m => ⟨_,left m,hx.symm⟩,
@@ -322,12 +315,9 @@ private theorem simulation (rows : Rows w keys) : Schema w (Related w keys) wher
     rintro s t g is f j row ⟨u,h,p⟩ q found tag
     have eq := p.trans q.symm
     cases h with
-    | pair => exact (disjoint eq).elim
+    | pair => cases Yuta.Metatheory.Canonical.Join.head eq rfl rfl
     | @node k xs ys need key known =>
-      obtain ⟨_,l,r⟩ := eq
-      obtain ⟨_,rfl,_⟩ := l.famIndices
-      obtain ⟨_,e,_⟩ := r.famIndices
-      cases e
+      cases Yuta.Metatheory.Canonical.Join.head eq rfl rfl
       obtain ⟨need',known',table⟩ := rows k key
       cases Option.some.inj (known.symm.trans known')
       obtain ⟨flag,decl,fields,fam,row',align⟩ := table found tag

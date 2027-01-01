@@ -27,7 +27,7 @@ inductive Joint (d : Env) : Ctx → Ctx → Bool → Expr → Expr → Uses → 
       Joint d (⟨b,a⟩::g) (⟨b,a⟩::h) false e (.univ j) v →
       Joint d g h l (.sigma b c a e) (.univ (max i j)) Yuta.Metatheory.zero
   | lam : MayShare (TypesWith Listed (asSig d)) (Shareable d.data) h ⟨b,a⟩ → Joint d g h false a (.univ i) u →
-      Joint d (⟨b,a⟩::g) (⟨b,a⟩::h) l e y v → Yuta.Typing.LambdaOK (resources d h) l k b v →
+      Joint d (⟨b,a⟩::g) (⟨b,a⟩::h) l e y v → Yuta.Admission.Demand.closure l (Capture (resources d h)) k b v →
       Joint d g h l (.lam k b a e) (.pi k b a y) (tail v)
   | app : Joint d g h l f ty u → Join ty (.pi k b a e) →
       Head (TypesWith Listed (asSig d)) h f (.pi k' c a' e') →

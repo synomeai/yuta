@@ -429,7 +429,7 @@ theorem models {E : Equations} {s : Sub} (m : ∀ e ∈ E, Join (run s e.1) (run
     exact joinOpen (.refl _) h
   · intro k j x y xs ys i h a b
     rw [runIntro,runIntro] at h
-    exact Yuta.Admission.Many.meetAt (i := i) (meetIntro h).2.2 (by simp [a]) (by simp [b])
+    exact (meetIntro h).2.2.get (i := i) (by simp [a]) (by simp [b])
   · exact .refl _
   · exact Join.symm
   · exact Join.trans

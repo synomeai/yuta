@@ -72,6 +72,11 @@ theorem Budget.nil {u : Uses} : Budget [] u := by simp [Budget]
 /-- Uses that may be made any number of times. -/
 abbrev Reusable := Absorbs id
 
+def claimed (d : Sig) : Nat → Expr → Bool
+  | n,.app f _ => claimed d (n+1) f
+  | n,.global k => match d.hole? k with | some c => c.share == some n | none => false
+  | _,_ => false
+
 end Yuta.Typing
 
 namespace Yuta.Admission
@@ -83,21 +88,49 @@ def under (m : Grant) (free : Nat → Bool) : Nat → Bool
   | 0 => m == .copied
   | i+1 => free i
 
-/-- May values of this type be copied? A term that gives types answers
-for the types that it gives. `free i` says that variable `i` is marked. -/
-def copies (d : Sig) (free : Nat → Bool) : Expr → Bool
-  | .univ _ | .pi .many .. => true
-  | .var i => free i
-  | .app f _ => copies d free f
-  | .lam _ _ _ t => copies d (under .index free) t
-  | .fam k xs => match (d.find k).bind Decl.share with
-    | some ps => ps.all fun i => if h : i < xs.length then copies d free xs[i] else false
+/-- Admission follows type-producing terms. Normal forms instead consult
+declared constants, optionally stopping at a depth bound during validation. -/
+inductive CopyMode where
+  | admission
+  | normal
+  | bounded (depth : Nat)
+
+@[simp, inline] abbrev CopyMode.next : CopyMode → CopyMode
+  | .bounded n => .bounded (n-1)
+  | m => m
+
+@[simp, inline] abbrev CopyMode.skip : CopyMode → Grant → Bool
+  | .admission, b => !b.consumes
+  | _, b => b == .index
+
+@[simp, inline] abbrev CopyMode.extend : CopyMode → Grant → (Nat → Bool) → Nat → Bool
+  | .admission, b, free => under b free
+  | _, _, free => fun i => i != 0 && free (i-1)
+
+/-- May values of this type be copied? Every marked family parameter must
+exist and itself permit copying. -/
+def copies (d : Sig) (free : Nat → Bool) (t : Expr) (mode : CopyMode := .admission) : Bool :=
+  match mode, t with
+  | .admission, .univ _ | .normal, .univ _ | .bounded (_+1), .univ _
+  | .admission, .pi .many .. | .normal, .pi .many .. | .bounded (_+1), .pi .many .. => true
+  | .admission, .var i | .normal, .var i | .bounded (_+1), .var i => free i
+  | .admission, .fam k xs | .normal, .fam k xs | .bounded (_+1), .fam k xs => match (d.find k).bind Decl.share with
+    | some ps => ps.all fun i => if h : i < xs.length then copies d free xs[i] mode.next else false
     | none => false
-  | .sigma b c a e => (!b.consumes || copies d free a) && (!c.consumes || copies d (under b free) e)
-  | _ => false
-termination_by t => sizeOf t
+  | .admission, .sigma b c a e | .normal, .sigma b c a e | .bounded (_+1), .sigma b c a e => (mode.skip b || copies d free a mode.next) &&
+      (mode.skip c || copies d (mode.extend b free) e mode.next)
+  | .admission, .app f _ => copies d free f .admission
+  | .admission, .lam _ _ _ e => copies d (under .index free) e .admission
+  | .admission, _ => false
+  | .bounded 0, _ => false
+  | _, t => claimed d 0 t
+termination_by sizeOf t
 decreasing_by
   all_goals first | decreasing_tactic | (have := List.sizeOf_lt_of_mem (List.getElem_mem h); simp_wf; omega)
+
+theorem copies_pi {d free k b a t} :
+    copies d free (.pi k b a t) = true ↔ k = .many := by
+  rcases k.eq_once_or_many with rfl | rfl <;> simp [copies] <;> decide
 
 def Copyable (d : Sig) (free : Nat → Bool) (a : Expr) := ∃ n, Star a n ∧ copies d free n = true
 
@@ -185,8 +218,10 @@ abbrev substitution (live : Bool) (b : Grant) (u : Uses) : Prop :=
 abbrev fields (live : Bool) (b c : Grant) (v : Uses) : Prop :=
   live = true → Fits b (v 1) ∧ Fits c (v 0)
 
-abbrev closure (live : Bool) (S : Scope) (k : Calls) (b : Grant) (v : Uses) : Prop :=
-  live = true → Fits b (v 0) ∧ (k = .many → Reusable S.frame (tail v))
+/-- Argument use is checked once. Only the captured context is subject
+to a second use, with the projection chosen by the accounting judgment. -/
+abbrev closure (live : Bool) (capture : Uses → Prop) (k : Calls) (b : Grant) (v : Uses) : Prop :=
+  live = true → Fits b (v 0) ∧ (k = .many → capture (tail v))
 
 @[inline] abbrev argument (b : Grant) (x rest : α) := op.add (op.scale b.weight x) rest
 @[inline] abbrev redex (b : Grant) (x body : α) := op.argument b x (op.drop body)
@@ -214,7 +249,7 @@ structure Named where
   act : Expr → Expr
   lookup : Ctx → String → Nat → Prop
   share : Ctx → Binder → Prop
-  closure : Ctx → Bool → Calls → Grant → Uses → Prop
+  resources : Ctx → Ctx
   stable : Ctx → Expr → Prop
   normal : Ctx → Expr → Expr → Prop
   family : Ctx → Expr → Prop
@@ -245,9 +280,10 @@ abbrev gives (d : Accounting) (s : Scope) (b : Grant) (x : Expr) : Prop := match
 abbrev filled (d : Accounting) (s : Scope) (k : String) (xs : List Expr) : Prop := match d with
   | .placed d => Filled d.sig s.ctx (d.need k) (xs.map s.at_)
   | .named _ => True
-abbrev closure (d : Accounting) (live : Bool) (s : Scope) : Calls → Grant → Uses → Prop := match d with
-  | .placed _ => Demand.closure live s
-  | .named c => c.closure s.ctx live
+abbrev closure (d : Accounting) (live : Bool) (s : Scope) : Calls → Grant → Uses → Prop :=
+  Demand.closure live (match d with
+    | .placed _ => Reusable s.frame
+    | .named c => Capture (c.resources s.ctx))
 abbrev regular (d : Accounting) (f a : Expr) (s : Scope) : Prop := match d with
   | .placed _ => IsLambda f = false
   | .named c => c.stable s.ctx a

@@ -220,13 +220,11 @@ theorem enter_ok (ev : Terms n) (p x : Ptr) : Sim n (Driver.enter p x) (applyFn 
 
 theorem args_ok (ev : Terms n) (g : List Ptr) (xs : List Code) :
     Sim n ((xs.map compile).mapM (term g)) (xs.mapM (eval n g)) := by
-  unfold List.mapM
-  generalize ([] : List Ptr) = ys
-  induction xs generalizing ys with
-  | nil => exact .pure _
-  | cons x xs ih =>
-    simp only [List.map_cons,List.mapM.loop]
-    exact (ev g x).bind fun _ => ih _
+  refine Yuta.Paired.mapM_same (R := fun b c => Sim n (term g b) (eval n g c))
+    ?_ Sim.pure (fun e k => e.bind k)
+  induction xs with
+  | nil => exact .nil
+  | cons x _ ih => exact .cons (ev g x) ih
 
 theorem fields_ok (ev : Terms n) (ar : Arms n) (g rs bs f xs) :
     Sim n (feed Driver.enter (arm g rs (bs.map compile)) f xs)

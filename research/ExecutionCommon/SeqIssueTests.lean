@@ -66,7 +66,7 @@ def branch (d : Surface.Kernel) := Id.run do
       let vs : Each (Visit d.fams d.module.scope) [leaf,leaf,leaf] := .cons x (.cons x (.cons x .nil))
       let ws := Each.cons x.good (.cons x.good (.cons x.good .nil))
       let v := node noneHeld (fun _ => none) ok k.formed h e vs true
-        (filledAt ok k.formed (outsEq ws) (allHas ws) _)
+        (filledAt ok k.formed (ws.outputs_eq (·.out) (·.eq)) (allHas ws) _)
       let some p := (close _ _ v).run | return false
       return match p.val.2.1.code [] with
         | .node _ 1 [_,_,_] => p.val.2.2.length == 3

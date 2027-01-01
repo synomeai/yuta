@@ -31,7 +31,7 @@ theorem readCalls (r n : Nat) :
     have h := readExchange A ⟨1,r⟩
     change A.readStep (exchange A.toSpace (A.stock 1) (A.stock r)) = _ at h
     rw [e] at h
-    rw [calls,A.readTime,ih,h,timeFlow,uses]
+    rw [calls,A.readTime,ih,h,timeFlow]; rfl
 
 def pays (f : Flow) (n : Nat) :=
   calls A (A.stock f.give) n (A.stock f.need) (A.stock f.give)
@@ -120,14 +120,7 @@ theorem move (x y : S) :
 Conversely that stock can always be duplicated by the identity. -/
 theorem diagonal (x : S) :
     (∃ f : ResourceAlgebra.Step S, Preserves id f ∧ f x (A.join x x)) ↔ x = A.empty := by
-  constructor
-  · rintro ⟨f,h,p⟩
-    obtain ⟨n,rfl⟩ := A.onto x
-    have e : A.stock n = A.join (A.stock n) (A.stock n) := h _ _ p
-    rw [← A.add,A.unique.eq_iff] at e
-    rw [show n = 0 by omega]; rfl
-  · rintro rfl
-    exact ⟨Eq,fun _ _ h => h,(A.unit _).symm⟩
+  exact A.toSpace.diagonal A.cancel_join x
 
 /-! The type layer. The primitive structural test 'copies' is supplied by
 the language. A substitution must preserve every successful test, allowing
@@ -218,8 +211,8 @@ theorem fixedInterface :
         (.pi k .index (.univ 1) (.univ 1))) := by
   refine ⟨Composition.ambiguity.1,?_⟩
   rintro ⟨P,h⟩
-  simp only [ClosureBalance.piCopy] at h
-  exact Calls.noConfusion ((h .once).mp ((h .many).mpr rfl))
+  simp only [Copyable.pi_iff] at h
+  exact (by decide : (Calls.once : Calls) ≠ .many) ((h .once).mp ((h .many).mpr rfl))
 
 /-- What forces the seventh class? We allow an optional structural
 requirement only at a contract admitting no nonempty histories.
@@ -307,7 +300,7 @@ theorem distinguishProfiles (d : Sig) {s t : Stock} {a b : Bool}
   have negative (f : Bool) : replacementTest d f ↔ f = false := by
     unfold replacementTest
     rw [replacement]
-    simp [token,ClosureBalance.piCopy]
+    simp [token,Copyable.pi_iff]
   rw [rights A (base x).1 (base y).1,(base x).2,(base y).2,negative,negative,Prod.mk.injEq]
   cases a <;> cases b <;> simp
 

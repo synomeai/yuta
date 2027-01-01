@@ -21,8 +21,8 @@ theorem kernelReplacement (d : Sig) (m : Mask) (x : Expr) :
     Stable d (fun i => match i with | 0 => true | n+1 => m n) m (insert x) ↔
     ∀ n, Supports d m x n := by
   refine (stableCopy d m x).trans ?_
-  obtain ⟨z,t,all⟩ := current d m x
-  exact ⟨fun h n => (all n).mpr (.inr ⟨z.mpr h,t.mpr h⟩),fun h => t.mp (h 2)⟩
+  simp only [supports_iff]
+  exact ⟨fun h _ => .inr h,fun h => (h 0).resolve_left (by decide)⟩
 
 /-- For function types the present language ties all structural
 arities to the declared call mode. This says nothing about the
@@ -31,13 +31,7 @@ theorem kernelFunction (d : Sig) (m : Mask) (k : YutaUsage.Calls)
     (b : YutaUsage.Grant) (a t : Expr) :
     Stable d (fun i => match i with | 0 => true | n+1 => m n) m
       (insert (.pi k b a t)) ↔ k = .many := by
-  refine (stableCopy d m _).trans ?_
-  constructor
-  · rintro ⟨v,h,p⟩
-    obtain ⟨_,_,rfl,_,_⟩ := h.pi
-    cases k <;> simp_all [Yuta.Admission.copies]
-  · rintro rfl
-    exact ⟨_,.refl,by simp [Yuta.Admission.copies]⟩
+  exact (stableCopy d m _).trans Copyable.pi_iff
 
 open Yuta.Metatheory Yuta.ClosureBalance in
 /-- Only the call annotation may change. For an already admitted
@@ -49,14 +43,8 @@ theorem available {D : Fams} {S : Scope} {b : YutaUsage.Grant} {a e t : Expr} {u
       Supports D.sig (marks S.ctx) (S.at_ (.pi k b a t)) n) ↔
     n = 1 ∨ Budget S.frame (plus u u) := by
   rw [← Composition.twice one.2.2, unlimited, ← copyableChoice one]
-  simp only [supports_iff]
-  constructor
-  · rintro ⟨k,h,rfl|c⟩
-    · exact .inl rfl
-    · exact .inr ⟨k,h,c⟩
-  · rintro (rfl|⟨k,h,c⟩)
-    · exact ⟨.once,one,.inl rfl⟩
-    · exact ⟨k,h,.inr c⟩
+  simp only [supports_iff,and_or_left,exists_or,exists_and_right]
+  simp [show ∃ k, TermOK D S (.lam k b a e) (.pi k b a t) u from ⟨.once,one⟩]
 end Kernel
 
 /-! Natural stock experiments. -/
@@ -98,25 +86,9 @@ def Can (a : Interface) (n : Nat) := ∃ left, (uses a.refund n).rel a.fuel left
 
 theorem calls (a : Interface) (n : Nat) :
     Can a n ↔ a.refund = 1 ∨ n ≤ a.fuel := by
-  have h (k j : Nat) : (∃ left, (uses a.refund j).rel k left) ↔
-      j = 0 ∨ (0 < k ∧ (a.refund = 1 ∨ j ≤ k)) := by
-    induction j generalizing k with
-    | zero => exact iff_of_true ⟨k,by simp [uses,Flow.rel]⟩ (.inl rfl)
-    | succ j ih =>
-      have := a.bounded
-      simp only [uses,Flow.compose]
-      constructor
-      · rintro ⟨z,m,p,q⟩
-        have := (ih m).mp ⟨z,q⟩
-        simp only [Flow.rel] at p
-        omega
-      · intro e
-        obtain ⟨z,q⟩ := (ih (k+a.refund-1)).mpr (by omega)
-        exact ⟨z,k+a.refund-1,by simp only [Flow.rel]; omega,q⟩
-  unfold Can
-  rw [h]
+  rw [Can,Flow.feasible,uses_eq ⟨1,a.refund,by decide,a.bounded⟩]
   have := a.ready
-  omega
+  by_cases h : a.refund = 1 <;> simp [h] <;> omega
 
 def Safe (a : Interface) (w : List Nat) :=
   Generated a.dup a.discard 1 w.length ∧ Can a w.sum

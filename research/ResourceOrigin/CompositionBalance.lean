@@ -11,24 +11,6 @@ namespace Yuta.ResourceBalance
 open Research.Ownership Research.Ownership.Observation
 
 namespace Flow
-def parallel (u v : Flow) : Flow := ⟨u.need + v.need, u.give + v.give⟩
-def empty : Flow := ⟨0,0⟩
-
-theorem parallel_comm (u v : Flow) : parallel u v = parallel v u := by
-  simp [parallel,Nat.add_comm]
-theorem parallel_assoc (u v w : Flow) :
-    parallel (parallel u v) w = parallel u (parallel v w) := by
-  simp [parallel,Nat.add_assoc]
-
-/-- A parallel payment is precisely a split into two independent payments. -/
-theorem split (u v : Flow) (x y : Nat) :
-    (parallel u v).rel x y ↔ ∃ a b c d, x = a+b ∧ y = c+d ∧ u.rel a c ∧ v.rel b d := by
-  simp only [parallel,rel]
-  constructor
-  · intro h
-    exact ⟨u.need,x-u.need,u.give,y-u.give,by omega⟩
-  · rintro ⟨a,b,c,d,h⟩; omega
-
 /-- First phase u,v and second phase w,z. The two deficits must not
 have opposite strict signs for interchange without cross-funding. -/
 theorem interchange (u v w z : Flow) :
@@ -107,7 +89,7 @@ theorem full (g : Ctx) : Budget g (endpoint Grant.weight g) := by
 
 /-- Saturation separates the repeated capture from its completion. -/
 theorem twoWithRest : Reusable g u ↔ ∃ v, Budget g (plus (plus u u) v) := by
-  simp only [plusAssoc, ← Repeat.twice_eq, Repeat.saturated_bill]
+  simp only [plusAssoc, ← Usage.twice_eq, Usage.saturated_bill]
   exact ⟨fun h => ⟨_,h,full g⟩, fun ⟨_,h,_⟩ => h⟩
 
 /-- No assumption that the open subterm itself discharges the frame. -/
@@ -116,8 +98,8 @@ theorem preserving : Reusable g u ↔ ∀ v, Budget g v → Budget g (plus u v) 
   exact twoWithRest.mpr ⟨_,by rw [plusAssoc]; exact h _ (h _ (full g))⟩
 
 theorem twice (h : Budget g u) : Reusable g u ↔ Budget g (plus u u) := by
-  refine ⟨fun r => preserving.mp r _ h, fun ok => ?_⟩
-  exact twoWithRest.mpr ⟨Yuta.Metatheory.zero,by simpa using ok⟩
+  simpa [Repeat.copies,h] using
+    (Repeat.extra (g := g) (x := u) (r := Yuta.Metatheory.zero) 1).symm
 
 /-- Combining two environments cannot cancel a nonrepeatable demand. -/
 theorem combine : Reusable g (plus u v) ↔ Reusable g u ∧ Reusable g v := by
@@ -134,18 +116,13 @@ theorem temporalSpatial :
     (∀ n, Funded g u n) ↔ ∃ v, Budget g (plus (plus u u) v) :=
   unlimited.symm.trans twoWithRest
 
-/-- The first client pays the initial bill. Zero calls are excluded
-because the frame may contain linear obligations. -/
-theorem schedule (h : Budget g u) (n : Nat) :
-    Funded g u (n+1) ↔ Budget g (Repeat.copies u u n) := by
-  cases n with
-  | zero => exact iff_of_true (single h) h
-  | succ n =>
-    rw [funded_iff (by omega)]
-    refine ⟨fun r => Repeat.all_copies.mp (Repeat.saturated_bill.mpr ⟨r,h⟩) _, fun ok => ?_⟩
-    cases n with
-    | zero => exact (twice h).mpr ok
-    | succ n => exact twoWithRest.mpr ⟨Repeat.copies u u n,by rw [plusAssoc]; exact ok⟩
+/-- The surrounding program can discharge linear obligations left
+open by the first call. Only the capture demand is repeated. -/
+theorem schedule (h : Budget g (plus u v)) (n : Nat) :
+    Funded g u (n+1) ↔ Budget g (Repeat.copies u v (n+1)) := by
+  have first : Funded g u 1 :=
+    singleOfUpper fun i b e c => Nat.le_trans (Q.le_add _ ((v i).get c)) (h i b e c).2
+  rw [funded_after first,Repeat.extra,and_iff_left h,show n+1 ≤ 1 ↔ n = 0 by omega]
 
 /-- A nonzero linear obligation may be discharged by the surrounding
 term. Omitting the completion would reject a reusable open capture. -/
@@ -157,24 +134,22 @@ theorem openGap :
   intro h
   exact (by decide : ¬ Fits .linear (0+0)) (h 0 ⟨.linear,.univ 0⟩ rfl)
 
-/-- One syntactic rule for both call modes. The argument's own usage
-stays inside the first-call premise. Only the outer bill is repeated. -/
-def reserve (k : Calls) (u : Uses) : Uses :=
-  match k with
-  | .once => u
-  | .many => plus u u
-
 variable {D : Fams} {S : Scope} {b : Grant} {a e t : Expr}
 
-theorem uniform (k : Calls) :
+/-- One call is the zero-extra-call instance. For any positive number
+of additional calls, saturation gives exactly the many-call contract. -/
+theorem uniform (n : Nat) :
+    let k : Calls := if n = 0 then .once else .many
     TermOK D S (.lam k b a e) (.pi k b a t) u ↔
-    TermOK D S (.lam .once b a e) (.pi .once b a t) u ∧ Budget S.frame (reserve k u) := by
-  cases k with
-  | once => exact ⟨fun h => ⟨h,h.2.2⟩,And.left⟩
-  | many =>
-    rw [promote,funded_iff (by decide)]
-    exact ⟨fun h => ⟨h.1,(twice h.1.2.2).mp h.2⟩,fun h => ⟨h.1,(twice h.1.2.2).mpr h.2⟩⟩
-
+    TermOK D S (.lam .once b a e) (.pi .once b a t) u ∧ Budget S.frame (Repeat.copies u Yuta.Metatheory.zero (n+1)) := by
+  have bill (one : TermOK D S (.lam .once b a e) (.pi .once b a t) u) :
+      Budget S.frame (plus u Yuta.Metatheory.zero) := by simpa using one.2.2
+  cases n with
+  | zero => exact ⟨fun h => ⟨h,bill h⟩,And.left⟩
+  | succ n =>
+    simp only [Nat.succ_ne_zero,ite_false,promote,funded_iff (n := 2) (by decide)]
+    exact and_congr_right fun one => by
+      rw [← schedule (bill one),funded_iff (by omega)]
 
 /-- Greatest available annotation, conditional on a successful first call.
 The existing sparse decision procedure needs no doubled bill at runtime. -/
@@ -192,14 +167,11 @@ exactly the equivalence classes observed by every invocation count. -/
 theorem complete {g' : Ctx} {s t : Sparse} (hs : Budget g s.den) (ht : Budget g' t.den) :
     strongest g s = strongest g' t ↔ ∀ n, (Funded g s.den n ↔ Funded g' t.den n) := by
   have eq (j k : Calls) : j = k ↔ (j = .many ↔ k = .many) := by
-    cases j <;> cases k <;> decide
+    rcases j.eq_once_or_many with rfl | rfl <;> rcases k.eq_once_or_many with rfl | rfl <;> decide
   rw [eq,strongest_many,strongest_many]
   constructor
   · intro h n
-    match n with
-    | 0 => simp [Funded,amount]
-    | 1 => exact iff_of_true (single hs) (single ht)
-    | n+2 => rwa [funded_iff (by omega),funded_iff (by omega)]
+    rw [funded_after (single hs),funded_after (single ht),h]
   · intro h
     simpa only [funded_iff (n := 2) (by decide)] using h 2
 
@@ -211,10 +183,9 @@ theorem inferCalls {s : Sparse}
     (one : TermOK D S (.lam .once b a e) (.pi .once b a t) s.den) (k : Calls) :
     TermOK D S (.lam k b a e) (.pi k b a t) s.den ↔
     k = .once ∨ k = strongest S.frame s := by
-  cases k with
-  | once => exact iff_of_true one (Or.inl rfl)
-  | many =>
-    rw [promote,funded_iff (by decide),and_iff_right one]
+  rcases k.eq_once_or_many with rfl | rfl
+  · exact iff_of_true one (Or.inl rfl)
+  · rw [promote,funded_iff (by decide),and_iff_right one]
     simp [← strongest_many,eq_comm]
 
 theorem attained (k : Calls) :
@@ -226,13 +197,13 @@ theorem attained (k : Calls) :
     cases i with
     | zero => simp at e; subst b; exact h
     | succ i => simp at e
-  cases k with
-  | once => exact ⟨_,pay .linear (by decide),by decide⟩
-  | many => exact ⟨_,pay .reuse (by decide),by decide⟩
+  rcases k.eq_once_or_many with rfl | rfl
+  · exact ⟨_,pay .linear (by decide),by decide⟩
+  · exact ⟨_,pay .reuse (by decide),by decide⟩
 
 theorem client (d : Sig) (g : Ctx) (k : Calls) :
     Asks d g ⟨.reuse,.pi k b a t⟩ ↔ k = .many := by
-  simp only [Asks,piCopy]
+  simp only [Asks,Copyable.pi_iff]
   exact ⟨fun h => h (by decide),fun h _ => h⟩
 
 /-- The same capture and body admit two distinct public contracts. -/
@@ -242,10 +213,10 @@ theorem ambiguity :
            (.pi .many .index (.univ 1) (.univ 1)) := by
   constructor
   · intro k
-    cases k with
-    | once => exact Examples.oneCall .reuse (by decide)
-    | many => exact (Examples.classification .reuse (by decide)).mpr rfl
-  · exact fun h => Calls.noConfusion (Join.pi h).1
+    rcases k.eq_once_or_many with rfl | rfl
+    · exact Examples.oneCall .reuse (by decide)
+    · exact (Examples.classification .reuse (by decide)).mpr rfl
+  · exact fun h => (by decide : (Calls.once : Calls) ≠ .many) (Join.pi h).1
 
 #print axioms full
 #print axioms preserving

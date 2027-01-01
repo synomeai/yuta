@@ -1,3 +1,4 @@
+import Yuta.Kernel.Lookup
 import Yuta.Surface.World
 
 /-! Residual requirements in source order. Finding a proposed answer and
@@ -78,17 +79,6 @@ end Surface.Requirements
 namespace Surface.Requirements
 variable {A : Type}
 
-/-- A proposal can be selected first exactly when it occurs in the evidence. -/
-theorem selectable (facts : List (String × A)) (x : String) (a : A) :
-    (∃ ys, facts.Perm ys ∧ ys.lookup x = some a) ↔ (x,a) ∈ facts := by
-  constructor
-  · rintro ⟨ys,p,e⟩
-    obtain ⟨l,r,h,_⟩ := List.lookup_eq_some_iff.mp e
-    exact p.mem_iff.mpr (List.mem_iff_append.mpr ⟨l,r,h⟩)
-  · intro h
-    obtain ⟨l,r,rfl⟩ := List.mem_iff_append.mp h
-    exact ⟨(x,a)::(l ++ r),(List.perm_cons_append_cons _ (.refl _)).symm,List.lookup_cons_self⟩
-
 /-- Necessary and sufficient, allowing missing parameters and repeated
 observations of the same answer. The facts must be fixed before selection. -/
 theorem order_independent (facts : List (String × A)) (x : String) :
@@ -96,8 +86,8 @@ theorem order_independent (facts : List (String × A)) (x : String) :
     ∀ a b, (x,a) ∈ facts → (x,b) ∈ facts → a = b := by
   constructor
   · intro h a b ha hb
-    obtain ⟨ys,p,e⟩ := (selectable ..).mpr ha
-    obtain ⟨zs,q,f⟩ := (selectable ..).mpr hb
+    obtain ⟨ys,p,e⟩ := List.exists_perm_lookup_iff.mpr ha
+    obtain ⟨zs,q,f⟩ := List.exists_perm_lookup_iff.mpr hb
     exact Option.some.inj (e.symm.trans ((h ys p).trans ((h zs q).symm.trans f)))
   · intro uniq ys p
     cases e : ys.lookup x with
@@ -106,9 +96,9 @@ theorem order_independent (facts : List (String × A)) (x : String) :
       exact List.lookup_eq_none_iff.mpr fun z hz =>
         List.lookup_eq_none_iff.mp e z (p.mem_iff.mp hz)
     | some a =>
-      have ha := (selectable facts x a).mp ⟨ys,p,e⟩
+      have ha := p.mem_iff.mpr (List.mem_of_lookup e)
       cases f : facts.lookup x with
       | none => simpa using List.lookup_eq_none_iff.mp f (x,a) ha
-      | some b => exact congrArg some (uniq a b ha ((selectable facts x b).mp ⟨_,.refl _,f⟩))
+      | some b => exact congrArg some (uniq a b ha (List.mem_of_lookup f))
 
 end Surface.Requirements

@@ -413,7 +413,7 @@ theorem closedPreservation (ready : Yuta.Typing.Ready D.sig) (q : Issued D {} t)
     · simp [slots]
     · simp [Cells.graph]
   obtain ⟨w,v,p,_,ty,hv,_,n,ev⟩ := preservation ready q fr (fun _ e => e)
-    (ManyFor.nil.onUses _) fit (by simp [Backed,BackedSize,empty])
+    (ManyFor.onUses .nil _) fit (by simp [Backed,BackedSize,empty])
   simp only [idRun,id_eq] at p ty hv ev
   exact ⟨w,v,p,ty,hv,n,fun k ge => ⟨(ev k ge).1,(ev k ge).2.1,(ev k ge).2.2.2⟩⟩
 

@@ -1,5 +1,6 @@
 import research.NormalizationReplay
 import research.B64D.Representation
+import research.PolicyRefinement
 namespace Yuta.Term
 open Expr
 
@@ -83,13 +84,31 @@ inductive Path {S I : Type} (step : S → I → S → Prop) : S → List I → S
   | done (s) : Path step s [] s
   | next {s i t xs u} : step s i t → Path step t xs u → Path step s (i::xs) u
 
+/-- A path has no observable reply. Its endpoint is exactly what a
+terminal predicate on the corresponding history can inspect. -/
+theorem Path.history {S I : Type} {p : S → I → S → Prop} {s : S} {xs : List I} {post : S → Prop} :
+    PolicyRefinement.Hist (fun a i (_ : Unit) => p a i) s (xs.map (·, ())) post ↔
+      ∃ t, Path p s xs t ∧ post t := by
+  induction xs generalizing s with
+  | nil =>
+    exact ⟨fun h => ⟨_,.done _,h⟩,fun ⟨_,.done _,h⟩ => h⟩
+  | cons x xs ih =>
+    constructor
+    · rintro ⟨m,step,rest⟩
+      obtain ⟨t,path,h⟩ := (ih (s := m)).mp rest
+      exact ⟨t,.next step path,h⟩
+    · rintro ⟨t,run,h⟩
+      cases run with | next step path =>
+        exact ⟨_,step,ih.mpr ⟨t,path,h⟩⟩
+
 theorem forward {S M I : Type} {p : S → I → S → Prop} {q : M → I → M → Prop}
     (R : S → M → Prop) (keep : ∀ s m, R s m → ∀ i t, p s i t → ∃ u, q m i u ∧ R t u)
     {s t m xs} (h : R s m) (run : Path p s xs t) : ∃ u, Path q m xs u ∧ R t u := by
-  induction run generalizing m with
-  | done => exact ⟨_,.done _,h⟩
-  | next step _ ih =>
-    obtain ⟨u,a,b⟩ := keep _ _ h _ _ step
-    obtain ⟨v,c,e⟩ := ih b
-    exact ⟨v,.next a c,e⟩
+  have sim : PolicyRefinement.Sim (fun a i (_ : Unit) => p a i)
+      (fun b i (_ : Unit) => q b i) Eq Eq R := by
+    rintro a b r i _ rfl o u e
+    obtain ⟨v,d,k⟩ := keep a b r i u e
+    exact ⟨o,v,d,rfl,k⟩
+  exact Path.history.mp (sim.matching h
+    ((Path.history (post := (t = ·))).mpr ⟨t,run,rfl⟩) (fun r e => e.symm ▸ r))
 end Yuta.Term

@@ -45,7 +45,7 @@ private theorem armChoice {d σ l}
         (Tracks h ps (exitRoot (Root.exits (.elim key rs motive bs subject)) j)) h Rep
         (dispatchAt (n+1) g rs cs v) work := by
   have idle : Sim (fun _ => True) (Tracks h ps .unknown) h Rep (pure .absent) (pure none) :=
-    Sim.ret RepFor.absent (fun _ _ _ => trivial)
+    HeapModel.Rel.ret RepFor.absent (fun _ _ _ => trivial)
   have read {i : Nat} {b : Box} (e : h[i]? = some b) :
       (load (some i)).run h = .ok (some b,h) := by simp [StateT.run,load,e]
   rw [dispatchAt,dispatchWith.eq_def]
@@ -100,9 +100,11 @@ theorem branchOrigin {d σ l}
     have ok : Available (fun _ => True) h := ⟨fun _ _ => trivial,fun _ _ _ _ _ => trivial⟩
     obtain ⟨p,s,step,grow,rep,_,world⟩ := (joint (n+1)).1 env
       (fun _ _ _ _ => trivial) _ w subj ok
+    change (eval (n+1) ps x).run h = .ok (p,s) at step
     obtain ⟨box,j,work,read,choose,selected,sim⟩ :=
       armChoice (key := key) (motive := motive) (subject := subject) (env.keep grow) rep len arms rs n
     obtain ⟨q,z,done,_,val,track,_⟩ := sim v result world
+    change work.run s = .ok (q,z) at done
     have plain : (eval (n+2) ps (.elim rs cs x)).run h = .ok (q,z) := by
       rw [eval.eq_def]
       change ((eval (n+1) ps x) >>= dispatch (n+1) ps rs cs).run h = _

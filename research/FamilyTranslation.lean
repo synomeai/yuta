@@ -65,10 +65,8 @@ private theorem cleanMember {fs} (reg : Registered fs) {k b f}
 
 theorem cleanOfRegistered {d : Env} (reg : Registered d.families) {k f}
     (h : family d k = .ok f) (ds : Table) : cleanFamily ds k f := by
-  obtain ⟨b,pair⟩ := Yuta.Typing.Ordered.family_iff.mp h
-  obtain ⟨xs,ys,eq,_⟩ := List.lookup_eq_some_iff.mp pair
-  apply cleanMember reg (b := b)
-  rw [eq]; exact List.mem_append_right _ (List.mem_cons_self ..)
+  obtain ⟨_,mem⟩ := familyMem h
+  exact cleanMember reg mem ds
 
 theorem familyClean {d : Env} (ok : d.audit true = .ok ()) {key f}
     (found : family d key = .ok f) (ds : Table) : cleanFamily ds key f :=

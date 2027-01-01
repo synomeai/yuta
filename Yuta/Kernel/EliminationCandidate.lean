@@ -123,20 +123,6 @@ theorem unveil {k n} : ∀ {seen Ps ps t A P}, Ps.length = n → ps.length = n �
           obtain ⟨b,Q',mb,hb,w⟩ := ih (by simpa using a) (by simpa using b) i m' hu
           exact ⟨b,Q',mb,hb,.under (SN.child s .lamL) w⟩
 
-theorem Args.apply {k seen bs xs} (h : Args (Means T H) seen bs xs) (a : Expr) {f P}
-    (t : Means T H (Yuta.Term.subst seen (tele k bs a)) P) (m : P f) :
-    ∃ Q, Means T H (Yuta.Term.subst (xs.reverse ++ seen) a) Q ∧ Q (apps f xs) := by
-  induction h generalizing f P with
-  | nil => exact ⟨P,t,m⟩
-  | @cons seen b Q x bs xs p q _ ih =>
-    rw [← runPlug,show tele k (b::bs) a = .pi k b.mode b.ty (tele k bs a) from rfl,runPi,runPlug] at t
-    obtain ⟨P',R,a',t',r,rfl⟩ := t.ofPi
-    cases Interp.unique good a' p
-    obtain ⟨Q',rq⟩ := t' _ q
-    have next := r _ _ rq
-    rw [openOne] at next
-    simpa [apps] using ih next (m _ q _ rq)
-
 omit good in
 theorem Args.split {I : ReadingOf Expr} {seen : List Expr} {bs cs : Ctx} {xs : List Expr} (h : Args I seen (bs ++ cs) xs) :
     Args I seen bs (xs.take bs.length) ∧ Args I ((xs.take bs.length).reverse ++ seen) cs (xs.drop bs.length) := by
@@ -168,7 +154,7 @@ theorem motiveAt {m m₀ P l} (w : Wrapped f.params m m₀) (le : f.params ≤ f
   have a : Args (Means T H) qs.reverse ((f.shape.indices.drop f.params).map Binder.index) (ix.drop f.params) :=
     Args.move (meansTame good) (hi.2.map sub) near.reverse
   rw [motiveTele] at tm
-  obtain ⟨Q,q,n⟩ := Args.apply good a _ tm hm
+  obtain ⟨Q,q,n⟩ := Yuta.Metatheory.Args.apply (fun x y => Interp.unique good x y) a _ tm hm
   have width : (qs ++ ix.drop f.params).length = f.shape.indices.length := by
     have := a.length
     simp at this ⊢
@@ -290,7 +276,7 @@ theorem eliminate {p m bs}
     (w.skip (tb.candidate good) hb').apply lt fun y my => by
       have sy := h.1.reds r
       exact SN.child sy (.intro (List.mem_of_mem_take my))
-  obtain ⟨Q',q',n⟩ := Args.apply good a (k := .once) (s.goal key j row m) (P := B) (by
+  obtain ⟨Q',q',n⟩ := Yuta.Metatheory.Args.apply (fun x y => Interp.unique good x y) a (k := .once) (s.goal key j row m) (P := B) (by
     rw [runEmpty]
     simpa [expectedTele] using tb) hb''
   have whole := inputsSkip key p m b bs ly b1

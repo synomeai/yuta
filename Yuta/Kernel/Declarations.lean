@@ -1,3 +1,4 @@
+import Yuta.Kernel.Typing
 import Yuta.Kernel.Given
 import Yuta.Kernel.Environment
 
@@ -17,27 +18,9 @@ def family (d : Sig) (k : String) : E Decl := match d.find k with
   | some f => .ok f
   | none => .error s!"unknown family {k}"
 
-def claimed (d : Sig) : Nat → Expr → Bool
-  | n,.app f _ => claimed d (n+1) f
-  | n,.global k => match d.hole? k with | some c => c.share == some n | none => false
-  | _,_ => false
-
-/-- May values of this type be copied? `free i` says so for a type variable. -/
-def shares (d : Sig) (fuel : Nat) (free : Nat → Bool) : Expr → Bool := match fuel with
-  | 0 => fun _ => false
-  | n+1 => fun
-    | .univ _ | .pi .many .. => true
-    | .var i => free i
-    | .fam k xs => match (d.find k).bind Decl.share with
-      | some ps => ps.all fun i => (xs[i]?.map (shares d n free)).getD false
-      | none => false
-    | .sigma b c a e => (b == .index || shares d n free a) &&
-        (c == .index || shares d n (fun i => i != 0 && free (i-1)) e)
-    | t => claimed d 0 t
-
 def validate (d : Sig) (b : Binder) : E Unit := do
   if b.mode.logical == .many then
-    unless shares d limit (fun _ => false) (← compute b.ty) do throw "sharing requires evidence"
+    unless Yuta.Admission.copies d (fun _ => false) (← compute b.ty) (.bounded limit) do throw "sharing requires evidence"
 
 def infer (d : Sig) : Nat → Bool → Ctx → Expr → E Info
   | 0,_,_,_ => throw checkingExhausted
@@ -144,7 +127,7 @@ def fields (d : Sig) (f : Decl) (mu : Mutation) (result : List Expr) : Nat → C
     if f.share.isSome && b.mode != .index && mu != .stored then
       -- Under `i` binders, parameter `j` is variable `i-1-j`.
       let free := fun v => v < i && i-1-v < f.params && (f.share.getD []).contains (i-1-v)
-      unless shares d' limit free (← compute b.ty) do throw "opaque resource in data"
+      unless Yuta.Admission.copies d' free (← compute b.ty) (.bounded limit) do throw "opaque resource in data"
     fields d f mu result (i+1) (b::g) fs
 
 def context (n : Nat) (f : Family) : Ctx := ((f.indices.take n).map Binder.index).reverse

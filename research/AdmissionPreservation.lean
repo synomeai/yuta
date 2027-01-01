@@ -282,15 +282,13 @@ theorem _root_.Yuta.Metatheory.Evident.price (v : Grounds d) (x : Evident (Share
               Usage.add m (Usage.add n (Usage.self _))⟩
   | split _ _ _ i k l =>
     intro g a w j
-    obtain ⟨T,b,c,A,B,jx,e,⟨_,jm⟩,jt,_⟩ := j.shape
+    obtain ⟨b,c,A,B,jx⟩ := Yuta.Typing.splitPair (R := Listed) (d := asSig d) ⟨_,j⟩
     obtain ⟨_,h,z,ty⟩ := v.toBasis.head v.schema w jx
-    obtain ⟨A',B',rfl⟩ := Yuta.Typing.stableSigma (e.symm.trans z) h.2.2
-    obtain ⟨_,_,ea,eb⟩ := (e.symm.trans z).sigma
-    obtain ⟨_,_,ja,jb,_⟩ := ty.choose_spec.shape
-    obtain ⟨_,jp⟩ := ty
+    obtain ⟨A',B',rfl⟩ := Yuta.Typing.stableSigma z h.2.2
+    obtain ⟨⟨_,jm⟩,jt⟩ := splitNeeds v.toBasis h.2.1 ⟨_,j⟩
     have x := i w jx
-    obtain ⟨_,m⟩ := (k (.cons w jp) (changeDomain sig z jm)).1
-    have t := l (.cons (.cons w ja) jb) (changeTwo sig ea eb jt)
+    obtain ⟨_,m⟩ := (k (.cons w ty.choose_spec) jm).1
+    have t := l (pairScope w ty) jt
     constructor
     · obtain ⟨_,p⟩ := x.1
       obtain ⟨_,q⟩ := t.1
@@ -299,9 +297,9 @@ theorem _root_.Yuta.Metatheory.Evident.price (v : Grounds d) (x : Evident (Share
       cases use with
       | split other view val body c1 c0 =>
         obtain ⟨rfl,rfl,fa,fb⟩ := (view.symm.trans
-          ((uniqueByNames names other jx).trans z)).sigma
+          (uniqueByNames names other h.2.1)).sigma
         obtain ⟨_,p,r⟩ := x.2 val
-        obtain ⟨_,q,s⟩ := t.2 (Usage.changeTwo sig fa fb body)
+        obtain ⟨_,q,s⟩ := t.2 (Usage.retypeUse sig (.cons (.cons .refl fa) fb) rfl body)
         exact ⟨_,by
           rw [Allow]
           exact ⟨_,h,_,p,_,m,_,q,fun _ => ⟨Usage.fits s 1 c1,Usage.fits s 0 c0⟩,rfl⟩,

@@ -1,3 +1,4 @@
+import Yuta.Kernel.Lookup
 import Yuta.Surface.Reader
 import Yuta.Surface.Values
 
@@ -217,17 +218,13 @@ theorem expandSame {defs} (h : Defines θ defs) (e : Expr) : Agree θ e (expand 
 
 theorem computeSame (cl : θ.Steady) {t u} (h : compute t = .ok u) : Agree θ t u := .of (SigMap.join cl (Compute.star h))
 
-theorem lookupEdge {x y : Expr} {fs : Equations} (h : fs.lookup x = some y) : (x,y) ∈ fs := by
-  obtain ⟨_,_,rfl,_⟩ := List.lookup_eq_some_iff.mp h
-  simp
-
 /-- Selecting an equation only needs reflexivity for missing keys. -/
 theorem targetRel {rel : Expr → Expr → Prop} (refl : ∀ t, rel t t)
     {fs : Equations} (h : ∀ p ∈ fs, rel p.1 p.2) (t) : rel t (target fs t) := by
   unfold target
   cases p : fs.lookup t with
   | none => exact refl _
-  | some u => exact h _ (lookupEdge p)
+  | some u => exact h _ (List.mem_of_lookup p)
 
 theorem layerSame {f : Expr → Expr} (h : ∀ t, Agree θ t (f t)) (t) : Agree θ t (layer f t) := by
   have many : ∀ ts, Paired (Agree θ) ts (ts.map f) := by

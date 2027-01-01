@@ -180,11 +180,79 @@ theorem replaceFirst (x) : replaceTop x (delta 0) = x := by
   funext i; change 1 * x i + 0 = _
   rw [Rig.om,Rig.ac,Rig.za]
 
-theorem weight {m : Grant} {x} (a : Fits m x) (u) : Within (times x u) (times m.weight u) := by
+theorem Admits.timesWithin {w x : D} (a : Admits w x) (u) :
+    Within (times x u) (times w u) := by
   intro i c
-  change Small (x.get c * (u i).get c) (m.weight.get c * (u i).get c)
-  rw [Rig.mc,Rig.mc (m.weight.get c)]
-  exact scaled _ (fits_iff.mp a c)
+  change Small (x.get c * (u i).get c) (w.get c * (u i).get c)
+  rw [Rig.mc,Rig.mc (w.get c)]
+  exact scaled _ (a c)
+
+theorem weight {m : Grant} {x} (a : Fits m x) (u) : Within (times x u) (times m.weight u) :=
+  Admits.timesWithin (fits_iff.mp a) u
+
+/-- Paying the declared multiplier is equivalent to paying every
+admitted multiplier, with the same surrounding demand. -/
+theorem _root_.Yuta.Typing.Budget.scalars {g : Ctx} {w : D} {u r : Uses} :
+    Budget g (plus (times w u) r) ↔
+      ∀ x, Admits w x → Budget g (plus (times x u) r) :=
+  ⟨fun ok _ a => ok.within (add (a.timesWithin u) (self r)),
+   fun all => all w fun _ => ⟨Nat.le_refl _,fun _ => rfl⟩⟩
+
+-- Two copies saturate each nonzero channel. The rest must meet its own
+-- obligations even when the repeated demand is used zero times.
+theorem doubleFits (m : Grant) (x r : D) :
+    Fits m (x+(x+r)) ↔ m.weight + x = m.weight ∧ Fits m r := by
+  have channel (a y w : Q) :
+      Usage.Small (a+(a+y)) w ↔ (a ≠ 0 → w = .many) ∧ Usage.Small y w := by
+    cases a <;> cases y <;> cases w <;> decide
+  simp only [Usage.fits_iff,Usage.absorb_channels,← forall_and]
+  exact forall_congr' fun c => channel (x.get c) (r.get c) (m.weight.get c)
+
+theorem reuse_weight : Grant.reuse.weight = 1 + 1 :=
+  YutaUsage.Grade.ext fun c => by match c with | 0 | 1 => rfl
+
+theorem twice_eq (x r : Uses) :
+    plus (times Grant.reuse.weight x) r = plus x (plus x r) := by
+  rw [reuse_weight]
+  funext i
+  change (1 + 1 : D) * x i + r i = x i + (x i + r i)
+  rw [Rig.mc,Rig.dist,Rig.mc (x i) 1,Rig.om,Rig.aa]
+
+theorem saturated_bill {g : Ctx} {x r : Uses} :
+    Budget g (plus (times Grant.reuse.weight x) r) ↔ Reusable g x ∧ Budget g r := by
+  rw [twice_eq]
+  simp only [Budget,Reusable,Absorbs,id_eq,← forall_and]
+  exact forall_congr' fun i => forall_congr' fun b => forall_congr' fun _ => doubleFits b.mode (x i) (r i)
+
+/-- The call grade scales only the captures. Checking the original
+bill and, when necessary, absorption is an exact short cut. -/
+theorem call_budget {g : Ctx} {x r : Uses} (k : YutaUsage.Calls) :
+    Budget g (plus (times (⟨fun _ => k.val,fun _ _ _ => Nat.le_refl _⟩ : D) x) r) ↔
+      (k = .many → Reusable g x) ∧ Budget g (plus x r) := by
+  have unit : times 1 x = x := funext fun _ => Rig.om _
+  rcases k.eq_once_or_many with rfl | rfl
+  · change Budget g (plus (times 1 x) r) ↔ _
+    rw [unit]
+    exact ⟨fun paid => ⟨fun e => (by cases e),paid⟩,And.right⟩
+  · change Budget g (plus (times (1 + 1) x) r) ↔ _
+    rw [← reuse_weight]
+    constructor
+    · intro paid
+      refine ⟨fun _ => (saturated_bill.mp paid).1,?_⟩
+      rw [← unit]
+      exact Budget.scalars.mp paid 1 fun c => (small_iff ..).mpr (.inr (by rw [reuse_weight]; rfl))
+    · rintro ⟨repeatable,paid⟩
+      rw [twice_eq]
+      exact fun i b e => fits_iff.mpr (absorb_budget.mp (repeatable rfl i b e) _ (fits_iff.mp (paid i b e)))
+
+/-- The checker validates one lambda exactly when each admitted
+multiplier can be paid in the surrounding context. -/
+theorem lambda_budget {g : Ctx} {k : YutaUsage.Calls} {b : Grant} {u r : Uses} :
+    (Yuta.Admission.Demand.closure true (Reusable g) k b u ∧ Budget g (plus (tail u) r)) ↔
+      Fits b (u 0) ∧ ∀ a : D, (∀ c, Small (a.get c) k.val) →
+        Budget g (plus (times a (tail u)) r) := by
+  simp only [Yuta.Admission.Demand.closure,forall_const,and_assoc]
+  exact and_congr_right fun _ => (call_budget k).symm.trans Budget.scalars
 
 /-- The bills of the arms after a step: the same slots, each using less. -/
 inductive Lighter : Bills → Bills → Prop where

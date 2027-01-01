@@ -118,6 +118,29 @@ def payload (edges : α → List Ptr) (z : Nat) (b : α) : Regions.Node :=
 def graph (edges : α → List Ptr) (h : Array α) : Regions.Heap := fun p =>
   if p.depth = 0 then h[p.slot]?.map (payload edges p.slot) else none
 
+/-- Reading the graph recovers the box at the same array slot. -/
+theorem read {edges : α → List Ptr} {h : Array α} {p n}
+    (eq : graph edges h p = some n) :
+    ∃ b, h[p.slot]? = some b ∧ payload edges p.slot b = n := by
+  unfold graph at eq
+  split at eq <;> first | contradiction | exact Option.map_eq_some_iff.mp eq
+
+theorem present {edges : α → List Ptr} {h : Array α} {j : Nat} :
+    Regions.Present (graph edges h) (ref j) ↔ j < h.size := by
+  rw [Regions.Present,← Option.isSome_iff_exists]
+  simp [graph]
+
+/-- Graph edges are precisely the nonempty outgoing pointers. -/
+theorem child {edges : α → List Ptr} {j b q} :
+    q ∈ (payload edges j b).edges ↔ ∃ k, some k ∈ edges b ∧ ref k = q := by
+  constructor
+  · intro mem
+    obtain ⟨(_|k),hit,eq⟩ := List.mem_filterMap.mp mem
+    · contradiction
+    · exact ⟨k,hit,Option.some.inj eq⟩
+  · rintro ⟨k,hit,rfl⟩
+    exact List.mem_filterMap.mpr ⟨_,hit,rfl⟩
+
 abbrev Layout (edges : α → List Ptr) (P : Scope) (ps : List Ptr) (u : Uses)
     (h : Array α) (m : Mem) (a f : Rights) :=
   Fits P (slots ps) Ref.slot u (graph edges h) m a f
@@ -142,9 +165,8 @@ theorem outside (fit : Layout edges P ps u h m a f) (l : P.names[i]? = some lin)
   · intro j b load ne
     refine ⟨(same j (fun eq => ne (congrArg some eq))).trans load,?_⟩
     rintro _ mem rfl
-    have atJ : graph edges h (ref j) = some ⟨j,(edges b).filterMap (Option.map ref)⟩ :=
-      by simp [graph,load,payload]
-    exact fit.fields _ _ atJ (ref z) (List.mem_filterMap.mpr ⟨_,mem,rfl⟩)
+    have atJ : graph edges h (ref j) = some (payload edges j b) := by simp [graph,load]
+    exact fit.fields _ _ atJ (ref z) (Cells.child.mpr ⟨_,mem,rfl⟩)
       ⟨i,ref z,l,d,e,rfl⟩
   · intro j r ne hit
     exact ne (fit.privateRoot _ _ l d e j (ref z) r (by simp [slots,hit]) rfl)
@@ -275,16 +297,13 @@ theorem RepOn.reusable {body : Code} (r : RepOn h g ps u)
       ∀ q ∈ (payload dest box).edges, a q.slot = none := by
   refine ⟨.fn trivial ((RepOn.split.mp (part ▸ r)).2.project _),?_⟩
   intro q edge
-  obtain ⟨p,mem,eq⟩ := List.mem_filterMap.mp edge
-  cases p with
-  | none => contradiction
-  | some z =>
-    obtain ⟨i,d,hit⟩ := projectedRoot (n := S.names.length) (u := w) (ps := ps) mem
-    have fromSlot : slots ps i = some q := by unfold slots; rw [hit]; exact eq
-    apply (fit.external (part.symm ▸ d.right (u := v)) fromSlot ?_).1
-    intro l
-    exact d (LinearMemory.noCapture cap (b := ⟨lin,.univ 0⟩)
-      (by simp [Scope.frame,perm i l,lin]) rfl)
+  obtain ⟨z,mem,rfl⟩ := Cells.child.mp edge
+  obtain ⟨i,d,hit⟩ := projectedRoot (n := S.names.length) (u := w) (ps := ps) mem
+  have fromSlot : slots ps i = some (ref z) := by simp [slots,hit]
+  apply (fit.external (part.symm ▸ d.right (u := v)) fromSlot ?_).1
+  intro l
+  exact d (LinearMemory.noCapture cap (b := ⟨lin,.univ 0⟩)
+    (by simp [Scope.frame,perm i l,lin]) rfl)
 
 
 theorem projectFrame {B : Type} {R : Execution B} {g : List (WithBody B)}
@@ -345,23 +364,13 @@ theorem Cells.closed {α : Type} {edges : α → List Ptr} {h : Array α}
   | none => exact Nat.zero_le _
   | some k =>
     have atJ : Cells.graph edges h (ref j) = some (Cells.payload edges j b) := by simp [Cells.graph,load]
-    obtain ⟨_,node,e⟩ := fit.ok _ _ atJ (ref k) (List.mem_filterMap.mpr ⟨_,mem,rfl⟩)
-    change h[k]?.map (Cells.payload edges k) = some node at e
-    obtain ⟨_,read,_⟩ := Option.map_eq_some_iff.mp e
-    exact (Array.getElem?_eq_some_iff.mp read).choose
+    exact Cells.present.mp (fit.ok _ _ atJ (ref k) (Cells.child.mpr ⟨_,mem,rfl⟩)).2
 
 theorem Closed.graphOK (base : Closed h) : Regions.OK (graph h) := by
   intro p n read q edge
-  unfold graph Cells.graph at read
-  split at read <;> try contradiction
-  obtain ⟨box,load,rfl⟩ := Option.map_eq_some_iff.mp read
-  obtain ⟨ptr,child,eq⟩ := List.mem_filterMap.mp edge
-  cases ptr with
-  | none => contradiction
-  | some j =>
-    cases eq
-    have lt : j < h.size := base load _ child
-    exact ⟨Nat.zero_le _,payload j h[j],by simp [graph,Cells.graph,Array.getElem?_eq_getElem lt]⟩
+  obtain ⟨box,load,rfl⟩ := Cells.read read
+  obtain ⟨j,child,rfl⟩ := Cells.child.mp edge
+  exact ⟨Nat.zero_le _,Cells.present.mpr (base load _ child)⟩
 
 theorem Shell.closed {x b} (new : Shell h x b) (base : Closed h) (z : Nat) :
     Closed (replace h z b) := by
@@ -382,7 +391,7 @@ theorem distinct (fit : Layout edges P ps u h m a f) (l : P.names[i]? = some lin
     (shared : ∀ q ∈ (payload edges z b).edges, a q.slot = none) :
     ∀ p ∈ (edges b), p ≠ some z := by
   rintro _ child rfl
-  have eq := shared (ref z) (List.mem_filterMap.mpr ⟨_,child,rfl⟩)
+  have eq := shared (ref z) (Cells.child.mpr ⟨_,child,rfl⟩)
   obtain ⟨_,owned⟩ := (fit.assigned z).mpr
     ⟨i,ref z,l,read,by simp [slots,atSlot],rfl⟩
   cases eq.symm.trans owned
@@ -491,11 +500,7 @@ theorem nextLayoutOf {t₀ : Expr} {b : α} {d : YutaUsage.D}
     rw [part]
     exact used.left (by simp [used,delta])
   have inSlot : slots ps i = some (ref z) := by simp [slots,atSlot]
-  obtain ⟨q,read⟩ := fit.live i _ paid inSlot
-  have lt : z < h.size := by
-    change (h[z]?).map (payload edges z) = some q at read
-    obtain ⟨_,e,_⟩ := Option.map_eq_some_iff.mp read
-    exact (Array.getElem?_eq_some_iff.mp e).choose
+  have lt : z < h.size := present.mp (fit.live i _ paid inSlot)
   have env : slots (some z :: ps) = IssuedMemory.push (some (ref z)) (slots ps) := by
     funext j; cases j <;> rfl
   unfold Layout
@@ -504,13 +509,8 @@ theorem nextLayoutOf {t₀ : Expr} {b : α} {d : YutaUsage.D}
     pick inSlot part last names useHead ?_).2
   intro q mem
   have noTicket := shared q mem
-  obtain ⟨p,d,eq⟩ := List.mem_filterMap.mp mem
-  cases p with
-  | none => contradiction
-  | some j =>
-    cases eq
-    have pre : j < h.size := new _ d
-    exact ⟨Nat.le_refl _,⟨payload edges j h[j],by simp [graph,Array.getElem?_eq_getElem pre]⟩,noTicket⟩
+  obtain ⟨j,d,rfl⟩ := child.mp mem
+  exact ⟨Nat.le_refl _,present.mpr (new _ d),noTicket⟩
 end Cells
 
 #print axioms RepOn.substitute

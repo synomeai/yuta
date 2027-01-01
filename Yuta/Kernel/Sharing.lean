@@ -161,7 +161,7 @@ private theorem veq_iff (a b : Val) : veq a b = true ↔ a = b := by
   induction a using Val.rec
     (motive_2 := fun xs => ∀ ys, vsEq xs ys = true ↔ xs = ys) generalizing b with
   | nil | cons => rename_i ys; cases ys <;> simp_all [vsEq]
-  | _ => cases b <;> simp [veq, *, and_assoc]
+  | _ => cases b <;> simp [veq, *, and_assoc,Subtype.ext_iff]
 
 end Yuta.Term.Shared
 namespace Yuta.Term.Shared

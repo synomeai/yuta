@@ -49,6 +49,14 @@ theorem Small.trans {x y z : Q} (a : Small x y) (b : Small y z) : Small x z :=
 theorem small_iff (x y : Q) : Small x y ↔ x = y ∨ y = .many := by
   cases x <;> cases y <;> decide
 
+/-- The same grade inclusion governs call counts and ordinary budgets. -/
+theorem calls_iff (k : YutaUsage.Calls) (n : Nat) :
+    Small (YutaUsage.clip n) k.val ↔ n = 1 ∨ k = .many := by
+  rw [small_iff]
+  rcases k.eq_once_or_many with rfl | rfl
+  · simp [YutaUsage.Calls.once,YutaUsage.Calls.many,YutaUsage.clip_one]
+  · exact iff_of_true (.inr rfl) (.inr rfl)
+
 /-- Every finite channel is exact. Only a repeated channel permits weakening. -/
 theorem fits_iff {m : Grant} {x : D} : Fits m x ↔ ∀ c, Small (x.get c) (m.weight.get c) := by
   rcases m.cases with rfl|rfl|rfl|rfl|rfl|rfl|rfl

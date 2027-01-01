@@ -23,85 +23,6 @@ theorem iotaPreservation {q : Request} {d key p m bs x u}
   checkedIota (rowScopes (checkedEnv ok)) ok red
 
 #print axioms iotaPreservation
-
-
-theorem appendActual {ms xs v ns ys w}
-    (a : Actuals d g ms xs v) (b : Actuals d g ns ys w) :
-    Actuals d g (ms ++ ns) (xs ++ ys) (plus v w) := by
-  induction ms generalizing xs v with
-  | nil => cases a; rw [zeroPlus]; exact b
-  | cons _ _ ih =>
-    cases a with
-    | cons x tail => rw [plusAssoc]; exact .cons x (ih tail)
-
-theorem spendList {seen modes xs f u v}
-    (args : Inst d g seen modes xs) (use : Actuals d g (modes.map Binder.mode) xs v)
-    (a : Expr) (fn : TypesWith Listed (asSig d) g f (Yuta.Term.subst seen (tele .once modes a))) (paid : Spends d g f u) :
-    Spends d g (apps f xs) (plus u v) := by
-  induction modes generalizing seen xs f u v with
-  | nil => cases args; cases use; rw [plusZero]; exact paid
-  | cons b ms ih =>
-    cases args with
-    | @cons _ x _ _ _ _ _ head tail =>
-      cases use with
-      | @cons _ _ w _ _ _ _ paidX rest =>
-        obtain ⟨next,fn⟩ := stepTele head fn
-        have call := Yuta.Typing.SpendsFor.app fn (.refl _) paid (Yuta.Typing.ActualsFor.cons (x := x) (u := w) (b := b.mode) paidX .nil)
-        rw [plusZero] at call
-        rw [← plusAssoc]
-        simpa [apps] using ih tail rest next call
-
-theorem growCosts {f : Family} (el : Elimination d g key p m bs f)
-    {ps} {k : Uses} (arms : Alternatives d g key (f.rows.zipIdx.zip (p.zip bs)) ps) (bill : Bill ps k)
-    {fs bits xs s out u vs v}
-    (scope : grow key m s fs bits = .ok out)
-    (src : Actuals d g ((fs.map (Field.binding key)).map Binder.mode) xs u)
-    (pre : Actuals d g (s.ctx.reverse.map Binder.mode) vs (plus v (calls k s.recursive))) :
-    Actuals d g (out.ctx.reverse.map Binder.mode) (vs ++ inputs key p m bs xs bits)
-      (plus (plus v u) (calls k out.recursive)) := by
-  induction fs generalizing s bits xs u vs v with
-  | nil =>
-    cases src
-    cases bits with
-    | cons => simp [grow,throw] at scope
-    | nil =>
-      rw [grow] at scope
-      cases scope
-      simpa [inputs] using pre
-  | cons field fs ih =>
-    cases src with
-    | @cons _ x w _ _ rest _ px tail =>
-      cases bits with
-      | nil => simp [grow,throw] at scope
-      | cons r rs =>
-        cases r with
-        | false =>
-          rw [grow] at scope
-          have a := appendActual pre (Yuta.Typing.ActualsFor.cons (x := x) (b := (field.binding key).mode) (u := w) px .nil)
-          rw [plusZero,plusAssoc,plusComm (calls _ _),← plusAssoc] at a
-          have next := ih (vs := vs ++ [x]) (v := plus v (times (field.binding key).mode.weight w))
-            scope tail (by simpa [Branch.push,Branch.arg] using a)
-          simpa [inputs,plusAssoc] using next
-        | true =>
-          cases field with
-          | stored => rw [grow] at scope; contradiction
-          | child mode ix =>
-            rw [grow] at scope
-            let y := Expr.elim key p m bs x
-            have py : mode.consumes = true → Spends d g y (plus w k) :=
-              fun h => .elim (Yuta.Typing.Ordered.found el.found) el.routes el.arms (px h) arms bill
-            have px' : (keep mode).consumes = true → Spends d g x w :=
-              fun h => px (keepConsumes h)
-            have a := appendActual pre (Yuta.Typing.ActualsFor.cons (b := keep mode) (u := w) (x := x)
-              px' (Yuta.Typing.ActualsFor.cons (b := mode) py .nil))
-            rw [plusZero,scaleAdd,← plusAssoc (times (keep mode).weight w),
-              show plus (times (keep mode).weight w) (times mode.weight w) = times mode.weight w from
-                funext fun i => keepDemand mode (w i),
-              plusAssoc,plusLeft (calls _ _),← plusAssoc v,plusComm (calls _ _)] at a
-            have next := ih (vs := vs ++ [x,y]) (v := plus v (times mode.weight w))
-              scope tail (by simpa [Branch.push,Branch.arg,Binder.descend,Binder.index,calls] using a)
-            simpa [inputs,plusAssoc,y,Field.binding] using next
-
 theorem payBranch (sc : RowScopes d) {j : Nat} {xs f w ps k bits fn} {row : Row}
     (el : Elimination d g key p m bs f)
     (tag : f.rows[j]? = some row)
@@ -118,9 +39,11 @@ theorem payBranch (sc : RowScopes d) {j : Nat} {xs f w ps k bits fn} {row : Row}
   have typed := (argumentsGrow el (seen := []) growOK
     (sc _ _ el.found row (List.mem_of_getElem? tag)).1 args init).typed
   rw [List.append_nil,List.reverse_reverse] at typed
-  have use := growCosts el arms bill (v := zero) (vs := []) growOK src (by rw [zeroPlus]; exact .nil)
+  have use := Yuta.Typing.growCosts (k := k) (p := p) (bs := bs)
+    (fun x => .elim (Yuta.Typing.Ordered.found el.found) el.routes el.arms x arms bill)
+    (v := zero) (vs := []) growOK src (by rw [zeroPlus]; exact .nil)
   rw [List.nil_append,zeroPlus] at use
-  refine ⟨_,spendList typed use (s.goal key j row m) ?_ pay,withinCharge cap w⟩
+  refine ⟨_,Yuta.Typing.spendList (d := asSig d) (fun _ => rfl) typed use (s.goal key j row m) ?_ pay,withinCharge cap w⟩
   simpa [expectedTele] using fn
 
 theorem armCosts {d g key p m bs j xs u bits arm A} (sc : RowScopes d)

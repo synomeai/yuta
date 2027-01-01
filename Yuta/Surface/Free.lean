@@ -151,7 +151,7 @@ theorem generic (D : Declared d) (closed : d.holes = []) (A : Types d [] a (univ
   rw [e] at path
   have join := typeUnique X' (multiType D.tidy r path)
   have m := (Many.Join.vars (n := 1) (k := 1) (xs := [lift 2 a]) (ys := [lift 2 b]) join).2
-  have q := (Many.meetAt m (i := 0) (x := lift 2 a) (y := lift 2 b) rfl rfl).plugBoth [var 0,var 1]
+  have q := (Paired.cons_iff.mp m).1.plugBoth [var 0,var 1]
   have drop (z : Expr) : subst [var 0,var 1] (lift 2 z) = z := by
     simpa using dropPrefix [var 0,var 1] [] z
   rw [drop,drop] at q

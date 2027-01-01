@@ -135,16 +135,7 @@ theorem Vars.within {vars} {x : R α} (m : Made L v c) (h : Vars s (Now s P L v 
   .within m (fun x i => ⟨(h x i).live,(h x i).type⟩) (fun θ g p x i => (h x i).mean θ ⟨p,g⟩) fun m => k _ m (.of (fun _ h => h) fun _ q => q.1)
 /-- A name in scope. -/
 theorem varIs {x t a} (m : Made L v c) (h : v.vars.lookup x = some (t,a)) : Is s (Now s P L v c) L t a := by
-  have i : (x,t,a) ∈ v.vars := by
-    generalize v.vars = xs at h
-    induction xs with
-    | nil => cases h
-    | cons p ps ih =>
-      obtain ⟨y,p⟩ := p
-      rw [List.lookup_cons] at h
-      split at h
-      · rename_i e; cases h; cases eq_of_beq e; exact .head _
-      · exact .tail _ (ih h)
+  have i := List.mem_of_lookup h
   exact ⟨(m.vars _ i).1,(m.vars _ i).2,fun θ q => q.2.vars _ i⟩
 
 end Surface.Reread

@@ -126,11 +126,20 @@ run_cmd do
   let env ← getEnv
   for root in [``Joint.joint, ``Joint.Closure.Logical.simulation] do
     let deps ← dependencies env root
-    for required in [``Joint.RepFor, ``Joint.ManyFor, ``Joint.RepFor.rename,
+    for required in [``Joint.RepFor, ``Joint.ManyFor, ``Yuta.Paired, ``Yuta.Paired.mapM, ``Yuta.Paired.reverse,
+        ``Joint.ManyFor.rename, ``Joint.ManyFor.move, ``Joint.HeapModel.Rel.mono,
         ``Joint.Simulates.bind, ``Joint.Simulates.ret, ``Joint.HeapModel.place, ``Joint.HeapModel.calls,
         ``Joint.Retains.one, ``Joint.Retains.many, ``Joint.HeapModel.application, ``Joint.HeapModel.arguments, ``Joint.HeapModel.feedReady, ``Joint.HeapModel.feedSim] do
       unless deps.contains required do
         throwError "{root} bypasses {required}"
+
+-- Single-root transport is the singleton case of list transport.
+run_cmd do
+  let env ← getEnv
+  for (one,many) in [(``Joint.RepFor.move,``Joint.ManyFor.move),
+      (``Joint.RepFor.keep,``Joint.ManyFor.keep),(``Joint.Retains.one,``Joint.Retains.many)] do
+    unless (← dependencies env one).contains many do
+      throwError "{one} bypasses {many}"
 
 -- Both public entries must use the same well-founded worker.
 run_cmd do

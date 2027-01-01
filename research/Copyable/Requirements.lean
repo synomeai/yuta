@@ -316,7 +316,7 @@ theorem edgesForget (δ : Sig) (f : Decl) (t : Expr) :
       split
       · rename_i b; exact ih l.2 _ (List.getElem_mem b)
       · rfl
-  | pi k => intro _; cases k <;> rw [edges,edges] <;> first | rfl | (intros; rename_i eq; cases eq)
+  | pi k => intro _; rcases k.eq_once_or_many with rfl|rfl <;> simp [edges]
   | _ => intro _; rw [edges,edges] <;> first | rfl | (intros;contradiction)
 
 theorem fieldAtom {b : Binder} (ok : Tidy D.sig) (fresh : D.sig.find f.name = none)

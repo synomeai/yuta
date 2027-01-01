@@ -684,7 +684,8 @@ def sigmaW {b c a e A} (eq : A = S.at_ a) {l : Nat} (j : Types D.sig S.ctx A (.u
       (fun _ => asksR ok (g := ⟨b,A⟩::S.ctx) (formedOn w ⟨l,j⟩) ⟨c,e'.out⟩ ⟨_,j'⟩)
 
 def closeR (live : Bool) (S : Scope) (k : Calls) (b : Grant) (s : Sparse) :
-    Decidable (Demand.closure live S k b s.den) :=
+    Decidable (Demand.closure live (Reusable S.frame) k b s.den) :=
+  letI := k.decMany
   whenR fun _ => both inferInstance fun _ => whenR fun _ =>
     Sparse.denTail s ▸ reusableR S.frame s.tail
 
@@ -716,16 +717,7 @@ def gather : {xs : List Expr} → Each (Walk D S) xs → Goods D S xs
     | .yes xs => .yes (.cons x xs)
     | .no bad => .no fun h => bad fun y m => h y (List.mem_cons_of_mem _ m)
 
-def outs : {xs : List Expr} → Each (Good D S) xs → List Expr
-  | _,.nil => []
-  | _,.cons x xs => x.out::outs xs
-theorem outsEq : {xs : List Expr} → (ws : Each (Good D S) xs) → outs ws = xs.map S.at_
-  | _,.nil => rfl
-  | _,.cons x xs => by rw [outs,x.eq,outsEq xs,List.map_cons]
-def answers : {xs : List Expr} → (ws : Each (Good D S) xs) → Each (Answer D.sig S.ctx) (outs ws)
-  | _,.nil => .nil
-  | _,.cons x xs => .cons x.ans (answers xs)
-theorem allHas : {xs : List Expr} → (ws : Each (Good D S) xs) → ∀ x ∈ outs ws, Has D.sig S.ctx x
+theorem allHas : {xs : List Expr} → (ws : Each (Good D S) xs) → ∀ x ∈ ws.outputs (·.out), Has D.sig S.ctx x
   | _,.nil => fun _ m => nomatch m
   | _,.cons x xs => List.forall_mem_cons.mpr ⟨⟨_,x.typed⟩,allHas xs⟩
 
@@ -759,20 +751,20 @@ include ok w
 @[specialize cv] def famW [cv : Conversion] (k : String) {xs : List Expr} : Goods D S xs → Walk D S (.fam k xs)
   | .no bad => .no fun h => bad (fineFam h)
   | .yes ws =>
-    have eq : Expr.fam k (outs ws) = S.at_ (.fam k xs) := by rw [atFam,outsEq]
-    familyWith (typeSN ok w) typeUnique ok.schema k _ (answers ws) (fun bad => .no fun h => bad (eq ▸ h.1)) fun f key ans =>
+    have eq : Expr.fam k (ws.outputs (·.out)) = S.at_ (.fam k xs) := by rw [atFam,ws.outputs_eq (·.out) (·.eq)]
+    familyWith (typeSN ok w) typeUnique ok.schema k _ (ws.reindex (·.out) (·.ans)) (fun bad => .no fun h => bad (eq ▸ h.1)) fun f key ans =>
       finish eq ans fun _ live =>
       recast (seq (handsR ok w false (f.shape.indices.map fun _ => .index) ws) fun _ _ _ =>
-        guardR (filledAt ok w (outsEq ws) (allHas ws) (D.need k)) fun _ => done .none Sparse.denNone) fun z =>
+        guardR (filledAt ok w (ws.outputs_eq (·.out) (·.eq)) (allHas ws) (D.need k)) fun _ => done .none Sparse.denNone) fun z =>
         ⟨by rintro ⟨_,h,q,rfl⟩; exact .useFam key h q,
          fun h => by cases h with | useFam f h q => cases key.symm.trans f; exact ⟨_,h,q,rfl⟩⟩
 
 @[inline] def introW {k i xs f r} (key : D.sig.find k = some f) (tag : f.shape.rows[i]? = some r)
-    (ws : Each (Good D S) xs) (ans : Answer D.sig S.ctx (.intro k i (outs ws))) : Walk D S (.intro k i xs) :=
-  finish (out := .intro k i (outs ws)) (by rw [atIntro,outsEq])
+    (ws : Each (Good D S) xs) (ans : Answer D.sig S.ctx (.intro k i (ws.outputs (·.out)))) : Walk D S (.intro k i xs) :=
+  finish (out := .intro k i (ws.outputs (·.out))) (by rw [atIntro,ws.outputs_eq (·.out) (·.eq)])
       ans fun _ live =>
     recast (seq (handsR ok w live ((r.fields.map (Field.binding k)).map Binder.mode) ws) fun u' _ eu =>
-      guardR (filledAt ok w (outsEq ws) (allHas ws) (D.need k)) fun _ => done u' eu.symm) fun z =>
+      guardR (filledAt ok w (ws.outputs_eq (·.out) (·.eq)) (allHas ws) (D.need k)) fun _ => done u' eu.symm) fun z =>
       ⟨by rintro ⟨_,h,q,rfl⟩; exact .useIntro key tag h q,
        fun h => by
         cases h with
@@ -782,15 +774,15 @@ include ok w
     (ws : Each (Good D S) bs) (x' : Good D S x) : Walk D S m → Walk D S (.elim k p m bs x)
   | .no bad => .no fun h => bad (fineElim h).1
   | .yes m' =>
-    have eq : Expr.elim k p m'.out (outs ws) x'.out = S.at_ (.elim k p m bs x) := by rw [atElim,outsEq,m'.eq,x'.eq]
-    elimWith ok w k p _ _ _ m'.ans (answers ws) x'.ans (fun bad => .no fun h => bad (eq ▸ h.1))
+    have eq : Expr.elim k p m'.out (ws.outputs (·.out)) x'.out = S.at_ (.elim k p m bs x) := by rw [atElim,ws.outputs_eq (·.out) (·.eq),m'.eq,x'.eq]
+    elimWith ok w k p _ _ _ m'.ans (ws.reindex (·.out) (·.ans)) x'.ans (fun bad => .no fun h => bad (eq ▸ h.1))
       fun f key _ _ _ ans => finish eq ans fun typed live =>
       recast (seq (m'.use false) fun _ _ _ => seq (x'.use live) fun _ _ eu =>
         seq (branchesR live f.params k f.shape.rows.zipIdx p ws) fun _ _ ep =>
         done _ (Demand.elim_den eu ep)) fun z => by
         obtain ⟨_,_,_,⟨found,lp,lb,_,_,_,_⟩,_⟩ := Yuta.Typing.Types.elimination typed.choose_spec
         cases key.symm.trans found
-        rw [outsEq,List.length_map] at lb
+        rw [ws.outputs_eq (·.out) (·.eq),List.length_map] at lb
         exact ⟨by rintro ⟨_,a,_,b,_,c,rfl⟩; exact .useElim key lp lb a b c,
           fun h => by cases h with | useElim f _ _ a b c => cases key.symm.trans f; exact ⟨_,a,_,b,_,c,rfl⟩⟩
 end
@@ -1092,8 +1084,8 @@ premise determines where the second sort is demanded. -/
       (match fields.1 with
         | .no bad => .no fun h => bad (fineIntro h)
         | .yes ws more =>
-          have eq : Expr.intro k i (outs ws) = S.at_ (.intro k i xs) := by rw [atIntro,outsEq]
-          constructorWith (typeSN ok n.formed) typeUnique ok.schema k i _ (answers ws) (fun bad => .no fun h => bad (eq ▸ h.1)) fun _ key _ tag ans =>
+          have eq : Expr.intro k i (ws.outputs (·.out)) = S.at_ (.intro k i xs) := by rw [atIntro,ws.outputs_eq (·.out) (·.eq)]
+          constructorWith (typeSN ok n.formed) typeUnique ok.schema k i _ (ws.reindex (·.out) (·.ans)) (fun bad => .no fun h => bad (eq ▸ h.1)) fun _ key _ tag ans =>
             attach (introW ok n.formed key tag ws ans) fun on _ => writeNode key tag (fieldsOf on more),fields.2))
     (elim := fun k p _ _ _ motive fields arg st =>
       siblings3 fields arg motive (fun fields x₁ m₁ =>

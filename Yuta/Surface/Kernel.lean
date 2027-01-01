@@ -211,7 +211,14 @@ def entry (d : Kernel) (t : Expr) : Expr := d.writeAt 0 t
 
 def typeOfHole (f : Family) : Expr := f.indices.foldr (.pi .many .index) (.univ 0)
 
-deriving instance Hashable for YutaUsage.Calls, YutaUsage.Q, YutaUsage.Grant, Yuta.Term.Expr, Yuta.Term.Binder, Yuta.Term.Field, Yuta.Term.Row, Yuta.Term.Family
+-- Closed family names use the two public call tags, independent of
+-- the numeric representation of a usage grade.
+instance : Hashable YutaUsage.Calls where
+  hash
+    | .many => 1
+    | _ => 0
+
+deriving instance Hashable for YutaUsage.Q, YutaUsage.Grant, Yuta.Term.Expr, Yuta.Term.Binder, Yuta.Term.Field, Yuta.Term.Row, Yuta.Term.Family
 
 /-- The closed form of a family, with its bodies in place, and which of its
 parameters must be types whose values can be copied. Two parts may see different

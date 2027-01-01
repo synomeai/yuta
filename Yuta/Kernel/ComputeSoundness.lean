@@ -201,13 +201,12 @@ theorem starElim {k p m m' bs bs' x x'} (a : Star m m') (b : Stars bs bs') (c : 
 theorem eachGood {N g} {go : Expr → E Val} (ih : ∀ t, Good N (run (scope N g) t) (go t))
     (xs vs) (h : List.mapM go xs = .ok vs) :
     FineAll N vs ∧ vs.length = xs.length ∧ Stars (xs.map (run (scope N g))) (terms N vs) := by
-  induction xs generalizing vs with
-  | nil => simp only [List.mapM_nil,pureOK] at h; subst vs; exact ⟨trivial,rfl,.nil⟩
-  | cons x xs rec =>
-    simp only [List.mapM_cons,bindOK,pureOK] at h
-    obtain ⟨v,a,ws,b,rfl⟩ := h
+  rw [Paired.mapM_iff] at h
+  induction h with
+  | nil => exact ⟨trivial,rfl,.nil⟩
+  | @cons x v xs vs a _ rec =>
     obtain ⟨f,s⟩ := ih x v a
-    obtain ⟨g,l,r⟩ := rec _ b
+    obtain ⟨g,l,r⟩ := rec
     exact ⟨by simp only [FineAll]; exact ⟨f,g⟩,by simp [l],.cons s r⟩
 
 theorem callGood {N} {ev : List Val → Expr → E Val}
@@ -434,23 +433,13 @@ def Read (t : Expr) (r : E Expr) := ∀ u, r = .ok u → Star t u ∧ settled u 
 theorem mapRead {go : α → E Expr} {f : α → Expr} (xs : List α) (ih : ∀ x ∈ xs, Read (f x) (go x))
     (us) (h : xs.mapM go = .ok us) :
     us.length = xs.length ∧ Stars (xs.map f) us ∧ (us.map settled).all id = true := by
-  induction xs generalizing us with
-  | nil => cases h; exact ⟨rfl,.nil,rfl⟩
-  | cons x xs rec =>
-    simp only [List.mapM_cons,bindOK,pureOK] at h
-    obtain ⟨u,a,ws,b,rfl⟩ := h
+  rw [Paired.mapM_iff] at h
+  induction h with
+  | nil => exact ⟨rfl,.nil,rfl⟩
+  | @cons x u xs us a _ rec =>
     obtain ⟨a,a'⟩ := ih x (List.mem_cons_self ..) _ a
-    obtain ⟨l,b,b'⟩ := rec (fun y m => ih y (List.mem_cons_of_mem _ m)) _ b
+    obtain ⟨l,b,b'⟩ := rec (fun y m => ih y (List.mem_cons_of_mem _ m))
     exact ⟨by simp [l],.cons a b,by simp only [List.map_cons,List.all_cons,id_eq,a',b',Bool.and_self]⟩
-
-theorem mapSize {go : α → E Expr} {xs : List α} {us} (h : xs.mapM go = .ok us) :
-    us.length = xs.length := by
-  induction xs generalizing us with
-  | nil => cases h; rfl
-  | cons x xs rec =>
-    simp only [List.mapM_cons,bindOK,pureOK] at h
-    obtain ⟨u,_,ws,b,rfl⟩ := h
-    simp [rec b]
 
 theorem open_ (d) {g} (h : FineAll d g) :
     FineAll (d+1) (.level d::g) ∧ scope (d+1) (.level d::g) = up (scope d g) := by
@@ -607,7 +596,7 @@ theorem read (n : Nat) : ∀ d v, Fine d v → Read (term d v) (readback n d v) 
           cases x <;> simp only [readback,Val.readLayer,bindOK,pureOK] at e
           case node l j xs =>
             obtain ⟨us,q,rfl⟩ := e
-            have lu := mapSize q
+            have lu := (Paired.mapM_iff.mp q).size.symm
             simp only [waits,arm,Eval.select] at w
             by_cases kl : k = l
             · subst l

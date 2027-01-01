@@ -6,23 +6,6 @@ open Yuta.Typing (TypesWith Listed)
 open Yuta.Typing.Ordered (asSig)
 namespace Yuta.Metatheory
 open Yuta.Term
-section
-variable {d : Env} {g : Ctx} {a b t u : Expr}
-
-theorem _root_.Yuta.Typing.Retypes.listedMaps {h} (w : Yuta.Typing.Retypes g h) :
-    Maps d Expr.var g h :=
-  w.images
-
-theorem retype (sig : Signature d) {h} (w : Yuta.Typing.Retypes g h)
-    (j : TypesWith Listed (asSig d) g t u) : TypesWith Listed (asSig d) h t u :=
-  (Sends.unit sig).links.retype sig.tidy w j
-
-theorem changeDomain (sig : Signature d) {m} (p : Join a b)
-    (j : TypesWith Listed (asSig d) (⟨m,a⟩::g) t u) : TypesWith Listed (asSig d) (⟨m,b⟩::g) t u :=
-  retype sig (.cons .refl p) j
-
-end
-
 variable {d : Env} {g : Ctx} {key : String} {m m' : Expr}
 
 theorem scopePar {row bits s} (loc : LocalRow key row) (h : branchScope key row bits m = .ok s)

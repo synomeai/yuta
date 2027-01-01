@@ -44,7 +44,7 @@ theorem Expr.eqb_iff (a b : Expr) : a.eqb b = true ↔ a = b := by
   induction a using Expr.rec
     (motive_2 := fun xs => ∀ ys, Expr.eqbs xs ys = true ↔ xs = ys) generalizing b with
   | nil | cons => rename_i ys; cases ys <;> simp_all [Expr.eqbs]
-  | _ => cases b <;> simp [Expr.eqb, *, and_assoc]
+  | _ => cases b <;> simp [Expr.eqb, *, and_assoc,Subtype.ext_iff]
 
 instance : BEq Expr := ⟨Expr.eqb⟩
 instance : LawfulBEq Expr where

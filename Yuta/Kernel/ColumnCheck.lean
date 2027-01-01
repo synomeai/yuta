@@ -110,7 +110,7 @@ def headR (ok : Ready d) (w : Formed d g) {t : Expr} (r : Answer d g t) : Real (
   · exact .isTrue trivial
 
 @[inline] def shareR (ok : Ready d) (w : Formed d g) (b : Binder) (u : TypeOf d g b.ty) :
-    Decidable (MayShare (Types d) (Yuta.Typing.copies d (fun _ => false) · = true) g b) :=
+    Decidable (MayShare (Types d) (Yuta.Admission.copies d (fun _ => false) · .normal = true) g b) :=
   decideSharing (fun _ => inferInstance) ok w b u
 
 theorem Has.indices {k xs} (h : Has d g (.fam k xs)) : ∀ x ∈ xs, Has d g x := by
@@ -121,31 +121,18 @@ theorem Has.fields {k j xs} (h : Has d g (.intro k j xs)) : ∀ x ∈ xs, Has d 
   obtain ⟨_,o⟩ := h.origin
   cases o with | intro _ _ i => exact instHas i
 
-/-- The walks over a list, with the terms put side by side. -/
-def outs : {xs : List Expr} → Each (WalkFor share c g) xs → List Expr
-  | _,.nil => []
-  | _,.cons x xs => x.out::outs xs
-
-theorem outsEq : {xs : List Expr} → (ws : Each (WalkFor share c g) xs) → outs ws = xs.map c.view.act
-  | _,.nil => rfl
-  | _,.cons x xs => by rw [outs,x.eq,outsEq xs,List.map_cons]
-
-def answers : {xs : List Expr} → (ws : Each (WalkFor share c g) xs) → Each (Answer c.sig g) (outs ws)
-  | _,.nil => .nil
-  | _,.cons x xs => .cons x.ans (answers xs)
-
 def actualR (live : Bool) : (ms : List Grant) → {xs : List Expr} → (ws : Each (WalkFor share c g) xs) →
-    (∀ x ∈ outs ws, Has c.sig g x) → Real (actual live ms xs (fun x _ b => Column.admit share c g b x))
+    (∀ x ∈ ws.outputs WalkFor.out, Has c.sig g x) → Real (actual live ms xs (fun x _ b => Column.admit share c g b x))
   | [],_,.nil,_ => done _
   | [],_,.cons _ _,_ => fail
   | _::_,_,.nil,_ => fail
   | b::ms,_,.cons x xs,h => by
     rw [actual]
-    exact seq (x.use (h _ (by simp [outs])) _) fun _ =>
-      seq (actualR live ms xs fun y m => h y (by simp [outs,m])) fun _ => done _
+    exact seq (x.use (h _ (by simp [Each.outputs])) _) fun _ =>
+      seq (actualR live ms xs fun y m => h y (by simp [Each.outputs,m])) fun _ => done _
 
 def armsR (n : Nat) (k : String) (ps : List Expr) (m : Expr) (live : Bool) : (rs : List (Row × Nat)) → (p : Routes) →
-    {xs : List Expr} → (ws : Each (WalkFor share c g) xs) → (∀ z ∈ rs.zip (p.zip (outs ws)), Has c.sig g z.2.2) →
+    {xs : List Expr} → (ws : Each (WalkFor share c g) xs) → (∀ z ∈ rs.zip (p.zip (ws.outputs WalkFor.out)), Has c.sig g z.2.2) →
     Real (arms n k ps m live rs p xs (fun x _ b => Column.admit share c g b x))
   | [],[],_,.nil,_ => done _
   | [],[],_,.cons _ _,_ => fail
@@ -155,7 +142,7 @@ def armsR (n : Nat) (k : String) (ps : List Expr) (m : Expr) (live : Bool) : (rs
   | (r,_)::rs,bits::p,_,.cons x xs,h => by
     rw [arms]
     exact seq (lookup _) fun _ => seq (x.use (h _ (List.mem_cons_self ..)) _) fun _ =>
-      seq (armsR n k ps m live rs p xs fun z e => h z (by simp [outs,e])) fun _ => done _
+      seq (armsR n k ps m live rs p xs fun z e => h z (by simp [Each.outputs,e])) fun _ => done _
 
 /-- A closed term keeps its type in every context. -/
 theorem closedAny (sig : Tidy d) {t a} (j : Types d [] t a) (g : Ctx) : Types d g t a := by
@@ -325,8 +312,9 @@ retain their written head, even for a lambda. -/
          fun h live => by
           have p : Has (view env).sig (⟨b,a'.out⟩::g) e'.out := h.lam.2
           exact Accounting.lamR a'.eq (test w ⟨b,_⟩ ⟨i,u⟩) (a'.use ⟨_,u⟩) (e'.use p)
-            (fun v => show Decidable (LambdaOK (resources (view env) g) live k b v) from by
-              simp only [LambdaOK,Capture.iff_fin,resources]
+            (fun v => show Decidable (Demand.closure live (Capture (resources (view env) g)) k b v) from by
+              letI := k.decMany
+              simp only [Demand.closure,Capture.iff_fin,resources]
               rw [src.slots,List.map_map]
               infer_instance) tail (fun _ => rfl)⟩)
     (split := fun x m t x' motive body =>
@@ -354,8 +342,8 @@ retain their written head, even for a lambda. -/
                 cases Head.one typeUnique hd ⟨s.1,j',s.2⟩
                 exact ⟨_,x,_,m,_,t,f,rfl⟩⟩)
     (fam := fun k xs ws =>
-      have eq : Expr.fam k (outs ws) = (view env).view.act (.fam k xs) := by rw [SigMap.act,outsEq]; rfl
-      familyWith (result := src.family env k) (typeSN ok.sig w) typeUnique ok.sig.schema k _ (answers ws) (.no eq) fun f key ans =>
+      have eq : Expr.fam k (ws.outputs WalkFor.out) = (view env).view.act (.fam k xs) := by rw [SigMap.act,ws.outputs_eq WalkFor.out (·.eq)]; rfl
+      familyWith (result := src.family env k) (typeSN ok.sig w) typeUnique ok.sig.schema k _ (ws.reindex WalkFor.out (·.ans)) (.no eq) fun f key ans =>
         ⟨_,eq,ans,fun h _ => by
           refine (seq (actualR false (f.shape.indices.map fun _ => .index) ws h.indices) fun _ =>
             done Yuta.Metatheory.zero).recast ?_
@@ -364,8 +352,8 @@ retain their written head, even for a lambda. -/
           · intro a; cases a with
             | useFam j p _ => cases key.symm.trans j; exact ⟨_,pass_iff.mp p,rfl⟩⟩)
     (intro := fun k i xs ws =>
-      have eq : Expr.intro k i (outs ws) = (view env).view.act (.intro k i xs) := by rw [SigMap.act,outsEq]; rfl
-      constructorWith (result := src.family env k) (typeSN ok.sig w) typeUnique ok.sig.schema k i _ (answers ws) (.no eq) fun _ key row tag ans =>
+      have eq : Expr.intro k i (ws.outputs WalkFor.out) = (view env).view.act (.intro k i xs) := by rw [SigMap.act,ws.outputs_eq WalkFor.out (·.eq)]; rfl
+      constructorWith (result := src.family env k) (typeSN ok.sig w) typeUnique ok.sig.schema k i _ (ws.reindex WalkFor.out (·.ans)) (.no eq) fun _ key row tag ans =>
         ⟨_,eq,ans,fun h live => by
           refine (actualR live ((row.fields.map (Field.binding k)).map Binder.mode) ws h.fields).recast ?_
           intro z; constructor
@@ -373,16 +361,16 @@ retain their written head, even for a lambda. -/
           · intro a; cases a with
             | useIntro j t p _ => cases key.symm.trans j; cases tag.symm.trans t; exact pass_iff.mp p⟩)
     (elim := fun k p m bs x m' ws x' =>
-      have eq : Expr.elim k p m'.out (outs ws) x'.out = (view env).view.act (.elim k p m bs x) := by
-        rw [SigMap.act,outsEq,m'.eq,x'.eq]; rfl
-      elimWith (result := src.family env k) ok.sig w k p _ _ _ m'.ans (answers ws) x'.ans (.no eq) fun f key ix j n ans =>
+      have eq : Expr.elim k p m'.out (ws.outputs WalkFor.out) x'.out = (view env).view.act (.elim k p m bs x) := by
+        rw [SigMap.act,ws.outputs_eq WalkFor.out (·.eq),m'.eq,x'.eq]; rfl
+      elimWith (result := src.family env k) ok.sig w k p _ _ _ m'.ans (ws.reindex WalkFor.out (·.ans)) x'.ans (.no eq) fun f key ix j n ans =>
         ⟨_,eq,ans,fun h live => by
           have hd : Head (Types (view env).sig) g x'.out (.fam k ix) := ⟨w,j,stableOfSettled n⟩
           have q : (p.length = f.shape.rows.length ∧ bs.length = f.shape.rows.length) ∧
-              Has (view env).sig g m'.out ∧ ∀ z ∈ f.shape.rows.zipIdx.zip (p.zip (outs ws)), Has (view env).sig g z.2.2 := by
+              Has (view env).sig g m'.out ∧ ∀ z ∈ f.shape.rows.zipIdx.zip (p.zip (ws.outputs WalkFor.out)), Has (view env).sig g z.2.2 := by
             obtain ⟨_,_,_,⟨e,lp,lb,_,_,⟨_,a⟩,r⟩,_⟩ := Yuta.Typing.Types.elimination h.choose_spec
             cases key.symm.trans e
-            rw [outsEq,List.length_map] at lb
+            rw [ws.outputs_eq WalkFor.out (·.eq),List.length_map] at lb
             exact ⟨⟨lp,lb⟩,⟨_,a⟩,armsHave r⟩
           rw [x'.eq] at hd
           refine (seq (m'.use q.2.1 false) fun _ => seq (x'.use ⟨_,j⟩ live) fun u =>
@@ -430,7 +418,7 @@ theorem Column.check_unique [cv : Conversion] {α : Type} {view : α → Column}
     (Column.rule env test ok) f eq w t
 
 def Column.check (ok : c.Ready) (w : Formed c.sig g) (t : Expr) :
-    WalkFor (MayShare (Types c.sig) (copies c.sig (fun _ => false) · = true)) c g t :=
+    WalkFor (MayShare (Types c.sig) (Yuta.Admission.copies c.sig (fun _ => false) · .normal = true)) c g t :=
   Column.checkWith (cv := Conversion.direct) c (shareR ok.sig) ok w t
 
 /-- A declaration-only slot remains observable in the named judgment. -/

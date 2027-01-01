@@ -23,13 +23,10 @@ theorem Ext.bind {x y : Run α} {f g : α → Run β} (e : Ext x y)
   | error => exact .inr rfl
   | ok z => exact k z.1 z.2
 
-private theorem args {x y : Code → Run Ptr} (ih : ∀ c, Ext (x c) (y c)) (xs : List Code) :
-    Ext (xs.mapM x) (xs.mapM y) := by
-  induction xs with
-  | nil => exact .same _
-  | cons a _ h =>
-    rw [List.mapM_cons,List.mapM_cons]
-    exact (ih a).bind fun _ => h.bind fun _ => .same _
+theorem Ext.mapM {x y : α → Run β} (ih : ∀ c, Ext (x c) (y c)) (xs : List α) :
+    Ext (xs.mapM x) (xs.mapM y) :=
+  Yuta.Paired.mapM_same (R := fun a b => Ext (x a) (y b))
+    (Yuta.Paired.refl ih xs) (fun _ => .same _) (fun e k => e.bind k)
 
 variable {n m : Nat}
 private theorem enter (ih : ∀ g c, Ext (eval n g c) (eval m g c)) (p x : Ptr) :
@@ -68,7 +65,7 @@ theorem extend (n d : Nat) :
       cases c <;> simp only [Code.layer,Eval.binary,Eval.split]
       case call f x => exact (ih g f).bind fun p => (ih g x).bind fun q => enter ih p q
       case pair _ _ x y => exact (ih g x).bind fun _ => (ih g y).bind fun _ => .same _
-      case node _ _ xs => exact (args (ih g) xs).bind fun _ => .same _
+      case node _ _ xs => exact (Ext.mapM (ih g) xs).bind fun _ => .same _
       case elim rs bs x => exact (ih g x).bind (again g rs bs)
       case split x body =>
         refine (ih g x).bind fun p => (Ext.same (load p)).bind ?_

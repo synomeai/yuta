@@ -134,6 +134,7 @@ theorem realizeOn {A : Nat → Prop} {n g ps c v} (env : Many h g ps) (base : Cl
     Result h m a f v ((eval n ps c).run h) (run n ps c h) ∧
     ∃ p s, run n ps c h = .ok (p,s) ∧ Produced A h ps c p ∧ Available A s := by
   obtain ⟨p,all,step,grow,rep,outRoot,outStore⟩ := (joint n).1 env roots c v ev w
+  change (eval n ps c).run h = .ok (p,all) at step
   let stop := max h.size (limit p)
   let out := all.shrink stop
   obtain ⟨left,right⟩ := grow.slice (Nat.le_max_left h.size (limit p))

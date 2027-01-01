@@ -371,15 +371,7 @@ theorem familiesSound {r : Reading} (base : ({d with globals := []} : Env).audit
   have h : Families {d with globals := []} e r.hidden r.fam := by
     apply familiesOf base
     intro key f found
-    have mem : ∃ b, (key,b,f) ∈ d.families := by
-      unfold family at found
-      split at found
-      · rename_i b _ pair
-        cases found
-        obtain ⟨xs,ys,eq,_⟩ := List.lookup_eq_some_iff.mp pair
-        exact ⟨b,by simp only at eq; rw [eq]; exact List.mem_append_right _ (List.mem_cons_self ..)⟩
-      · contradiction
-    obtain ⟨b,mem⟩ := mem
+    obtain ⟨b,mem⟩ := familyMem found
     have one := List.all_eq_true.mp (Bool.and_eq_true _ _ |>.mp ok).2 _ mem
     simp only at one
     split at one
@@ -655,20 +647,15 @@ theorem widenSound {free} {s s' : Weaving} (g : Good free s) (ok : widen d s = .
   cases ok
   have fam : ∀ key f, family s.env key = .ok f → family d key = .ok f := by
     intro key f found
-    unfold family at found
-    split at found
-    · rename_i b _ pair
-      cases found
-      obtain ⟨xs,ys,eq,_⟩ := List.lookup_eq_some_iff.mp pair
-      have one := List.all_eq_true.mp (Bool.and_eq_true _ _ |>.mp kept).2 (key,b,f) (by rw [eq]; simp)
-      simp only at one
-      split at one
-      · contradiction
-      · rename_i there
-        have same := eq_of_beq one
-        subst same
-        unfold family; rw [there]; rfl
+    obtain ⟨b,mem⟩ := familyMem found
+    have one := List.all_eq_true.mp ((Bool.and_eq_true _ _).mp kept).2 (key,b,f) mem
+    simp only at one
+    split at one
     · contradiction
+    · rename_i there
+      have same := eq_of_beq one
+      subst same
+      unfold family; rw [there]; rfl
   have t := g.trusted.widen fam base
   refine ⟨g.closed,base,?_,g.table.widen fam base (t.signature base) g.trusted⟩
   exact t.anywhere (d := d) (d' := {d with globals := s.env.globals}) (es := s.env.globals) rfl

@@ -162,13 +162,12 @@ variable {k : Nat} {go : Expr → E Data} {out : Expr → E Yuta.Observation.Vie
 
 theorem simList (ih : Sim k go out) {xs ys} (h : List.mapM out xs = .ok ys) :
     ∃ ps, List.mapM go xs = .ok ps ∧ (ps.map Data.value).mapM (read k) = some ys := by
-  induction xs generalizing ys with
-  | nil => cases h; exact ⟨[],rfl,rfl⟩
-  | cons x xs rec =>
-    simp only [List.mapM_cons,bindOK,pureOK] at h
-    obtain ⟨_,a,_,b,rfl⟩ := h
+  rw [Paired.mapM_iff] at h
+  induction h with
+  | nil => exact ⟨[],rfl,rfl⟩
+  | cons a _ rec =>
     obtain ⟨p,e,f⟩ := ih a
-    obtain ⟨ps,l,r⟩ := rec b
+    obtain ⟨ps,l,r⟩ := rec
     refine ⟨p::ps,?_,?_⟩
     · rw [List.mapM_cons,e,l]; rfl
     · rw [List.map_cons,List.mapM_cons,f,r]; rfl

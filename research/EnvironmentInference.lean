@@ -53,11 +53,6 @@ theorem piParts {k b A B} (u : TypeOf d g (.pi k b A B)) :
 
 variable {A B S T m t u : Expr} {b c : YutaUsage.Grant}
 
-theorem changeTwo (sig : Signature d) {C D} (p : Join A C) (q : Join B D)
-    (h : TypesWith Listed (asSig d) (⟨c,B⟩::⟨b,A⟩::g) t u) :
-    TypesWith Listed (asSig d) (⟨c,D⟩::⟨b,C⟩::g) t u :=
-  retype sig (.cons (.cons .refl p) q) h
-
 theorem exposedType (sig : Signature d)
     (ty : TypeOf d g (.sigma b c A B)) (mt : TypeOf d (.index (.sigma b c A B)::g) m) :
     TypeOf d (⟨c,B⟩::⟨b,A⟩::g) (exposePair (.sigma b c A B) m) :=
@@ -70,18 +65,6 @@ theorem pairScope {b c A B} (w : Formed d g) (ty : TypeOf d g (.sigma b c A B)) 
   exact .cons (.cons w l) z
 
 variable {x : Expr}
-
-/-- What a `split` asks of its motive and body, at the computed pair type. -/
-theorem splitNeeds (ok : Basis d) (j : TypesWith Listed (asSig d) g x (.sigma b c A B))
-    (h : Yuta.Typing.Has (asSig d) g (.split x m t) Listed) :
-    TypeOf d (.index (.sigma b c A B)::g) m ∧
-      TypesWith Listed (asSig d) (⟨c,B⟩::⟨b,A⟩::g) t (exposePair (.sigma b c A B) m) := by
-  have sig := signature (ok.scopeOK)
-  obtain ⟨_,q⟩ := h
-  obtain ⟨_,_,_,_,_,k,p,⟨l,z⟩,v,_⟩ := q.shape
-  have a := uniqueByNames ok.names k j
-  obtain ⟨rfl,rfl,left,right⟩ := (p.symm.trans a).sigma
-  exact ⟨⟨l,changeDomain sig a z⟩,(changeTwo sig left right v).conv (Yuta.Typing.exposeEq a m)⟩
 
 -- This schema also studies environments with conflicting declarations.
 structure Schema (d : Env) : Prop where
@@ -120,6 +103,16 @@ theorem Basis.formed (b : Basis d) : Formed d = Yuta.Typing.Formed (asSig d) := 
 
 theorem Basis.typeOf (b : Basis d) : TypeOf d = Yuta.Typing.TypeOf (asSig d) := by
   unfold TypeOf Yuta.Typing.TypeOf; rw [b.judgments]
+
+/-- What a `split` asks of its motive and body, at the computed pair type. -/
+theorem splitNeeds (ok : Basis d) (j : TypesWith Listed (asSig d) g x (.sigma b c A B))
+    (h : Yuta.Typing.Has (asSig d) g (.split x m t) Listed) :
+    TypeOf d (.index (.sigma b c A B)::g) m ∧
+      TypesWith Listed (asSig d) (⟨c,B⟩::⟨b,A⟩::g) t (exposePair (.sigma b c A B) m) := by
+  unfold Yuta.Typing.Has at h
+  rw [ok.judgments] at h j
+  rw [ok.typeOf,ok.judgments]
+  exact Yuta.Typing.Has.split (signature ok.scopeOK).tidy j h
 
 /-- The ordered environment has no family parameters. A signature can select
 one binding per name once the environment has established uniqueness. -/

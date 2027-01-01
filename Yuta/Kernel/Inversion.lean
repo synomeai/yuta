@@ -303,3 +303,13 @@ theorem Join.sigma {k m A B k' m' C D} (p : Join (.sigma k m A B) (.sigma k' m' 
   cases e.symm.trans f
   exact ⟨rfl,rfl,⟨_,l,u⟩,⟨_,r,v⟩⟩
 end Yuta.Metatheory
+
+namespace Yuta.Admission
+theorem Copyable.pi_iff {d free k b a t} :
+    Copyable d free (.pi k b a t) ↔ k = .many := by
+  constructor
+  · rintro ⟨_,h,c⟩
+    obtain ⟨_,_,rfl,_,_⟩ := h.pi
+    exact copies_pi.mp c
+  · exact fun h => ⟨_,.refl,copies_pi.mpr h⟩
+end Yuta.Admission
